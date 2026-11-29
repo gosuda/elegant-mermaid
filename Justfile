@@ -374,4 +374,5 @@ verify:
     just validate
     just lean-parity
     just quality
+    just quality-d3
     just theme-check
