@@ -322,8 +322,7 @@ async function copyLink(): Promise<void> {
   }
 }
 
-async function openShare(encoded: string): Promise<string> {
-  const payload = compressionSupported() ? await decodeShare(encoded) : null;
+function applyShare(payload: SharePayload | null): string {
   const shared = payload ?? DEFAULT_SHARE;
   theme = shared.opt.theme;
   charset = shared.opt.charset;
@@ -332,6 +331,11 @@ async function openShare(encoded: string): Promise<string> {
   editor?.setText(shared.src);
   source = shared.src;
   return payload === null ? INVALID_LINK_MESSAGE : '';
+}
+
+async function openShare(encoded: string): Promise<string> {
+  const payload = compressionSupported() ? await decodeShare(encoded) : null;
+  return applyShare(payload);
 }
 
 async function boot(): Promise<void> {
@@ -350,10 +354,11 @@ async function followShare(): Promise<void> {
   if (encoded === null || !bootDone) {
     return;
   }
-  const note = await openShare(encoded);
+  const payload = compressionSupported() ? await decodeShare(encoded) : null;
   if (revision !== hashRevision) {
     return;
   }
+  const note = applyShare(payload);
   issueRevision();
   message = note;
 }
