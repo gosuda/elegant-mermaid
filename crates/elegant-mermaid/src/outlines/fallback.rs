@@ -85,6 +85,7 @@ pub(crate) fn has_presentation(cp: u32) -> bool {
         .is_some_and(|row| row.lo <= cp && row.value != 0)
 }
 
+#[cfg(test)]
 pub(crate) fn sequence_at(prefix: &[u32]) -> Option<u16> {
     if prefix.len() < 2 || prefix[0] == 0xFE0F {
         return None;
@@ -96,6 +97,7 @@ pub(crate) fn sequence_at(prefix: &[u32]) -> Option<u16> {
     }
     None
 }
+#[cfg(test)]
 fn matches_stripped(entry: &[u32], prefix: &[u32]) -> bool {
     let mut needed = entry.iter();
     let mut current = needed.next();
@@ -114,12 +116,36 @@ pub(crate) fn longest_sequence(scalars: &[u32]) -> Option<(usize, u16)> {
     if scalars.is_empty() || scalars[0] == 0xFE0F {
         return None;
     }
-    for k in (2..=scalars.len()).rev() {
-        if let Some(glyph) = sequence_at(&scalars[..k]) {
-            return Some((k, glyph));
+    let mut best: Option<(usize, u16)> = None;
+    for sequence in EMOJI_SEQUENCES {
+        if sequence.scalars.len() < 2 {
+            continue;
         }
+        let Some(end) = match_stripped_len(sequence.scalars, scalars) else {
+            continue;
+        };
+        if best.is_some_and(|(width, _)| end <= width) {
+            continue;
+        }
+        best = Some((end, sequence.glyph));
     }
-    None
+    best
+}
+fn match_stripped_len(entry: &[u32], scalars: &[u32]) -> Option<usize> {
+    let mut pos = 0;
+    for want in entry {
+        while scalars.get(pos) == Some(&0xFE0F) {
+            pos += 1;
+        }
+        if scalars.get(pos) != Some(want) {
+            return None;
+        }
+        pos += 1;
+    }
+    while scalars.get(pos) == Some(&0xFE0F) {
+        pos += 1;
+    }
+    Some(pos)
 }
 
 pub(crate) struct LoadedGlyph {
