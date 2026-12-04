@@ -8,6 +8,10 @@ gen: build
 gen-check: build
     go run ./tools/specgen -check
 
+# Refresh official Mermaid references and timings; needs network, npx, Chrome, and hyperfine, so gen-check never runs it
+versus: build
+    go run ./tools/versus
+
 # Go checks: gofmt, go vet, golangci-lint, race tests, govulncheck; accepts `just go-check PKG='./x/...'`
 go-check PKG='./...':
     @status=0; built=1; \
