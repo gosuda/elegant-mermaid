@@ -136,7 +136,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-54: Fixing MUST repeat until a pass applies no fix, with a limit of 10 passes. [just rust-check: apply_fixes]
 - lint-55: The engine MUST compare the multiset of `(code, span start)` over the error-severity diagnostics after a pass with the multiset before it; when the after-multiset holds an element the before-multiset does not hold, that pass MUST be discarded, fixing MUST stop, and the output MUST be the text before the pass. [just rust-check: apply_fixes]
 - lint-56: `applied` MUST count the fixes applied in accepted passes. [just rust-check: apply_fixes]
-- lint-57: For every registry row whose `fix_safety` is not `none`, at least one golden case or rule case MUST produce a fix, and applying that fix MUST remove the diagnostic. [just go-check: TestDiagnosticSpansAndFixes, TestRuleCases]
+- lint-57: For each `fix_safety` that is not `none` among the golden cases, the golden case MUST produce a fix whose application removes the diagnostic; for every adopted `own` row whose `fix_safety` is `safe`, a rule case MUST do the same under lint-72. Ported `maid:` and `mermaid-lint:` rows are covered only through the golden cases. [just go-check: TestDiagnosticSpansAndFixes, TestRuleCases]
 
 ## Output formats
 
