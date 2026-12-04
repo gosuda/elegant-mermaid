@@ -132,7 +132,7 @@ func replaceExamplesREADME(root string, files []outFile, examples []example, ren
 func examplesMarkdown(root string, examples []example, rendered map[string][2][]byte) (string, error) {
 	var b strings.Builder
 	b.WriteString(examplesStartMarker)
-	b.WriteString("\n\nEach example ships as an SVG and as terminal text. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).\n")
+	b.WriteString("\n\nEach example shows its SVG image. The Mermaid source and the terminal text sit inside collapsible blocks. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) to compare every example with the official Mermaid CLI, or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).\n")
 	for _, item := range examples {
 		source, err := os.ReadFile(filepath.Join(root, "docs", "examples", item.Slug+".mmd"))
 		if err != nil {
@@ -142,9 +142,9 @@ func examplesMarkdown(root string, examples []example, rendered map[string][2][]
 		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n![%s](docs/examples/%s.svg)\n\n", item.Title, item.Description, item.Title, item.Slug)
 		b.WriteString("<details>\n<summary>Mermaid source</summary>\n\n```mermaid\n")
 		b.Write(bytes.TrimSuffix(source, []byte("\n")))
-		b.WriteString("\n```\n\n</details>\n\nTerminal output:\n\n```text\n")
+		b.WriteString("\n```\n\n</details>\n\n<details>\n<summary>Terminal output</summary>\n\n```text\n")
 		b.Write(bytes.TrimPrefix(output[1], []byte("\n")))
-		b.WriteString("```\n")
+		b.WriteString("```\n\n</details>\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(examplesEndMarker)

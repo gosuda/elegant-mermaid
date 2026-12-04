@@ -88,12 +88,7 @@ func comparisonMarkdown(report comparisonReport, examples []example) string {
 		}
 		fmt.Fprintf(&b, "| %s | %.3f | %.3f | %d | %d | %s | %s |\n", title, item.Emd.MedianMS, item.Mermaid.MedianMS, item.Emd.SVGBytes, item.Mermaid.SVGBytes, yesNo(item.Emd.Deterministic), yesNo(item.Mermaid.Deterministic))
 	}
-	b.WriteString("\nRun `just versus` to repeat the complete comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the warm timing runs:\n")
-	if len(report.Examples) > 0 {
-		first := report.Examples[0]
-		fmt.Fprintf(&b, "\n```sh\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\n```\n", report.WarmupRuns, report.MeasuredRuns, first.Emd.Command, report.WarmupRuns, report.MeasuredRuns, first.Mermaid.Command)
-	}
-	b.WriteString("\nThe comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.\n")
+	b.WriteString("\nThe [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) shows every example beside its Mermaid reference. Four pairs are below.\n")
 	for _, slug := range []string{"ci-pipeline", "auth-flow", "release-plan", "ko-release"} {
 		item, ok := index[slug]
 		if !ok {
@@ -102,7 +97,12 @@ func comparisonMarkdown(report comparisonReport, examples []example) string {
 		title := titles[slug]
 		fmt.Fprintf(&b, "\n### %s\n\n| elegant-mermaid | Mermaid |\n|---|---|\n| ![%s rendered by elegant-mermaid](docs/examples/%s.svg) | ![%s rendered by Mermaid](docs/examples/versus/%s.mermaid.svg) |\n", title, title, slug, title, item.Slug)
 	}
-	b.WriteString("\nMermaid is the better choice when you need its wider set of themes, layout controls, and integrations with web applications. The Mermaid SVGs here keep text and CSS in the image; the `emd` SVGs use glyph paths so their labels do not need host fonts.\n\n")
+	b.WriteString("\nRun `just versus` to repeat the comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the timed runs:\n")
+	if len(report.Examples) > 0 {
+		first := report.Examples[0]
+		fmt.Fprintf(&b, "\n```sh\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\n```\n", report.WarmupRuns, report.MeasuredRuns, first.Emd.Command, report.WarmupRuns, report.MeasuredRuns, first.Mermaid.Command)
+	}
+	b.WriteString("\nThe comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.\n\n")
 	b.WriteString(comparisonEndMarker)
 	return b.String()
 }

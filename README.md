@@ -32,7 +32,7 @@ The three diagram rows are the same bytes the repository ships as the text-rende
 
 <!-- examples:start -->
 
-Each example ships as an SVG and as terminal text. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).
+Each example shows its SVG image. The Mermaid source and the terminal text sit inside collapsible blocks. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) to compare every example with the official Mermaid CLI, or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).
 
 ### CI pipeline
 
@@ -54,7 +54,8 @@ flowchart LR
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
                                  ┌──────┐ ┌───────────────┐    ┌────────────────┐   ┌───────────────────┐
@@ -66,6 +67,8 @@ Terminal output:
                                           └────────────────┘
 
 ```
+
+</details>
 
 ### Passkey sign-in
 
@@ -93,7 +96,8 @@ sequenceDiagram
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
   ╭──────────╮            ╭──────────╮                ╭────────────╮
@@ -128,6 +132,8 @@ Terminal output:
         ╵                       ╵                            ╵
 ```
 
+</details>
+
 ### Order lifecycle
 
 An order moves from draft to delivery, with payment expiry leading to cancellation.
@@ -152,7 +158,8 @@ stateDiagram-v2
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
                      ●
@@ -221,6 +228,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Store schema
 
 Customers, orders, line items, and products with keys and cardinalities.
@@ -259,7 +268,8 @@ erDiagram
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
     ┌───────────────────┐
@@ -300,6 +310,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Release plan
 
 A fixed-date release schedule covering preparation, implementation, and verification.
@@ -327,7 +339,8 @@ gantt
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
                                                                    Release 2.4 plan
@@ -367,6 +380,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Developer portal map
 
 Learning, building, and operating topics branch from a developer portal.
@@ -395,7 +410,8 @@ mindmap
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
 
@@ -423,6 +439,8 @@ Terminal output:
 
 
 ```
+
+</details>
 
 ### Billing model
 
@@ -455,7 +473,8 @@ classDiagram
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
      ┌───────────────┐
@@ -500,6 +519,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Release history
 
 A gallery branch joins the main release line with explicit commit labels.
@@ -524,7 +545,8 @@ gitGraph
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
             main╶─●───────●───┬────●──────────────┬───◉─╴
@@ -533,6 +555,8 @@ Terminal output:
                                examples   gallery
 
 ```
+
+</details>
 
 ### Support journey
 
@@ -559,7 +583,8 @@ journey
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
  Support request
@@ -589,6 +614,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Korean release timeline
 
 Korean labels and an emoji exercise the bundled CJK and emoji fonts.
@@ -614,7 +641,8 @@ timeline
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
                                제품 출시 계획 🚀
@@ -641,6 +669,8 @@ Terminal output:
 
 ```
 
+</details>
+
 ### Documentation visits
 
 Relative visits to four documentation areas with accessible labels.
@@ -661,7 +691,8 @@ pie
 
 </details>
 
-Terminal output:
+<details>
+<summary>Terminal output</summary>
 
 ```text
                   Documentation visits
@@ -695,6 +726,8 @@ Terminal output:
 
 ```
 
+</details>
+
 <!-- examples:end -->
 
 ## Compared with Mermaid
@@ -721,16 +754,7 @@ Each time below is the median wall-clock time of 5 renders after 2 warm-up runs,
 | Korean release timeline | 275.530 | 3518.510 | 42279 | 16172 | yes | yes |
 | Documentation visits | 279.809 | 3301.253 | 36520 | 4694 | yes | yes |
 
-Run `just versus` to repeat the complete comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the warm timing runs:
-
-```sh
-hyperfine --warmup 2 --runs 5 -- \
-  'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/ci-pipeline.mmd'
-hyperfine --warmup 2 --runs 5 -- \
-  'npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ci-pipeline.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white'
-```
-
-The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.
+The [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) shows every example beside its Mermaid reference. Four pairs are below.
 
 ### CI pipeline
 
@@ -756,7 +780,16 @@ The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine.
 |---|---|
 | ![Korean release timeline rendered by elegant-mermaid](docs/examples/ko-release.svg) | ![Korean release timeline rendered by Mermaid](docs/examples/versus/ko-release.mermaid.svg) |
 
-Mermaid is the better choice when you need its wider set of themes, layout controls, and integrations with web applications. The Mermaid SVGs here keep text and CSS in the image; the `emd` SVGs use glyph paths so their labels do not need host fonts.
+Run `just versus` to repeat the comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the timed runs:
+
+```sh
+hyperfine --warmup 2 --runs 5 -- \
+  'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/ci-pipeline.mmd'
+hyperfine --warmup 2 --runs 5 -- \
+  'npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ci-pipeline.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white'
+```
+
+The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.
 
 <!-- comparison:end -->
 
