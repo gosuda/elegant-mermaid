@@ -83,7 +83,7 @@ fn has_prefix_at(src: &[u8], at: usize, limit: usize, want: &str) -> bool {
     at + want.len() <= limit && &src[at..at + want.len()] == want.as_bytes()
 }
 
-fn line_around(src: &[u8], at: usize) -> (usize, usize) {
+pub(super) fn line_around(src: &[u8], at: usize) -> (usize, usize) {
     let mut start = at;
     while start > 0 && src[start - 1] != b'\n' && src[start - 1] != b'\r' {
         start -= 1;

@@ -83,6 +83,20 @@ func expectFile(t *testing.T, path string, got []byte, present, update bool) {
 	require.Equal(t, string(want), string(got), path)
 }
 
+func requireFixClass(t *testing.T, src, after []byte) {
+	t.Helper()
+	if errs := countAtLeast(layout.ParseDiagram(src).Diagnostics, diag.SeverityError); errs > 0 {
+		require.Less(t, countAtLeast(layout.ParseDiagram(after).Diagnostics, diag.SeverityError), errs, "a safe fix on a source with a syntax error must remove an error, not move it")
+		return
+	}
+	before, parses := modelDump(src)
+	if !parses {
+		return
+	}
+	dumped, _ := modelDump(after)
+	require.Equal(t, before, dumped, "a safe fix on a source without syntax errors must keep the model dump")
+}
+
 func TestRuleCases(t *testing.T) {
 	update := os.Getenv("EMD_UPDATE_RULE_CASES") == "1"
 	shown, fixed := map[string]bool{}, map[string]bool{}
@@ -105,15 +119,9 @@ func TestRuleCases(t *testing.T) {
 				require.Less(t, len(withCode(LintSource(after, Config{}).Diagnostics, c.code)), len(own), "the fix leaves %s in place", c.code)
 				fixed[c.code] = true
 			}
-			if !changed {
-				return
+			if changed {
+				requireFixClass(t, src, after)
 			}
-			before, parses := modelDump(src)
-			if !parses {
-				return
-			}
-			dumped, _ := modelDump(after)
-			require.Equal(t, before, dumped, "a safe fix on a source without syntax errors must keep the model dump")
 		})
 	}
 	for _, row := range gen.LintRules {

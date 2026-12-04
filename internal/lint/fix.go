@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
+	"github.com/gosuda/elegant-mermaid/internal/layout"
 )
 
 const maxPasses = 10
@@ -196,4 +197,97 @@ func introducesError(before, after []diag.Diagnostic, applied []edit) bool {
 		}
 	}
 	return false
+}
+
+func countAtLeast(ds []diag.Diagnostic, threshold diag.Severity) int {
+	n := 0
+	for _, d := range ds {
+		if d.Severity <= threshold {
+			n++
+		}
+	}
+	return n
+}
+
+type causalCheck struct {
+	src    []byte
+	syntax []diag.Diagnostic
+	errs   int
+}
+
+func keepCausalFixes(src []byte, syntax, ds []diag.Diagnostic) {
+	c := causalCheck{src: src, syntax: syntax, errs: countAtLeast(syntax, diag.SeverityError)}
+	if c.errs == 0 {
+		return
+	}
+	kept := make([][]diag.Fix, len(ds))
+	for i := range ds {
+		for _, f := range ds[i].Fixes {
+			if f.Safety != diag.FixSafe || c.causes(f, peerFixes(src, ds, i, f)) {
+				kept[i] = append(kept[i], f)
+			}
+		}
+	}
+	for i := range ds {
+		if len(kept[i]) < len(ds[i].Fixes) {
+			ds[i].Fixes = kept[i]
+		}
+	}
+}
+
+func firstEditStart(f diag.Fix) (int, bool) {
+	if len(f.Edits) == 0 {
+		return 0, false
+	}
+	start := f.Edits[0].Span.Start
+	for _, e := range f.Edits[1:] {
+		start = min(start, e.Span.Start)
+	}
+	return start, true
+}
+
+func peerFixes(src []byte, ds []diag.Diagnostic, i int, f diag.Fix) []diag.Fix {
+	at, ok := firstEditStart(f)
+	if !ok || at < 0 || at > len(src) {
+		return nil
+	}
+	lineStart, lineEnd := lineAround(src, at)
+	var peers []diag.Fix
+	for j := range ds {
+		g, _ := firstWithin(ds[j].Fixes, diag.FixSafe)
+		start, has := firstEditStart(g)
+		if j != i && ds[j].Code == ds[i].Code && has && start >= lineStart && start <= lineEnd {
+			peers = append(peers, g)
+		}
+	}
+	return peers
+}
+
+func (c causalCheck) causes(f diag.Fix, peers []diag.Fix) bool {
+	with, clean := c.errorsAfter(append(peers, f))
+	if !clean || with >= c.errs {
+		return false
+	}
+	without, _ := c.errorsAfter(peers)
+	return with < without
+}
+
+func (c causalCheck) errorsAfter(fixes []diag.Fix) (int, bool) {
+	if len(fixes) == 0 {
+		return c.errs, true
+	}
+	var edits []edit
+	for seq, f := range fixes {
+		more, valid := fixEdits(f, seq, len(c.src))
+		if !valid {
+			return 0, false
+		}
+		edits = append(edits, more...)
+	}
+	slices.SortStableFunc(edits, compareEdits)
+	if selfOverlapping(edits) {
+		return 0, false
+	}
+	after := layout.ParseDiagram(splice(c.src, edits)).Diagnostics
+	return countAtLeast(after, diag.SeverityError), !introducesError(c.syntax, after, edits)
 }

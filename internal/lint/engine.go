@@ -115,6 +115,7 @@ func runRules(a *Analysis, rules []Rule) []diag.Diagnostic {
 			out = append(out, d)
 		}
 	}
+	keepCausalFixes(a.Source, a.Syntax, out)
 	return out
 }
 

@@ -1,4 +1,4 @@
-use crate::diag::{Diagnostic, Severity};
+use crate::diag::{Diagnostic, Edit, Fix, FixSafety, Severity};
 use crate::document::Document;
 use crate::r#gen::lintrules::{LINT_RULES, LintRule};
 use crate::options::{FixOutcome, LintConfig};
@@ -58,7 +58,8 @@ fn scoped_pass(document: &Document<'_>, config: &LintConfig, file: Option<&mut F
         removed: &prep.removed,
         syntax: document.diagnostics(),
     };
-    let rules = rule_diagnostics(&block, document.resolved(), config);
+    let mut rules = rule_diagnostics(&block, document.resolved(), config);
+    keep_causal_fixes(source, document.diagnostics(), &mut rules);
     let body_start = block.frontmatter.map_or(0, |front| front.end);
     let outcome = suppression::run(
         source,
@@ -874,6 +875,124 @@ fn apply_edits(text: &str, edits: &[&crate::diag::Edit]) -> String {
     }
     next.push_str(&text[cursor..]);
     next
+}
+
+pub(super) fn error_count(diagnostics: &[Diagnostic]) -> usize {
+    diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Error)
+        .count()
+}
+
+/// Keeps a safe fix on a source with an error-severity syntax diagnostic only
+/// when its bytes cause an error (lint-69 class S2): applied with the safe
+/// fixes of the same code on its line, it leaves fewer errors than the source
+/// and than those fixes alone, and adds none. An error that only moves is not
+/// one the fix removes.
+fn keep_causal_fixes(source: &str, syntax: &[Diagnostic], diagnostics: &mut [Diagnostic]) {
+    let check = CausalCheck {
+        source,
+        syntax,
+        errors: error_count(syntax),
+    };
+    if check.errors == 0 {
+        return;
+    }
+    let verdicts: Vec<Vec<bool>> = diagnostics
+        .iter()
+        .enumerate()
+        .map(|(index, diagnostic)| {
+            diagnostic
+                .fixes
+                .iter()
+                .map(|fix| {
+                    fix.safety != FixSafety::Safe
+                        || check.causes(fix, &peer_fixes(source, diagnostics, index, fix))
+                })
+                .collect()
+        })
+        .collect();
+    for (diagnostic, verdict) in diagnostics.iter_mut().zip(verdicts) {
+        let mut keep = verdict.into_iter();
+        diagnostic.fixes.retain(|_| keep.next().unwrap_or(true));
+    }
+}
+
+fn first_edit_start(fix: &Fix) -> Option<usize> {
+    fix.edits.iter().map(|edit| edit.span.start).min()
+}
+
+/// The first safe fix of every other diagnostic with the same code whose edits
+/// start on the line where `fix` starts.
+fn peer_fixes<'a>(
+    source: &str,
+    diagnostics: &'a [Diagnostic],
+    index: usize,
+    fix: &Fix,
+) -> Vec<&'a Fix> {
+    let Some(at) = first_edit_start(fix).filter(|&at| at <= source.len()) else {
+        return Vec::new();
+    };
+    let (line_start, line_end) = super::flowchart_text::line_around(source.as_bytes(), at);
+    let code = diagnostics[index].code;
+    diagnostics
+        .iter()
+        .enumerate()
+        .filter(|&(other, diagnostic)| other != index && diagnostic.code == code)
+        .filter_map(|(_, diagnostic)| {
+            diagnostic
+                .fixes
+                .iter()
+                .find(|peer| peer.safety == FixSafety::Safe)
+        })
+        .filter(|peer| {
+            first_edit_start(peer).is_some_and(|start| (line_start..=line_end).contains(&start))
+        })
+        .collect()
+}
+
+struct CausalCheck<'a> {
+    source: &'a str,
+    syntax: &'a [Diagnostic],
+    errors: usize,
+}
+
+impl CausalCheck<'_> {
+    fn causes(&self, fix: &Fix, peers: &[&Fix]) -> bool {
+        let mut group = peers.to_vec();
+        group.push(fix);
+        let Some((with, false)) = self.errors_after(&group) else {
+            return false;
+        };
+        with < self.errors
+            && self
+                .errors_after(peers)
+                .is_some_and(|(without, _)| with < without)
+    }
+
+    /// The error count after the fixes apply together and whether they add an
+    /// error, or `None` when an edit is out of range or two edits overlap.
+    fn errors_after(&self, fixes: &[&Fix]) -> Option<(usize, bool)> {
+        if fixes.is_empty() {
+            return Some((self.errors, false));
+        }
+        let mut edits: Vec<&Edit> = fixes.iter().flat_map(|fix| &fix.edits).collect();
+        edits.sort_by_key(|edit| (edit.span.start, edit.span.end));
+        let valid = fixes.iter().all(|fix| !fix.edits.is_empty())
+            && edits
+                .iter()
+                .all(|edit| self.source.get(edit.span.start..edit.span.end).is_some())
+            && edits
+                .windows(2)
+                .all(|pair| pair[0].span.end <= pair[1].span.start);
+        if !valid {
+            return None;
+        }
+        let text = apply_edits(self.source, &edits);
+        let fixed = crate::document::parse(&text);
+        let after = fixed.diagnostics();
+        Some((error_count(after), adds_error(self.syntax, after, &edits)))
+    }
 }
 
 /// Compares the multiset of `(code, span start)` over the error-severity

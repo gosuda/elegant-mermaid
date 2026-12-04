@@ -41,16 +41,6 @@ func gapReason(rel string, d *layout.Diagram) string {
 	return ""
 }
 
-func countAtLeast(ds []diag.Diagnostic, threshold diag.Severity) int {
-	n := 0
-	for _, d := range ds {
-		if d.Severity <= threshold {
-			n++
-		}
-	}
-	return n
-}
-
 func TestMaidInvalidDiagnosed(t *testing.T) {
 	verdicts := loadVerdicts(t)
 	paths, err := filepath.Glob(filepath.Join(corpusDir, "*", "maid", "invalid", "*.mmd"))
