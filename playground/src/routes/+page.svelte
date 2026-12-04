@@ -539,7 +539,10 @@ onMount(() => {
   <header>
     <h1>Elegant Mermaid</h1>
     <p>Render and compare Mermaid diagrams locally in your browser; source is never uploaded.</p>
-    <a class="live" href={resolve('/live')} data-sveltekit-reload>Use the engine in your own web page</a>
+    <nav aria-label="More views">
+      <a href={resolve('/gallery')}>Example gallery</a>
+      <a href={resolve('/live')} data-sveltekit-reload>Use the engine in your own web page</a>
+    </nav>
   </header>
 
   <div class="toolbar" role="group" aria-label="Playground options">
@@ -726,15 +729,17 @@ onMount(() => {
     gap: var(--sp-1);
   }
 
-  .live {
-    align-self: flex-start;
+  header nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-4);
+  }
+
+  header nav a {
     display: inline-flex;
     align-items: center;
-    min-height: var(--sp-6);
-    font-size: 14px;
-    line-height: 20px;
+    min-height: var(--sp-8);
     color: var(--emd-fg);
-    text-underline-offset: var(--sp-1);
   }
 
   .skip {

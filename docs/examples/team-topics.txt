@@ -1,0 +1,25 @@
+
+
+                                                                  ┌─╴Quick start
+                                                                  │
+                                                                  │
+                                                                  │
+                                                       ┌─╴Learn╶──┼─╴API reference
+                                                       │          │
+      Local preview╶──┐                                │          │
+                      │                                │          │
+                      │                                │          └─╴Example gallery
+                      │            ╭────────────────╮  │
+  Component library╶──┼─╴Build╶────┤Developer portal├──┤
+                      │            ╰────────────────╯  │
+                      │                                │            ┌─╴Status history
+                      │                                │            │
+  Release checklist╶──┘                                │            │
+                                                       │            │
+                                                       └─╴Operate╶──┼─╴Support guides
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    └─╴Incident reviews
+
+

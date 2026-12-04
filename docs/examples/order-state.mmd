@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Pending: Submit order
+  Pending --> Paid: Payment succeeds
+  Pending --> Cancelled: Payment expires
+  Paid --> Packed: Warehouse picks items
+  Packed --> Shipped: Carrier collects
+  Shipped --> Delivered: Customer receives
+  Delivered --> [*]
+  Cancelled --> [*]

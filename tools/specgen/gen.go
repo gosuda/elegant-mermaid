@@ -60,7 +60,7 @@ func buildOutputsFrom(root string, in *inputs) ([]outFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(append(files, copied...), extra...), nil
+	return addExampleOutputs(root, append(append(files, copied...), extra...))
 }
 
 func buildGeneratedFiles(in *inputs) ([]outFile, error) {
@@ -197,7 +197,6 @@ func buildCopies(root string) ([]outFile, error) {
 	copies := []copyRule{
 		{"spec/data/fonts/Inter-Regular.woff2", []string{"playground/static/fonts/Inter-Regular.woff2"}},
 		{"spec/data/fonts/Inter-SemiBold.woff2", []string{"playground/static/fonts/Inter-SemiBold.woff2"}},
-		{"README.md", []string{"crates/elegant-mermaid/README.md", "crates/elegant-mermaid-cli/README.md"}},
 		{"LICENSE", []string{"crates/elegant-mermaid/LICENSE", "crates/elegant-mermaid-cli/LICENSE"}},
 		{"THIRD_PARTY_NOTICES.md", []string{"crates/elegant-mermaid/THIRD_PARTY_NOTICES.md", "crates/elegant-mermaid-cli/THIRD_PARTY_NOTICES.md"}},
 	}

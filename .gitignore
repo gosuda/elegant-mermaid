@@ -104,3 +104,4 @@ playground/static/web/
 web/test-results/
 playground/src/lib/initial-text.txt
 playground/.svelte-kit/
+playground/test-results/
