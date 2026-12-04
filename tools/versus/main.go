@@ -24,13 +24,17 @@ type catalogEntry struct {
 }
 
 type comparison struct {
-	MermaidPackage string        `json:"mermaid_package"`
-	MermaidVersion string        `json:"mermaid_version"`
-	ChromeVersion  string        `json:"chrome_version"`
-	Platform       string        `json:"platform"`
-	WarmupRuns     int           `json:"warmup_runs"`
-	MeasuredRuns   int           `json:"measured_runs"`
-	Examples       []measurement `json:"examples"`
+	MermaidPackage   string        `json:"mermaid_package"`
+	MermaidVersion   string        `json:"mermaid_version"`
+	ChromeVersion    string        `json:"chrome_version"`
+	NodeVersion      string        `json:"node_version"`
+	HyperfineVersion string        `json:"hyperfine_version"`
+	Platform         string        `json:"platform"`
+	CPUModel         string        `json:"cpu_model"`
+	Kernel           string        `json:"kernel"`
+	WarmupRuns       int           `json:"warmup_runs"`
+	MeasuredRuns     int           `json:"measured_runs"`
+	Examples         []measurement `json:"examples"`
 }
 
 type measurement struct {
@@ -96,6 +100,22 @@ func compareAll(root string) error {
 	if err != nil {
 		return err
 	}
+	nodeVersion, err := output(runOptions{root: root}, "node", "--version")
+	if err != nil {
+		return err
+	}
+	hyperfineVersion, err := output(runOptions{root: root}, "hyperfine", "--version")
+	if err != nil {
+		return err
+	}
+	kernel, err := output(runOptions{root: root}, "uname", "-sr")
+	if err != nil {
+		return err
+	}
+	cpuModel, err := cpuModelName()
+	if err != nil {
+		return err
+	}
 	catalog, err := readCatalog(root)
 	if err != nil {
 		return err
@@ -113,13 +133,17 @@ func compareAll(root string) error {
 		return err
 	}
 	result := comparison{
-		MermaidPackage: mermaidPackage,
-		MermaidVersion: strings.TrimSpace(string(version)),
-		ChromeVersion:  strings.TrimSpace(string(chromeVersion)),
-		Platform:       runtime.GOOS + "/" + runtime.GOARCH,
-		WarmupRuns:     warmupRuns,
-		MeasuredRuns:   measuredRuns,
-		Examples:       make([]measurement, 0, len(catalog)),
+		MermaidPackage:   mermaidPackage,
+		MermaidVersion:   strings.TrimSpace(string(version)),
+		ChromeVersion:    strings.TrimSpace(string(chromeVersion)),
+		NodeVersion:      strings.TrimSpace(string(nodeVersion)),
+		HyperfineVersion: strings.TrimSpace(string(hyperfineVersion)),
+		Platform:         runtime.GOOS + "/" + runtime.GOARCH,
+		CPUModel:         cpuModel,
+		Kernel:           strings.TrimSpace(string(kernel)),
+		WarmupRuns:       warmupRuns,
+		MeasuredRuns:     measuredRuns,
+		Examples:         make([]measurement, 0, len(catalog)),
 	}
 	for _, entry := range catalog {
 		item, err := compareOne(root, temporary, config, browser, entry.Slug)
@@ -252,6 +276,20 @@ func readCatalog(root string) ([]catalogEntry, error) {
 		return nil, errors.New("docs/examples/catalog.json is empty")
 	}
 	return catalog, nil
+}
+
+func cpuModelName() (string, error) {
+	data, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(string(data)) {
+		name, value, ok := strings.Cut(line, ":")
+		if ok && strings.TrimSpace(name) == "model name" {
+			return strings.TrimSpace(value), nil
+		}
+	}
+	return "", errors.New("CPU model name is absent from /proc/cpuinfo")
 }
 
 func browserExecutable() (string, error) {

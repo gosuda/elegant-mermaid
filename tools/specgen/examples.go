@@ -86,7 +86,7 @@ func addExampleOutputs(root string, files []outFile) ([]outFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return replaceComparisonREADME(root, files)
+	return replaceComparisonREADME(root, files, examples)
 }
 
 func renderExample(root, engine, source, format, svgText string) ([]byte, error) {

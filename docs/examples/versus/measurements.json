@@ -2,24 +2,28 @@
   "mermaid_package": "@mermaid-js/mermaid-cli@12.2.0",
   "mermaid_version": "12.2.0",
   "chrome_version": "Google Chrome 158.0.8127.107",
+  "node_version": "v26.14.0",
+  "hyperfine_version": "hyperfine 2.0.0",
   "platform": "linux/amd64",
+  "cpu_model": "Intel(R) Xeon(R) Gold 6138 CPU @ 2.00GHz",
+  "kernel": "Linux 7.0.0-44-generic",
   "warmup_runs": 2,
   "measured_runs": 5,
   "examples": [
     {
       "slug": "ci-pipeline",
       "emd": {
-        "median_ms": 262.051984,
-        "min_ms": 240.02281500000004,
-        "max_ms": 615.5245030000001,
+        "median_ms": 222.26593200000002,
+        "min_ms": 212.642863,
+        "max_ms": 262.784462,
         "svg_bytes": 41127,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/ci-pipeline.mmd"
       },
       "mermaid": {
-        "median_ms": 4069.4456729999997,
-        "min_ms": 3839.131814,
-        "max_ms": 4463.9025679999995,
+        "median_ms": 3636.9962720000003,
+        "min_ms": 3382.491387,
+        "max_ms": 4125.106193,
         "svg_bytes": 201390,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ci-pipeline.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -28,17 +32,17 @@
     {
       "slug": "auth-flow",
       "emd": {
-        "median_ms": 281.536692,
-        "min_ms": 223.741137,
-        "max_ms": 482.582573,
+        "median_ms": 227.20818300000002,
+        "min_ms": 213.44125400000001,
+        "max_ms": 276.16852800000004,
         "svg_bytes": 72987,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/auth-flow.mmd"
       },
       "mermaid": {
-        "median_ms": 4739.197301,
-        "min_ms": 3854.467778,
-        "max_ms": 5449.008282000001,
+        "median_ms": 2567.7684689999996,
+        "min_ms": 2495.972114,
+        "max_ms": 2871.298271,
         "svg_bytes": 194274,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/auth-flow.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -47,17 +51,17 @@
     {
       "slug": "order-state",
       "emd": {
-        "median_ms": 245.24013700000003,
-        "min_ms": 217.514073,
-        "max_ms": 256.61060299999997,
+        "median_ms": 247.845009,
+        "min_ms": 220.979138,
+        "max_ms": 256.31158500000004,
         "svg_bytes": 73907,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/order-state.mmd"
       },
       "mermaid": {
-        "median_ms": 3823.7309609999998,
-        "min_ms": 3457.279741,
-        "max_ms": 4181.016818,
+        "median_ms": 3560.313087,
+        "min_ms": 3336.299365,
+        "max_ms": 3668.829624,
         "svg_bytes": 211399,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/order-state.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -66,18 +70,18 @@
     {
       "slug": "store-schema",
       "emd": {
-        "median_ms": 254.549497,
-        "min_ms": 213.106085,
-        "max_ms": 273.851403,
+        "median_ms": 228.404244,
+        "min_ms": 224.245245,
+        "max_ms": 261.58447700000005,
         "svg_bytes": 87879,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/store-schema.mmd"
       },
       "mermaid": {
-        "median_ms": 3447.0201540000003,
-        "min_ms": 3421.7467699999997,
-        "max_ms": 3564.892215,
-        "svg_bytes": 226399,
+        "median_ms": 3593.459455,
+        "min_ms": 3508.252359,
+        "max_ms": 3800.794071,
+        "svg_bytes": 226376,
         "deterministic": false,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/store-schema.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
       }
@@ -85,17 +89,17 @@
     {
       "slug": "release-plan",
       "emd": {
-        "median_ms": 235.03351,
-        "min_ms": 222.440759,
-        "max_ms": 249.37213500000001,
+        "median_ms": 252.81459700000002,
+        "min_ms": 209.68717,
+        "max_ms": 260.776241,
         "svg_bytes": 128587,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/release-plan.mmd"
       },
       "mermaid": {
-        "median_ms": 2527.7064779999996,
-        "min_ms": 2427.042818,
-        "max_ms": 2833.639968,
+        "median_ms": 2629.687559,
+        "min_ms": 2526.9772970000004,
+        "max_ms": 2755.576531,
         "svg_bytes": 12784,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/release-plan.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -104,17 +108,17 @@
     {
       "slug": "team-topics",
       "emd": {
-        "median_ms": 250.828019,
-        "min_ms": 237.59237800000002,
-        "max_ms": 267.753345,
+        "median_ms": 247.913914,
+        "min_ms": 226.35261400000002,
+        "max_ms": 251.397382,
         "svg_bytes": 77106,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/team-topics.mmd"
       },
       "mermaid": {
-        "median_ms": 2963.614892,
-        "min_ms": 2822.236543,
-        "max_ms": 3064.06799,
+        "median_ms": 2937.823185,
+        "min_ms": 2892.4757470000004,
+        "max_ms": 3050.967137,
         "svg_bytes": 39501,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/team-topics.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -123,18 +127,18 @@
     {
       "slug": "billing-model",
       "emd": {
-        "median_ms": 253.05953800000003,
-        "min_ms": 233.445583,
-        "max_ms": 257.13692,
+        "median_ms": 264.748696,
+        "min_ms": 237.49104100000002,
+        "max_ms": 452.413094,
         "svg_bytes": 70690,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/billing-model.mmd"
       },
       "mermaid": {
-        "median_ms": 3520.3907499999996,
-        "min_ms": 3405.284169,
-        "max_ms": 3604.595449,
-        "svg_bytes": 194297,
+        "median_ms": 3508.383582,
+        "min_ms": 3486.460138,
+        "max_ms": 3920.4401230000003,
+        "svg_bytes": 194302,
         "deterministic": false,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/billing-model.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
       }
@@ -142,17 +146,17 @@
     {
       "slug": "release-history",
       "emd": {
-        "median_ms": 236.85074700000004,
-        "min_ms": 230.667898,
-        "max_ms": 252.85982500000003,
+        "median_ms": 224.370909,
+        "min_ms": 215.292255,
+        "max_ms": 247.581252,
         "svg_bytes": 33606,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/release-history.mmd"
       },
       "mermaid": {
-        "median_ms": 2785.4276680000003,
-        "min_ms": 2727.603158,
-        "max_ms": 2950.305561,
+        "median_ms": 2901.79,
+        "min_ms": 2800.282394,
+        "max_ms": 3072.316988,
         "svg_bytes": 10373,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/release-history.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -161,17 +165,17 @@
     {
       "slug": "support-journey",
       "emd": {
-        "median_ms": 245.27007,
-        "min_ms": 222.626013,
-        "max_ms": 258.81597,
+        "median_ms": 242.59530900000001,
+        "min_ms": 237.94221000000002,
+        "max_ms": 255.30329600000002,
         "svg_bytes": 94269,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/support-journey.mmd"
       },
       "mermaid": {
-        "median_ms": 2631.294681,
-        "min_ms": 2492.8070780000003,
-        "max_ms": 2707.57066,
+        "median_ms": 2969.76866,
+        "min_ms": 2548.750706,
+        "max_ms": 3237.590135,
         "svg_bytes": 370463,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/support-journey.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -180,17 +184,17 @@
     {
       "slug": "ko-release",
       "emd": {
-        "median_ms": 245.57119600000001,
-        "min_ms": 241.26328000000004,
-        "max_ms": 260.994028,
+        "median_ms": 275.529783,
+        "min_ms": 239.776603,
+        "max_ms": 439.06527500000004,
         "svg_bytes": 42279,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/ko-release.mmd"
       },
       "mermaid": {
-        "median_ms": 2609.8275649999996,
-        "min_ms": 2492.381489,
-        "max_ms": 2824.791877,
+        "median_ms": 3518.5101200000004,
+        "min_ms": 3134.3127480000003,
+        "max_ms": 3714.218257,
         "svg_bytes": 16172,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ko-release.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"
@@ -199,17 +203,17 @@
     {
       "slug": "usage-share",
       "emd": {
-        "median_ms": 240.68818800000003,
-        "min_ms": 223.56403600000002,
-        "max_ms": 569.272184,
+        "median_ms": 279.80946,
+        "min_ms": 200.364912,
+        "max_ms": 338.82528,
         "svg_bytes": 36520,
         "deterministic": true,
         "command": "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/usage-share.mmd"
       },
       "mermaid": {
-        "median_ms": 2739.602638,
-        "min_ms": 2720.1945800000003,
-        "max_ms": 2847.208391,
+        "median_ms": 3301.252836,
+        "min_ms": 3070.826839,
+        "max_ms": 3651.238879,
         "svg_bytes": 4694,
         "deterministic": true,
         "command": "npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/usage-share.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white"

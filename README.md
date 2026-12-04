@@ -701,31 +701,33 @@ Terminal output:
 
 <!-- comparison:start -->
 
-The official Mermaid CLI 12.2.0 and `emd` rendered the same sources on linux/amd64 with Google Chrome 158.0.8127.107. The reference outputs and measurements are in [`docs/examples/versus`](docs/examples/versus). The Mermaid CLI needs Node.js and Chromium at render time; `emd` needs its single native binary.
+The official Mermaid CLI 12.2.0 and `emd` rendered the same sources on linux/amd64 (Intel(R) Xeon(R) Gold 6138 CPU @ 2.00GHz; Linux 7.0.0-44-generic) with Google Chrome 158.0.8127.107 and Node.js v26.14.0. The reference outputs and measurements are in [`docs/examples/versus`](docs/examples/versus). Mermaid needs Node.js and Chromium at render time; `emd` needs its single native binary.
 
-Each time below is the median of 5 renders after 2 warm-up runs, measured with Hyperfine on one host. SVG sizes are bytes. Deterministic means two runs produced identical files. These measurements describe this host, not every machine.
+Mermaid times include the npx launcher and its package resolution check. They measure that command end to end, not an isolated browser render.
+
+Each time below is the median wall-clock time of 5 renders after 2 warm-up runs, measured with hyperfine 2.0.0 on one host. SVG sizes are bytes. Deterministic means two runs produced identical files. These measurements describe this host, not every machine.
 
 | Example | emd median (ms) | Mermaid median (ms) | emd SVG bytes | Mermaid SVG bytes | emd deterministic | Mermaid deterministic |
 |---|---:|---:|---:|---:|:---:|:---:|
-| ci pipeline | 262.052 | 4069.446 | 41127 | 201390 | yes | yes |
-| auth flow | 281.537 | 4739.197 | 72987 | 194274 | yes | yes |
-| order state | 245.240 | 3823.731 | 73907 | 211399 | yes | yes |
-| store schema | 254.549 | 3447.020 | 87879 | 226399 | yes | no |
-| release plan | 235.034 | 2527.706 | 128587 | 12784 | yes | yes |
-| team topics | 250.828 | 2963.615 | 77106 | 39501 | yes | yes |
-| billing model | 253.060 | 3520.391 | 70690 | 194297 | yes | no |
-| release history | 236.851 | 2785.428 | 33606 | 10373 | yes | yes |
-| support journey | 245.270 | 2631.295 | 94269 | 370463 | yes | yes |
-| ko release | 245.571 | 2609.828 | 42279 | 16172 | yes | yes |
-| usage share | 240.688 | 2739.603 | 36520 | 4694 | yes | yes |
+| CI pipeline | 222.266 | 3636.996 | 41127 | 201390 | yes | yes |
+| Passkey sign-in | 227.208 | 2567.768 | 72987 | 194274 | yes | yes |
+| Order lifecycle | 247.845 | 3560.313 | 73907 | 211399 | yes | yes |
+| Store schema | 228.404 | 3593.459 | 87879 | 226376 | yes | no |
+| Release plan | 252.815 | 2629.688 | 128587 | 12784 | yes | yes |
+| Developer portal map | 247.914 | 2937.823 | 77106 | 39501 | yes | yes |
+| Billing model | 264.749 | 3508.384 | 70690 | 194302 | yes | no |
+| Release history | 224.371 | 2901.790 | 33606 | 10373 | yes | yes |
+| Support journey | 242.595 | 2969.769 | 94269 | 370463 | yes | yes |
+| Korean release timeline | 275.530 | 3518.510 | 42279 | 16172 | yes | yes |
+| Documentation visits | 279.809 | 3301.253 | 36520 | 4694 | yes | yes |
 
-Run `just versus` to repeat the complete comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version, and uses these commands for the warm timing runs:
+Run `just versus` to repeat the complete comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the warm timing runs:
 
 ```sh
 hyperfine --warmup 2 --runs 5 -- \
-  'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT SOURCE'
+  'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT docs/examples/ci-pipeline.mmd'
 hyperfine --warmup 2 --runs 5 -- \
-  'npx -y @mermaid-js/mermaid-cli@12.2.0 -i SOURCE -o OUTPUT --puppeteerConfigFile CONFIG -b white'
+  'npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ci-pipeline.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white'
 ```
 
 The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.
@@ -986,6 +988,8 @@ just verify       # every gate, including Lean proofs and the oracle
 ```
 
 Generated files come from `tools/specgen`. Edit the sources under [`spec/`](spec), then run `just gen`. `just gen-check` fails when a generated file is stale. Maintainer rules and file ownership are in [`AGENTS.md`](AGENTS.md).
+
+The separate `just versus` recipe regenerates the official Mermaid references and host-specific measurements under `docs/examples/versus/`. It needs Node.js, Chrome or Chromium, Hyperfine, and network access. It never runs during `gen` or `gen-check`.
 
 ## License
 

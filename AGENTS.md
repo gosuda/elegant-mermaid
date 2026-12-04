@@ -73,4 +73,6 @@ Kind workers MUST NOT share a registry file.
 
 Workers MUST NOT run repository-wide gates. The parent runs the `verify` recipe after each step.
 
-Only `tools/specgen` writes generated files. This includes the kinds list in `README.md` between the `kinds:start` and `kinds:end` markers.
+Only `tools/specgen` writes deterministic generated files. This includes the kinds list in `README.md` between the `kinds:start` and `kinds:end` markers.
+
+`tools/versus` is the sole exception for browser-generated Mermaid references and host-specific measurements under `docs/examples/versus/`. Run it only through `just versus`. The `gen` and `gen-check` recipes never invoke it or regenerate those files.
