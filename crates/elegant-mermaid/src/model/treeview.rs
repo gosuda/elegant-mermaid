@@ -2,6 +2,7 @@
 use crate::diag::Diagnostic;
 use crate::source::Span;
 use crate::syntax::config_value::ConfigValue;
+use crate::syntax::entities::decode_entities as decode;
 use crate::syntax::preprocess::preprocess;
 use crate::syntax::treeview::{ast::TreeView, diagnostic};
 
@@ -46,7 +47,10 @@ fn value(token: &Option<crate::syntax::treeview::ast::Token>) -> String {
 pub fn resolve(source: &str, document: &TreeView) -> (Model, Vec<Diagnostic>) {
     let model = Model {
         config: read_config(source),
-        title: value(&document.title),
+        title: document
+            .title
+            .as_ref()
+            .map_or_else(String::new, |token| decode(&token.value)),
         acc_title: value(&document.acc_title),
         acc_descr: value(&document.acc_descr),
         nodes: vec![Node {
@@ -108,16 +112,14 @@ impl Resolver {
             level,
             depth,
             children: Vec::new(),
-            name: ast
-                .name
-                .value
-                .strip_suffix('/')
-                .unwrap_or(&ast.name.value)
-                .to_owned(),
+            name: decode(ast.name.value.strip_suffix('/').unwrap_or(&ast.name.value)),
             directory: ast.name.value.ends_with('/'),
             icon,
             class: value(&ast.class),
-            description: value(&ast.desc),
+            description: ast
+                .desc
+                .as_ref()
+                .map_or_else(String::new, |token| decode(&token.value)),
             span: ast.span,
         });
         self.stack.push(index);
@@ -225,5 +227,36 @@ mod tests {
         let (model, diagnostics) = resolve(source, &parsed.document);
         assert!(diagnostics.is_empty());
         assert_eq!(model.config.row_indent, Some(7500));
+    }
+
+    #[test]
+    fn labels_decode_entities_after_the_directory_marker() {
+        let source = "treeView-beta\n title T#35;T\n accTitle: AT\n root#35;x/\n a#47;b\n child#quot;y :::hl icon(p:q) ## d#9829;z\n";
+        let parsed = crate::syntax::treeview::parse(source, &[]);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let (model, diagnostics) = resolve(source, &parsed.document);
+        assert!(diagnostics.is_empty());
+        assert_eq!(
+            (model.title.as_str(), model.acc_title.as_str()),
+            ("T#T", "AT")
+        );
+        assert_eq!(
+            (model.nodes[1].name.as_str(), model.nodes[1].directory),
+            ("root#x", true)
+        );
+        assert_eq!(
+            (model.nodes[2].name.as_str(), model.nodes[2].directory),
+            ("a/b", false)
+        );
+        let child = &model.nodes[3];
+        assert_eq!(
+            (
+                child.name.as_str(),
+                child.class.as_str(),
+                child.icon.as_str(),
+                child.description.as_str()
+            ),
+            ("child\"y", "hl", "p:q", "d\u{2665}z")
+        );
     }
 }

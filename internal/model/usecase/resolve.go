@@ -7,6 +7,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/usecase"
 )
 
@@ -287,7 +288,7 @@ func (m *Model) note(st *syn.NoteStatement, ds *[]diag.Diagnostic) {
 	for ordinal := len(m.Notes); ; ordinal++ {
 		id := fmt.Sprintf("note-%d", ordinal)
 		if m.node(id) == nil && m.relationByID(id) == nil && !m.hasNote(id) {
-			m.Notes = append(m.Notes, Note{ID: id, Target: target, Text: st.Label.Text, Span: st.Span})
+			m.Notes = append(m.Notes, Note{ID: id, Target: target, Text: syntax.DecodeEntities(st.Label.Text), Span: st.Span})
 			return
 		}
 	}

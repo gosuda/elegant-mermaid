@@ -273,6 +273,7 @@ classLiteralName = BQUOTE_STR ;
 - class-052: The padding fallback MUST be 16 px, with 2 columns in the cell profile; the separator MUST be 1 px or 1 cell row. [just parity]
     In the cell profile, the box height MUST add 2 rows: one for the top border and one for the bottom border. The first table row MUST start at `box.y + 1`. The cell back end draws the box as a full rectangle, and each separator MUST be a horizontal line that joins both side borders. The vector profile adds no border term.
 - class-053: Notes MUST use note style, namespace frames MUST use group style, and dotted class relations and note connectors MUST use dashed strokes. [just parity]
+- class-062: Model resolution MUST decode entity codes by the entity rule of `spec/preprocessing.md` in class labels, member display text, note text, namespace labels, and trimmed relation labels, and MUST NOT decode class or namespace ids, annotation text, CSS names, style values, or accessibility values, because upstream `Diagram.fromText` encodes entities for every kind. [just parity]
 
 ## Diagnostics
 

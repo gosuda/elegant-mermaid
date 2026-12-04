@@ -100,7 +100,7 @@ func (r *resolver) readConfig(pre syntax.Preprocessed) {
 func (r *resolver) readFrontTitle(root syntax.ConfigValue) {
 	for _, entry := range root.Entries {
 		if entry.Key == "title" && entry.Value.Kind == syntax.ValueString {
-			r.model.Title = strings.TrimSpace(entry.Value.Text)
+			r.model.Title = strings.TrimSpace(syntax.DecodeEntities(entry.Value.Text))
 		}
 	}
 }
@@ -144,7 +144,7 @@ func (r *resolver) metadata(document *syn.Treemap) {
 		}
 	}
 	if title := last["TITLE"]; title != "" {
-		r.model.Title = title
+		r.model.Title = syntax.DecodeEntities(title)
 	}
 	r.model.AccTitle = last["ACC_TITLE"]
 	r.model.AccDescr = last["ACC_DESCR"]
@@ -259,7 +259,7 @@ func (r *resolver) node(item syn.Item) *Node {
 	r.model.Count++
 	switch v := item.(type) {
 	case *syn.Leaf:
-		node := &Node{Name: v.Name.Value, Leaf: true, Index: index, Span: v.Span, NameSpan: v.Name.Span, ValueSpan: v.Value.Span}
+		node := &Node{Name: syntax.DecodeEntities(v.Name.Value), Leaf: true, Index: index, Span: v.Span, NameSpan: v.Name.Span, ValueSpan: v.Value.Span}
 		if v.Value.Valid {
 			node.Value = Thousandths(v.Value.Literal)
 			node.ExactZero = strings.Trim(v.Value.Literal, "0.") == ""
@@ -267,7 +267,7 @@ func (r *resolver) node(item syn.Item) *Node {
 		r.selector(node, v.ClassSelector)
 		return node
 	case *syn.Section:
-		node := &Node{Name: v.Name.Value, Index: index, Span: v.Span, NameSpan: v.Name.Span}
+		node := &Node{Name: syntax.DecodeEntities(v.Name.Value), Index: index, Span: v.Span, NameSpan: v.Name.Span}
 		r.selector(node, v.ClassSelector)
 		return node
 	}

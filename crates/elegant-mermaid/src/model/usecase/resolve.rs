@@ -1,5 +1,6 @@
 use super::metadata::{apply_metadata, edge_metadata};
 use super::*;
+use crate::syntax::entities::decode_entities;
 impl Model {
     pub(super) fn collect(&mut self, statement: &Statement<'_>, diagnostics: &mut Vec<Diagnostic>) {
         match &statement.kind {
@@ -92,11 +93,11 @@ impl Model {
         node.shape = "usecaseActor".into();
         node.parent = parent.into();
         node.classes = classes(item.classes.as_ref());
-        node.stereotype = item
-            .stereotype
-            .as_ref()
-            .map_or("", |value| value.content.text.trim())
-            .into();
+        node.stereotype = decode_entities(
+            item.stereotype
+                .as_ref()
+                .map_or("", |value| value.content.text.trim()),
+        );
         apply_metadata(&mut node, item.metadata.as_ref(), diagnostics);
         self.declare(node, diagnostics);
     }
@@ -306,7 +307,7 @@ impl Model {
         self.notes.push(Note {
             id,
             target: target.into(),
-            text: value.label.text.as_ref().into(),
+            text: decode_entities(value.label.text.as_ref()),
             span: value.span,
         });
     }

@@ -193,3 +193,17 @@ func TestMetadataLastOccurrenceWins(t *testing.T) {
 	require.Empty(t, ds)
 	require.Equal(t, []string{"two", "b", "d"}, []string{m.Title, m.AccTitle, m.AccDescr})
 }
+
+func TestLabelsDecodeEntities(t *testing.T) {
+	m, ds := resolve("gitGraph\ntitle t#35;t\ncommit id: \"c#35;c\" msg: \"m#quot;x #35;\" tag: \"g#9829;h\"\nbranch \"b#35;ranch\"\n")
+	require.Empty(t, ds)
+	require.Equal(t, "t#t", m.Title)
+	require.Equal(t, "c#35;c", m.Commits[0].ID)
+	require.Equal(t, "m\"x #", m.Commits[0].Message)
+	require.Equal(t, []string{"g♥h"}, m.Commits[0].Tags)
+	require.Equal(t, "b#35;ranch", m.Branches[1].Name)
+	picked, ds := resolve("gitGraph\ncommit id: \"s#35;src\"\nbranch side\ncheckout side\ncherry-pick id: \"s#35;src\"\n")
+	require.Empty(t, ds)
+	require.Equal(t, "s#35;src", picked.Commits[0].ID)
+	require.Equal(t, []string{"cherry-pick:s#src"}, picked.Commits[1].Tags)
+}

@@ -89,3 +89,36 @@ func TestBareNames(t *testing.T) {
 		t.Fatal(m, ds)
 	}
 }
+
+func TestLabelsDecodeEntities(t *testing.T) {
+	src := []byte("classDiagram\nclass A[\"#quot;box#quot; #35;\"]\nclass A {\n+#quot;attr#quot; #35;\n+get(#35;in) #quot;out#quot;\n}\nnote for A \"#quot;note#quot; #35;\"\nnamespace Shop[\"#quot;shop#quot; #35;\"] {\nclass C\n}\n")
+	f, ds := parser.Parse(src, nil)
+	if len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	m, ds := model.Resolve(src, f)
+	if len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	if m.Classes[0].Label != "\"box\" #" {
+		t.Fatalf("class label: %q", m.Classes[0].Label)
+	}
+	if m.Classes[0].ID != "A" {
+		t.Fatalf("class id: %q", m.Classes[0].ID)
+	}
+	if len(m.Classes[0].Attributes) != 1 || m.Classes[0].Attributes[0].Text != "+\"attr\" #" {
+		t.Fatalf("attribute: %+v", m.Classes[0].Attributes)
+	}
+	if m.Classes[0].Attributes[0].Name != "#quot;attr#quot; #35;" {
+		t.Fatalf("attribute name: %q", m.Classes[0].Attributes[0].Name)
+	}
+	if len(m.Classes[0].Methods) != 1 || m.Classes[0].Methods[0].Text != "+get(#in) : \"out\"" {
+		t.Fatalf("method: %+v", m.Classes[0].Methods)
+	}
+	if len(m.Notes) != 1 || m.Notes[0].Text != "\"note\" #" {
+		t.Fatalf("notes: %+v", m.Notes)
+	}
+	if len(m.Namespaces) != 1 || m.Namespaces[0].Label != "\"shop\" #" {
+		t.Fatalf("namespaces: %+v", m.Namespaces)
+	}
+}

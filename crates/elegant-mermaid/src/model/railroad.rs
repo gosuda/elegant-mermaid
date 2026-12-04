@@ -4,6 +4,7 @@ mod tests;
 
 use crate::diag::{Diagnostic, Severity};
 use crate::source::Span;
+use crate::syntax::entities::decode_entities as decode;
 use crate::syntax::railroad::ast::{MetaKind, Notation, Start, Token};
 
 const CODE_NO_RULES: &str = "railroad/no-rules";
@@ -55,14 +56,14 @@ pub fn resolve(start: &Start) -> (Model, Vec<Diagnostic>) {
     };
     for meta in &start.meta {
         match meta.kind {
-            MetaKind::Title => model.title.clone_from(&meta.value),
+            MetaKind::Title => model.title = decode(&meta.value),
             MetaKind::AccTitle => model.acc_title.clone_from(&meta.value),
             MetaKind::AccDescr => model.acc_descr.clone_from(&meta.value),
         }
     }
     for rule in &start.rules {
         model.rules.push(Rule {
-            name: rule.name.text.clone(),
+            name: decode(&rule.name.text),
             index: rule.index,
             definition: resolver.lower_body(&rule.body),
             span: rule.span,

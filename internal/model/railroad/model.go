@@ -4,7 +4,8 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/source"
-	syntax "github.com/gosuda/elegant-mermaid/internal/syntax/railroad"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
+	syn "github.com/gosuda/elegant-mermaid/internal/syntax/railroad"
 )
 
 const (
@@ -51,28 +52,28 @@ type Rule struct {
 }
 
 type Model struct {
-	Notation syntax.Notation
+	Notation syn.Notation
 	Title    string
 	AccTitle string
 	AccDescr string
 	Rules    []Rule
 }
 
-func Resolve(ast *syntax.Start) (*Model, []diag.Diagnostic) {
+func Resolve(ast *syn.Start) (*Model, []diag.Diagnostic) {
 	r := &resolver{ast: ast}
 	m := &Model{Notation: ast.Notation}
 	for _, meta := range ast.Meta {
 		switch meta.Kind {
-		case syntax.MetaTitle:
-			m.Title = meta.Value
-		case syntax.MetaAccTitle:
+		case syn.MetaTitle:
+			m.Title = syntax.DecodeEntities(meta.Value)
+		case syn.MetaAccTitle:
 			m.AccTitle = meta.Value
-		case syntax.MetaAccDescr:
+		case syn.MetaAccDescr:
 			m.AccDescr = meta.Value
 		}
 	}
 	for _, rule := range ast.Rules {
-		m.Rules = append(m.Rules, Rule{Name: rule.Name.Text, Index: rule.Index, Definition: r.lowerBody(rule.Body), Span: rule.Span})
+		m.Rules = append(m.Rules, Rule{Name: syntax.DecodeEntities(rule.Name.Text), Index: rule.Index, Definition: r.lowerBody(rule.Body), Span: rule.Span})
 	}
 	if len(m.Rules) == 0 {
 		r.diags = append(r.diags, registryDiagnostic(codeNoRules, "diagram has no railroad rules", ast.Header.Span))
@@ -81,7 +82,7 @@ func Resolve(ast *syntax.Start) (*Model, []diag.Diagnostic) {
 }
 
 type resolver struct {
-	ast   *syntax.Start
+	ast   *syn.Start
 	diags []diag.Diagnostic
 }
 
@@ -99,7 +100,7 @@ func registryDiagnostic(code, message string, span source.Span) diag.Diagnostic 
 	return d
 }
 
-func (r *resolver) repeatNotice(token syntax.Token, max string) {
+func (r *resolver) repeatNotice(token syn.Token, max string) {
 	r.diags = append(r.diags, registryDiagnostic(codeRepeatMax, "finite repetition maximum "+max+" is not drawn", token.Span))
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/gitgraph"
 )
 
@@ -58,7 +59,7 @@ func (r *resolver) commit(span source.Span, node *syn.Commit) {
 	c.Type = commitType(node.Type)
 	c.Tags = values(node.Tags)
 	if node.Message != nil {
-		c.Message = node.Message.Text
+		c.Message = syntax.DecodeEntities(node.Message.Text)
 	}
 	r.identify(&c, node.ID, node.Keyword)
 }
@@ -165,7 +166,7 @@ func pickTag(picked Commit, parent *syn.Value) string {
 	if picked.Kind == KindMerge && parent != nil {
 		tag += "|parent:" + parent.Text
 	}
-	return tag
+	return syntax.DecodeEntities(tag)
 }
 
 func (r *resolver) pickSource(node *syn.CherryPicking) (Commit, bool) {

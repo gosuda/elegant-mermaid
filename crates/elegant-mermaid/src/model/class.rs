@@ -1,3 +1,4 @@
+use crate::syntax::entities::decode_entities;
 use crate::{
     diag::Diagnostic,
     source::Span,
@@ -153,7 +154,7 @@ impl Model {
         let index = self.classes.len();
         self.classes.push(Class {
             id: name.value.clone(),
-            label: name.value.clone(),
+            label: decode_entities(&name.value),
             generic: name.generic.clone(),
             span: name.span,
             parent: String::new(),
@@ -221,7 +222,7 @@ impl Model {
         });
         let class = &mut self.classes[index];
         if let Some(label) = &statement.label {
-            class.label = label.as_ref().into();
+            class.label = decode_entities(label.as_ref());
         }
         class.parent = parent.into();
         if let Some(css) = &statement.css_class {
@@ -285,7 +286,7 @@ impl Model {
         {
             namespace.explicit = true;
             if let Some(label) = statement.label.as_deref().filter(|s| !s.is_empty()) {
-                namespace.label = label.into();
+                namespace.label = decode_entities(label);
             }
         }
         self.statements(&statement.children, &qualified, diagnostics);
@@ -298,7 +299,7 @@ impl Model {
         self.notes.push(Note {
             id,
             target,
-            text: text.into(),
+            text: decode_entities(text),
             parent: parent.into(),
             span,
         });
@@ -331,7 +332,7 @@ impl Model {
                 .as_deref()
                 .map(|s| s.trim().into()),
             dashed: relation.dashed,
-            label: relation.label.as_deref().unwrap_or("").trim().into(),
+            label: decode_entities(relation.label.as_deref().unwrap_or("").trim()),
         });
     }
     fn interface<'a>(&mut self, name: &ClassName<'a>, owner: &ClassName<'_>) -> ClassName<'a> {
@@ -458,7 +459,7 @@ impl Member {
                 generic.push(character);
             }
         }
-        display = generic;
+        display = decode_entities(&generic);
         Self {
             text: display,
             span,
@@ -540,5 +541,31 @@ mod parity_tests {
             "multiline class source {source:?} produced resolution diagnostics: {diagnostics:?}"
         );
         assert_eq!(model.classes[0].rows()[0], ["First", "Second"]);
+    }
+
+    #[test]
+    fn labels_decode_entities_and_keep_identities_raw() {
+        let source = "classDiagram\nclass A[\"#quot;box#quot; #35;\"]\nclass A {\n+#quot;attr#quot; #35;\n+get(#35;in) #quot;out#quot;\n}\nnote for A \"#quot;note#quot; #35;\"\nnamespace Shop[\"#quot;shop#quot; #35;\"] {\nclass C\n}\n";
+        let parsed = crate::syntax::class::parse(source, &[]);
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "class source {source:?} produced syntax diagnostics: {:?}",
+            parsed.diagnostics
+        );
+        let (model, diagnostics) = resolve(source, &parsed.document);
+        assert!(
+            diagnostics.is_empty(),
+            "class source {source:?} produced resolution diagnostics: {diagnostics:?}"
+        );
+        assert_eq!(model.classes[0].id, "A");
+        assert_eq!(model.classes[0].label, "\"box\" #");
+        assert_eq!(model.classes[0].attributes.len(), 1);
+        assert_eq!(model.classes[0].attributes[0].text, "+\"attr\" #");
+        assert_eq!(model.classes[0].methods.len(), 1);
+        assert_eq!(model.classes[0].methods[0].text, "+get(#in) : \"out\"");
+        assert_eq!(model.notes.len(), 1);
+        assert_eq!(model.notes[0].text, "\"note\" #");
+        assert_eq!(model.namespaces.len(), 1);
+        assert_eq!(model.namespaces[0].label, "\"shop\" #");
     }
 }

@@ -152,3 +152,19 @@ func TestEmptyBodyHasOnlyTheRoot(t *testing.T) {
 	require.Empty(t, ds)
 	require.Len(t, m.Nodes, 1)
 }
+
+func TestLabelsDecodeEntities(t *testing.T) {
+	m, ds := resolve("treeView-beta\n title T#35;T\n accTitle: AT\n root#35;x/\n a#47;b\n child#quot;y :::hl icon(p:q) ## d#9829;z\n")
+	require.Empty(t, ds)
+	require.Equal(t, "T#T", m.Title)
+	require.Equal(t, "AT", m.AccTitle)
+	require.Equal(t, "root#x", m.Nodes[1].Name)
+	require.True(t, m.Nodes[1].Directory)
+	require.Equal(t, "a/b", m.Nodes[2].Name)
+	require.False(t, m.Nodes[2].Directory)
+	child := m.Nodes[3]
+	require.Equal(t, "child\"y", child.Name)
+	require.Equal(t, "hl", child.Class)
+	require.Equal(t, "p:q", child.Icon)
+	require.Equal(t, "d♥z", child.Description)
+}

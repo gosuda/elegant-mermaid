@@ -7,6 +7,7 @@
 use crate::diag::Diagnostic;
 use crate::source::Span;
 use crate::syntax::config_value::{ConfigValue, Entry};
+use crate::syntax::entities::decode_entities;
 use crate::syntax::packet::ast::{Metadata, PacketBlock, Start, Statement, StatementKind};
 use crate::syntax::packet::diagnostic;
 use crate::syntax::preprocess::preprocess;
@@ -326,7 +327,7 @@ impl Resolver {
 
     fn metadata(&mut self, node: &Metadata) {
         match node.field {
-            "title" => self.model.title.clone_from(&node.value),
+            "title" => self.model.title = decode_entities(&node.value),
             "accTitle" => self.model.acc_title.clone_from(&node.value),
             "accDescr" => self.model.acc_descr.clone_from(&node.value),
             _ => {}
@@ -403,7 +404,7 @@ fn new_field(index: usize, span: Span, node: &PacketBlock) -> Field {
         start: 0,
         end: 0,
         bits: 0,
-        label: node.label.text.clone(),
+        label: decode_entities(&node.label.text),
         span,
         start_span: Span { start: 0, end: 0 },
         end_span: Span { start: 0, end: 0 },

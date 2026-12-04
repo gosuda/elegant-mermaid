@@ -435,3 +435,79 @@ fn named_label_override_does_not_outlive_a_later_required_label() -> Result<(), 
     );
     Ok(())
 }
+
+#[test]
+fn labels_decode_entities() -> Result<(), &'static str> {
+    fn field<'a>(fields: &'a [Field], name: &str) -> &'a str {
+        fields
+            .iter()
+            .find(|field| field.name == name)
+            .map_or("", |field| field.value.value.as_str())
+    }
+    let model = resolved(
+        "C4Context\nPerson(p#35;, \"A #quot;B #9829;\")\nSystem(s, \"S #35;\", \"D #35;escr\", \"sp#35;rite\", \"ta#9829;gs\", \"li#35;nk\")\nContainer(c, \"C #9829;\", \"T #35;ech\", \"D #quot;escr\", $label=\"L #9829;ab\")\nBoundary(b, \"B #35;oundary\", \"T #9829;ype\", \"ta#35;gs\", \"li#9829;nk\") {\nRel(p#35;, s, \"R #quot;el #35;\", \"RT #9829;ech\", \"RD #35;escr\")\n}\nUpdateElementStyle(s, \"bg#35;\", \"font#quot;\")\n",
+    );
+    let person = model.elements.first().ok_or("missing person")?;
+    let system = model.elements.get(1).ok_or("missing system")?;
+    let container = model.elements.get(2).ok_or("missing container")?;
+    let boundary = model.boundaries.first().ok_or("missing boundary")?;
+    let relation = model.relations.first().ok_or("missing relation")?;
+    let system_attribute = system.attributes.get(1).ok_or("missing attribute")?;
+    assert_eq!(
+        (person.id.as_str(), person.label.value.as_str()),
+        ("p#35;", "A \"B \u{2665}")
+    );
+    assert_eq!(
+        [
+            system.label.value.as_str(),
+            field(&system.fields, "descr"),
+            field(&system.fields, "sprite"),
+            field(&system.fields, "tags"),
+            field(&system.fields, "link"),
+            system_attribute.value.value.as_str(),
+        ],
+        [
+            "S #",
+            "D #escr",
+            "sp#35;rite",
+            "ta#9829;gs",
+            "li#35;nk",
+            "S #35;"
+        ]
+    );
+    assert_eq!(
+        [
+            container.label.value.as_str(),
+            field(&container.fields, "techn"),
+            field(&container.fields, "descr"),
+        ],
+        ["L \u{2665}ab", "T #ech", "D \"escr"]
+    );
+    assert_eq!(
+        [
+            boundary.id.as_str(),
+            boundary.label.value.as_str(),
+            field(&boundary.fields, "type"),
+            field(&boundary.fields, "tags"),
+            field(&boundary.fields, "link"),
+        ],
+        ["b", "B #oundary", "T \u{2665}ype", "ta#35;gs", "li#9829;nk"]
+    );
+    assert_eq!(
+        [
+            relation.from.value.as_str(),
+            relation.to.value.as_str(),
+            relation.label.value.as_str(),
+            field(&relation.fields, "techn"),
+            field(&relation.fields, "descr"),
+        ],
+        ["p#35;", "s", "R \"el #", "RT \u{2665}ech", "RD #escr"]
+    );
+    let styles: Vec<&str> = system
+        .styles
+        .iter()
+        .map(|style| style.value.value.as_str())
+        .collect();
+    assert_eq!(styles, ["bg#35;", "font#quot;"]);
+    Ok(())
+}

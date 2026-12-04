@@ -624,3 +624,56 @@ const VERDICTS: &[Verdict] = &[
         true,
     ),
 ];
+
+#[test]
+fn labels_decode_entities() -> Result<(), &'static str> {
+    let (model, diagnostics) = run(
+        "architecture-beta\ntitle T #quot;itle #35;\naccTitle: A #35;cc\ngroup g(cloud)[G #9829;roup]\nservice a(logos:aws)[S #35;ervice]\nservice b \"I #quot;con #35;\" [B #9829;]\nservice c(svc)[C] in g\njunction j in g\na:R - [E #35;dge] - L:b\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        (model.title.as_str(), model.acc_title.as_str()),
+        ("T \"itle #", "A #35;cc")
+    );
+    let group = model.groups.first().ok_or("missing group")?;
+    assert_eq!(
+        (
+            model.groups.len(),
+            group.id.as_str(),
+            group.icon.as_str(),
+            group.title.as_str()
+        ),
+        (1, "g", "cloud", "G \u{2665}roup")
+    );
+    let node = |id: &str| {
+        model
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .ok_or("missing node")
+    };
+    let (a, b) = (node("a")?, node("b")?);
+    assert_eq!(
+        (a.title.as_str(), a.icon.as_str()),
+        ("S #ervice", "logos:aws")
+    );
+    assert_eq!(
+        (b.icon_text.as_str(), b.title.as_str()),
+        ("I \"con #", "B \u{2665}")
+    );
+    assert_eq!(
+        (node("c")?.parent.as_str(), node("j")?.junction),
+        ("g", true)
+    );
+    let edge = model.edges.first().ok_or("missing edge")?;
+    assert_eq!(
+        (
+            model.edges.len(),
+            edge.from.as_str(),
+            edge.to.as_str(),
+            edge.title.as_str()
+        ),
+        (1, "a", "b", "E #dge")
+    );
+    Ok(())
+}

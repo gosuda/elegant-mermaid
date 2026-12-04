@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::diag::{Diagnostic, Related};
 use crate::source::Span;
+use crate::syntax::entities::decode_entities as decode;
 use crate::syntax::eventmodeling::ast::{EmFrame, EventModel, FrameFields, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,7 +217,7 @@ impl Resolver<'_> {
         let inline = fields
             .data_inline_value
             .as_ref()
-            .map(|value| unwrap_payload(&value.text, "{"));
+            .map(|value| decode(&unwrap_payload(&value.text, "{")));
         let Some(reference) = &fields.data_reference else {
             return (inline.is_some(), inline.unwrap_or_default());
         };
@@ -228,7 +229,7 @@ impl Resolver<'_> {
         match found {
             Some(entity) => {
                 let text = normalize_lines(&entity.data_block_value.text);
-                (true, unwrap_payload(&text, "{\n") + "\n")
+                (true, decode(&unwrap_payload(&text, "{\n")) + "\n")
             }
             None => (inline.is_some(), inline.unwrap_or_default()),
         }

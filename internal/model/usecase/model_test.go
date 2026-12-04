@@ -203,3 +203,25 @@ func TestBareClassSuffixEndpointIsRejected(t *testing.T) {
 		t.Fatalf("%+v", ds)
 	}
 }
+
+func TestLabelsDecodeEntities(t *testing.T) {
+	m, ds := resolved(t, "usecase-beta\nactor Hero(\"#quot;hero#quot; #35;\")\nQuest(\"#quot;quest#quot; #35;\") <<#35;Core>>\nHero -- \"#quot;edge#quot; #35;\" --> Quest\nnote for Quest \"#quot;note#quot; #35;\"\nstyle Hero stroke:#000\n")
+	if len(ds) != 0 {
+		t.Fatal(ds)
+	}
+	if len(m.Nodes) != 2 || m.Nodes[0].ID != "Hero" || m.Nodes[0].Label != "\"hero\" #" {
+		t.Fatalf("%+v", m.Nodes)
+	}
+	if m.Nodes[1].ID != "Quest" || m.Nodes[1].Label != "\"quest\" #" || m.Nodes[1].Stereotype != "#Core" {
+		t.Fatalf("%+v", m.Nodes[1])
+	}
+	if len(m.Relations) != 1 || m.Relations[0].Label != "\"edge\" #" {
+		t.Fatalf("%+v", m.Relations)
+	}
+	if len(m.Notes) != 1 || m.Notes[0].Text != "\"note\" #" {
+		t.Fatalf("%+v", m.Notes)
+	}
+	if len(m.Nodes[0].Styles) != 1 || m.Nodes[0].Styles[0] != "stroke:#000" {
+		t.Fatalf("%+v", m.Nodes[0])
+	}
+}

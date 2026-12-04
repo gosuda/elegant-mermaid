@@ -102,6 +102,7 @@ EOL = NEWLINE+ | EOF ;
 - architecture-25: Each accepted edge MUST append once to the diagram edge list and once to each endpoint edge list; a self-edge MUST append twice to that node's list. [just parity]
 - architecture-26: An alignment MUST contain at least two members, each an existing service or junction, with no repeated id; it MUST retain direction and member order as a layout hint without adding an edge. [just oracle]
 - architecture-27: Group and node insertion order MUST remain stable; layout placement and routing MUST remain owned by `spec/layout/grid.md`, not by this grammar. [just parity]
+- architecture-31: Group titles, service titles, service icon text, edge titles, and the diagram title MUST decode under the entity rule of `spec/preprocessing.md`, because upstream `Diagram.fromText` encodes entities for every kind; ids, parents, members, icon names, side letters, directions, accessibility fields, and config values MUST NOT decode. [just parity]
 
 ## Diagnostics
 

@@ -215,3 +215,16 @@ fn unsafe_clicks_warn_even_when_superseded_and_keep_literal_links() {
         assert_eq!(diagnostic.fixes.len(), 0);
     }
 }
+
+#[test]
+fn descriptions_and_notes_decode_entities() {
+    let (model, diagnostics) = resolved(
+        "stateDiagram-v2\nstate \"A #35; B\" as S1\nS1 --> S2\nnote right of S1\nline #quot;x#quot; #35;\nend note\nstyle S1 fill:#quot;,color:blue\n",
+    );
+    assert_eq!(diagnostics, Vec::<Diagnostic>::new());
+    assert_eq!(model.states[0].id, "S1");
+    assert_eq!(model.states[0].descriptions[0].value, "A # B");
+    assert_eq!(model.notes.len(), 1);
+    assert_eq!(model.notes[0].text.value, "line \"x\" #");
+    assert_eq!(model.states[0].styles[0].value, "fill:#quot");
+}

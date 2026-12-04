@@ -3,6 +3,7 @@ use crate::diag::Diagnostic;
 use crate::scene::DumpValue;
 use crate::source::Span;
 use crate::syntax::config_value::ConfigValue;
+use crate::syntax::entities::decode_entities;
 use crate::syntax::preprocess::preprocess;
 use crate::syntax::treemap::{self as syn, Item, RowContent, Statement, Treemap};
 use std::collections::BTreeMap;
@@ -103,7 +104,7 @@ fn read_config(model: &mut Model, source: &str) {
                 let ConfigValue::String(s) = e.value else {
                     continue;
                 };
-                model.title = s.trim().to_owned();
+                model.title = decode_entities(&s).trim().to_owned();
             }
         }
         blocks.extend(front.config);
@@ -186,7 +187,7 @@ fn metadata(model: &mut Model, doc: &Treemap) {
         }
     }
     if let Some(title) = last.get("TITLE").filter(|s| !s.is_empty()) {
-        model.title = (*title).to_owned();
+        model.title = decode_entities(title);
     }
     model.acc_title = last.get("ACC_TITLE").copied().unwrap_or("").to_owned();
     model.acc_descr = last.get("ACC_DESCR").copied().unwrap_or("").to_owned();
@@ -213,7 +214,7 @@ fn node_of(model: &Model, item: &Item, parent: Option<usize>) -> Node {
         .find(|c| c.name == selector)
         .map_or_else(Vec::new, |c| c.styles.clone());
     Node {
-        name: name.value.clone(),
+        name: decode_entities(&name.value),
         leaf,
         value,
         selector: selector.to_owned(),
@@ -289,4 +290,32 @@ pub fn resolve(source: &str, doc: &Treemap) -> (Model, Vec<Diagnostic>) {
         }
     }
     (model, diagnostics)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+    use crate::syntax::preprocess::preprocess;
+
+    #[test]
+    fn labels_decode_entities() {
+        let source = "treemap-beta\ntitle T #quot;itle #35;\naccTitle: A #35;cc\nclassDef mycls fill:#333;\n\"A #35;sec\"\n  \"B #quot;eaf #9829;\": 1:::mycls\n";
+        let removed = preprocess(source).removed;
+        let (document, parsed) = crate::syntax::treemap::parse(source, &removed);
+        assert!(parsed.is_empty(), "{parsed:?}");
+        let (model, diagnostics) = resolve(source, &document);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(model.title, "T \"itle #");
+        assert_eq!(model.acc_title, "A #35;cc");
+        assert_eq!(model.roots.len(), 1);
+        let root = &model.nodes[model.roots[0]];
+        assert_eq!(root.name, "A #sec");
+        assert_eq!(root.children.len(), 1);
+        let child = &model.nodes[root.children[0]];
+        assert_eq!(child.name, "B \"eaf \u{2665}");
+        assert_eq!(child.selector, "mycls");
+        assert_eq!(model.classes.len(), 1);
+        assert_eq!(model.classes[0].name, "mycls");
+        assert_eq!(model.classes[0].styles, vec!["fill:#333".to_owned()]);
+    }
 }

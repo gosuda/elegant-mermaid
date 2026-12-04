@@ -204,6 +204,7 @@ eol = NL | ';' ;
 - state-49: Accessibility statements MUST trim their values and replace the preceding value; they MUST NOT create states. [just parity]
 - state-50: Scale and hide-empty-description statements MUST be accepted without changing geometry or creating model elements. [just oracle]
 - state-51: Ordinary states MUST use layered node sizing and measurement; group frames MUST use group style and transitions MUST use solid edge style. [just validate]
+- state-61: Model resolution MUST decode entity codes by the entity rule of `spec/preprocessing.md` in state descriptions, transition labels, and note text after trimming, and MUST NOT decode state ids, style or class values, link targets, URLs, tooltips, or accessibility values, because upstream `Diagram.fromText` encodes entities for every kind. [just parity]
 
 ## Diagnostics
 
