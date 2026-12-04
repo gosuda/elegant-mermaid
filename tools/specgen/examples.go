@@ -82,7 +82,11 @@ func addExampleOutputs(root string, files []outFile) ([]outFile, error) {
 		)
 		rendered[item.Slug] = [2][]byte{svg, text}
 	}
-	return replaceExamplesREADME(root, files, examples, rendered)
+	files, err = replaceExamplesREADME(root, files, examples, rendered)
+	if err != nil {
+		return nil, err
+	}
+	return replaceComparisonREADME(root, files)
 }
 
 func renderExample(root, engine, source, format, svgText string) ([]byte, error) {
@@ -110,8 +114,8 @@ func replaceExamplesREADME(root string, files []outFile, examples []example, ren
 		return files, nil
 	}
 	text := string(files[index].content)
-	head, rest, start := strings.Cut(text, examplesStartMarker)
-	_, tail, end := strings.Cut(rest, examplesEndMarker)
+	_, rest, start := strings.Cut(text, examplesStartMarker)
+	_, _, end := strings.Cut(rest, examplesEndMarker)
 	if start != end {
 		return nil, errors.New("README.md must contain both examples markers or neither")
 	}
@@ -122,8 +126,7 @@ func replaceExamplesREADME(root string, files []outFile, examples []example, ren
 	if err != nil {
 		return nil, err
 	}
-	files[index].content = []byte(head + block + tail)
-	return files, nil
+	return files, replaceREADMESections(files, examplesStartMarker, examplesEndMarker, block)
 }
 
 func examplesMarkdown(root string, examples []example, rendered map[string][2][]byte) (string, error) {
@@ -146,4 +149,22 @@ func examplesMarkdown(root string, examples []example, rendered map[string][2][]
 	b.WriteString("\n")
 	b.WriteString(examplesEndMarker)
 	return b.String(), nil
+}
+
+func replaceREADMESections(files []outFile, startMarker, endMarker, block string) error {
+	for index := range files {
+		path := files[index].path
+		if path != "README.md" && path != "crates/elegant-mermaid/README.md" && path != "crates/elegant-mermaid-cli/README.md" {
+			continue
+		}
+		head, rest, start := strings.Cut(string(files[index].content), startMarker)
+		_, tail, end := strings.Cut(rest, endMarker)
+		if start != end {
+			return fmt.Errorf("%s must contain both section markers or neither", path)
+		}
+		if start {
+			files[index].content = []byte(head + block + tail)
+		}
+	}
+	return nil
 }

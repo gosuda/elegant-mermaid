@@ -28,6 +28,736 @@ The three diagram rows are the same bytes the repository ships as the text-rende
 - **Checker and linter:** stable diagnostic codes, safe automatic fixes, and text, JSON, SARIF, or GitHub annotation output.
 - **Integer geometry:** layout uses no floating point. A Lean 4 model in [`proofs/`](proofs) checks layouts against hard geometry constraints.
 
+## Examples
+
+<!-- examples:start -->
+
+Each example ships as an SVG and as terminal text. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).
+
+### CI pipeline
+
+A commit moves through tests, build, security scanning, and staging.
+
+![CI pipeline](docs/examples/ci-pipeline.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+flowchart LR
+  commit[Push commit] --> test[Run tests]
+  test -->|pass| build[Build release]
+  test -->|fail| report[Report failure]
+  build --> scan[Scan artifacts]
+  scan --> deploy[Deploy to staging]
+```
+
+</details>
+
+Terminal output:
+
+```text
+                                 ┌──────┐ ┌───────────────┐    ┌────────────────┐   ┌───────────────────┐
+                                 │ pass └─▶ Build release ├────▶ Scan artifacts ├───▶ Deploy to staging │
+ ┌─────────────┐   ┌───────────┐ │        └───────────────┘    └────────────────┘   └───────────────────┘
+ │ Push commit ├───▶ Run tests ├─┘
+ └─────────────┘   └───────────┴────────┐ ┌────────────────┐
+                                   fail └─▶ Report failure │
+                                          └────────────────┘
+
+```
+
+### Passkey sign-in
+
+A user, an application, and an authentication service complete a passkey challenge.
+
+![Passkey sign-in](docs/examples/auth-flow.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App
+  participant Auth as Auth service
+  User->>App: Sign in with email
+  App->>Auth: Start passkey challenge
+  Auth-->>App: Challenge
+  App-->>User: Prompt for passkey
+  User->>App: Verify with device
+  App->>Auth: Signed challenge
+  Auth-->>App: Session token
+  App-->>User: Signed in
+```
+
+</details>
+
+Terminal output:
+
+```text
+  ╭──────────╮            ╭──────────╮                ╭────────────╮
+  │   User   │            │   App    │                │Auth service│
+  ╰──────────╯            ╰──────────╯                ╰────────────╯
+        ╷                       ╷                            ╷
+        │                       │                            │
+        │                       │                            │
+        │  Sign in with email   │                            │
+        ├───────────────────────▶                            │
+        │                       │                            │
+        │                       │  Start passkey challenge   │
+        │                       ├────────────────────────────▶
+        │                       │                            │
+        │                       │         Challenge          │
+        │                       ◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+        │                       │                            │
+        │  Prompt for passkey   │                            │
+        ◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                            │
+        │                       │                            │
+        │  Verify with device   │                            │
+        ├───────────────────────▶                            │
+        │                       │                            │
+        │                       │     Signed challenge       │
+        │                       ├────────────────────────────▶
+        │                       │                            │
+        │                       │       Session token        │
+        │                       ◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤
+        │                       │                            │
+        │       Signed in       │                            │
+        ◀┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤                            │
+        ╵                       ╵                            ╵
+```
+
+### Order lifecycle
+
+An order moves from draft to delivery, with payment expiry leading to cancellation.
+
+![Order lifecycle](docs/examples/order-state.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Pending: Submit order
+  Pending --> Paid: Payment succeeds
+  Pending --> Cancelled: Payment expires
+  Paid --> Packed: Warehouse picks items
+  Packed --> Shipped: Carrier collects
+  Shipped --> Delivered: Customer receives
+  Delivered --> [*]
+  Cancelled --> [*]
+```
+
+</details>
+
+Terminal output:
+
+```text
+                     ●
+                     │
+                     │
+                     │
+                 ┌───▼───┐
+                 │ Draft │
+                 └───┬───┘
+                     │
+               ┌─────┘
+               │
+               │Submit order
+               │
+               └─────┐
+                     │
+                ┌────▼────┐
+                │ Pending │
+                └──┬───┬──┘
+                   │   │
+    ┌──────────────┘  ┌┘
+    │                 │
+    │Payment succeeds │Payment expires
+    │                 │
+    └───────┐         └───────┐
+            │                 │
+        ┌───▼──┐        ┌─────▼─────┐
+        │ Paid │        │ Cancelled │
+        └───┬──┘        └─────┬─────┘
+            │                 │
+ ┌──────────┘                 │
+ │                            │
+ │Warehouse picks items       │
+ │                            │
+ └──────────┐                 │
+            │                 │
+       ┌────▼───┐             │
+       │ Packed │             │
+       └────┬───┘             │
+            │                 │
+    ┌───────┘                 │
+    │                         │
+    │Carrier collects         │
+    │                         │
+    └───────┐                 │
+            │                 │
+       ┌────▼────┐            │
+       │ Shipped │            │
+       └────┬────┘            │
+            │                 │
+   ┌────────┘                 │
+   │                          │
+   │Customer receives         │
+   │                          │
+   └────────┐                 │
+            │                 │
+      ┌─────▼─────┐           │
+      │ Delivered │           │
+      └─────┬─────┘           │
+            │                 │
+            │        ┌────────┘
+            └────────┤
+                     │
+                     │
+                     ◉
+
+```
+
+### Store schema
+
+Customers, orders, line items, and products with keys and cardinalities.
+
+![Store schema](docs/examples/store-schema.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+  PRODUCT ||--o{ LINE_ITEM : describes
+  CUSTOMER {
+    int id PK
+    string email UK
+    string name
+  }
+  ORDER {
+    int id PK
+    int customer_id FK
+    string status
+  }
+  LINE_ITEM {
+    int order_id FK
+    int product_id FK
+    int quantity
+  }
+  PRODUCT {
+    int id PK
+    string sku UK
+    decimal price
+  }
+```
+
+</details>
+
+Terminal output:
+
+```text
+    ┌───────────────────┐
+    │     CUSTOMER      │
+    ├────────┬──────┬───┤
+    │ int    │id    │PK │
+    │ string │email │UK │
+    │ string │name  │   │
+    └────────┴*─────┴───┘
+              │
+           ┌──┘
+           │
+           │places
+           │
+           └──┐
+              │
+ ┌────────────1────────────┐ ┌────────────────────┐
+ │          ORDER          │ │      PRODUCT       │
+ ├────────┬────────────┬───┤ ├─────────┬──────┬───┤
+ │ int    │id          │PK │ │ int     │id    │PK │
+ │ int    │customer_id │FK │ │ string  │sku   │UK │
+ │ string │status      │   │ │ decimal │price │   │
+ └────────┴───+────────┴───┘ └─────────┴*─────┴───┘
+              │                         │
+          ┌───┘                    ┌────┘
+          │                        │
+          │contains                │describes
+          │                        │
+          └────────────┐       ┌───┘
+                       │       │
+                ┌──────1───────1──────┐
+                │      LINE_ITEM      │
+                ├─────┬───────────┬───┤
+                │ int │order_id   │FK │
+                │ int │product_id │FK │
+                │ int │quantity   │   │
+                └─────┴───────────┴───┘
+
+```
+
+### Release plan
+
+A fixed-date release schedule covering preparation, implementation, and verification.
+
+![Release plan](docs/examples/release-plan.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+gantt
+  title Release 2.4 plan
+  dateFormat YYYY-MM-DD
+  excludes weekends
+  section Prepare
+  Scope review       :done, scope, 2026-01-05, 4d
+  API design         :done, api, after scope, 5d
+  section Build
+  Implementation     :active, build, after api, 10d
+  Documentation      :docs, after api, 8d
+  section Verify
+  Release candidate  :rc, after build, 3d
+  Production launch  :milestone, launch, after rc, 0d
+```
+
+</details>
+
+Terminal output:
+
+```text
+                                                                   Release 2.4 plan
+
+
+
+ Prepare
+
+
+          ┌────────────────┐ Scope review
+          └────────────────┘
+
+                           ┌─────────────────────────────┐ API design
+                           └─────────────────────────────┘
+
+ Build
+
+
+                                                         ┌────────────────────────────────────────────────────────────┐ Implementation
+                                                         └────────────────────────────────────────────────────────────┘
+
+                                                         ┌───────────────────────────────────────────────────┐ Documentation
+                                                         └───────────────────────────────────────────────────┘
+
+ Verify
+
+
+                                                                                                    Release candidate ┌─────────────────────┐
+                                                                                                                      └─────────────────────┘
+
+                                                                                                                         Production launch ◆
+
+
+          ┌───────┬────────┬────────┬───────┬────────┬────────┬───────┬────────┬────────┬───────┬────────┬────────┬───────┬────┬───────┬────╴
+          ╵       ╵        ╵        ╵       ╵        ╵        ╵       ╵        ╵        ╵       ╵        ╵        ╵       ╵    ╵       ╵
+     2026-01-05       2026-01-09       2026-01-13        2026-01-17       2026-01-21       2026-01-25        2026-01-29   2026-02-01
+
+```
+
+### Developer portal map
+
+Learning, building, and operating topics branch from a developer portal.
+
+![Developer portal map](docs/examples/team-topics.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+mindmap
+  root((Developer portal))
+    Learn
+      Quick start
+      API reference
+      Example gallery
+    Build
+      Local preview
+      Component library
+      Release checklist
+    Operate
+      Status history
+      Support guides
+      Incident reviews
+```
+
+</details>
+
+Terminal output:
+
+```text
+
+                                                                  ┌─╴Quick start
+                                                                  │
+                                                                  │
+                                                                  │
+                                                       ┌─╴Learn╶──┼─╴API reference
+                                                       │          │
+      Local preview╶──┐                                │          │
+                      │                                │          │
+                      │                                │          └─╴Example gallery
+                      │            ╭────────────────╮  │
+  Component library╶──┼─╴Build╶────┤Developer portal├──┤
+                      │            ╰────────────────╯  │
+                      │                                │            ┌─╴Status history
+                      │                                │            │
+  Release checklist╶──┘                                │            │
+                                                       │            │
+                                                       └─╴Operate╶──┼─╴Support guides
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    └─╴Incident reviews
+
+
+```
+
+### Billing model
+
+Customers receive invoices and invoices are settled by payments.
+
+![Billing model](docs/examples/billing-model.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+classDiagram
+  class Invoice {
+    +int id
+    +Money total
+    +InvoiceStatus status
+    +issue() Receipt
+  }
+  class Payment {
+    +Money amount
+    +paidAt DateTime
+  }
+  class Customer {
+    +string email
+    +string name
+  }
+  Customer "1" --> "0..*" Invoice : receives
+  Invoice "1" --> "0..*" Payment : settled by
+```
+
+</details>
+
+Terminal output:
+
+```text
+     ┌───────────────┐
+     │ Customer      │
+     ├───────────────┤
+     │ +string email │
+     │ +string name  │
+     ├───────────────┤
+     │               │
+     └───────┬───────┘
+             │
+         ┌───┘
+         │
+         │receives
+         │
+         └───┐
+             │
+ ┌───────────▼───────────┐
+ │ Invoice               │
+ ├───────────────────────┤
+ │ +int id               │
+ │ +Money total          │
+ │ +InvoiceStatus status │
+ ├───────────────────────┤
+ │ +issue() : Receipt    │
+ └───────────┬───────────┘
+             │
+        ┌────┘
+        │
+        │settled by
+        │
+        └────┐
+             │
+   ┌─────────▼────────┐
+   │ Payment          │
+   ├──────────────────┤
+   │ +Money amount    │
+   │ +paidAt DateTime │
+   ├──────────────────┤
+   │                  │
+   └──────────────────┘
+
+```
+
+### Release history
+
+A gallery branch joins the main release line with explicit commit labels.
+
+![Release history](docs/examples/release-history.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+gitGraph
+  commit id: "start"
+  commit id: "parser"
+  branch feature/gallery
+  checkout feature/gallery
+  commit id: "examples"
+  commit id: "gallery"
+  checkout main
+  commit id: "fixes"
+  merge feature/gallery id: "release"
+```
+
+</details>
+
+Terminal output:
+
+```text
+            main╶─●───────●───┬────●──────────────┬───◉─╴
+                start  parser │  fixes            │release
+ feature/gallery╶┄┄┄┄┄┄┄┄┄┄┄┄┄┴────●─────────●────┴┄┄┄┄┄╴
+                               examples   gallery
+
+```
+
+### Support journey
+
+A customer and a support engineer move from a help article to a confirmed resolution.
+
+![Support journey](docs/examples/support-journey.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+journey
+  title Support request
+  section Ask
+    Find help article: 5: Customer
+    Start a request: 4: Customer
+  section Triage
+    Classify issue: 4: Support
+    Reproduce problem: 3: Support, Customer
+  section Resolve
+    Share workaround: 5: Support
+    Confirm resolution: 5: Customer
+```
+
+</details>
+
+Terminal output:
+
+```text
+ Support request
+
+
+ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓      ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓      ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ ┃                  Ask                   ┃      ┃                 Triage                 ┃      ┃                Resolve                 ┃
+ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛      ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛      ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+
+          ○                                                                                               ○                       ○
+
+                                  ○                       ○
+
+                                                                                  ○
+
+
+
+
+
+ ╭────────────────╮      ╭────────────────╮      ╭────────────────╮      ╭────────────────╮      ╭────────────────╮      ╭────────────────╮
+ │   Find help    │      │    Start a     │      │                │      │   Reproduce    │      │     Share      │      │    Confirm     │
+ │    article     │      │    request     │      │ Classify issue │      │    problem     │      │   workaround   │      │   resolution   │
+ │    Customer    │      │    Customer    │      │    Support     │      │    Support,    │      │    Support     │      │    Customer    │
+ │                │      │                │      │                │      │    Customer    │      │                │      │                │
+ ╰────────────────╯      ╰────────────────╯      ╰────────────────╯      ╰────────────────╯      ╰────────────────╯      ╰────────────────╯
+
+```
+
+### Korean release timeline
+
+Korean labels and an emoji exercise the bundled CJK and emoji fonts.
+
+![Korean release timeline](docs/examples/ko-release.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+timeline
+  title 제품 출시 계획 🚀
+  section 준비
+    1월 : 요구사항 검토
+         : 디자인 확정
+  section 구현
+    2월 : 기능 개발
+         : 문서 작성
+  section 출시
+    3월 : 품질 검증
+         : 정식 공개
+```
+
+</details>
+
+Terminal output:
+
+```text
+                               제품 출시 계획 🚀
+
+       ┏━━━━━━━━━━━━━━━━┓      ┏━━━━━━━━━━━━━━━━┓      ┏━━━━━━━━━━━━━━━━┓
+       ┃      준비      ┃      ┃      구현      ┃      ┃      출시      ┃
+       ┗━━━━━━━━━━━━━━━━┛      ┗━━━━━━━━━━━━━━━━┛      ┗━━━━━━━━━━━━━━━━┛
+
+
+
+       ╭────────────────╮      ╭────────────────╮      ╭────────────────╮
+       │      1월       │      │      2월       │      │      3월       │
+       ╰────────┬───────╯      ╰────────┬───────╯      ╰────────┬───────╯
+                ┆                       ┆                       ┆
+ ╺━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━━▶
+                ┆                       ┆                       ┆
+       ┌────────┴───────┐      ┌────────┴───────┐      ┌────────┴───────┐
+       │ 요구사항 검토  │      │   기능 개발    │      │   품질 검증    │
+       └────────┬───────┘      └────────┬───────┘      └────────┬───────┘
+                ┆                       ┆                       ┆
+       ┌────────┴───────┐      ┌────────┴───────┐      ┌────────┴───────┐
+       │  디자인 확정   │      │   문서 작성    │      │   정식 공개    │
+       └────────────────┘      └────────────────┘      └────────────────┘
+
+```
+
+### Documentation visits
+
+Relative visits to four documentation areas with accessible labels.
+
+![Documentation visits](docs/examples/usage-share.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+pie
+  title Documentation visits
+  "Quick start" : 42
+  "API reference" : 27
+  "Examples" : 19
+  "Guides" : 12
+```
+
+</details>
+
+Terminal output:
+
+```text
+                  Documentation visits
+
+                     ⣀⣠⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣄⣀
+                 ⣀⣤⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣤⣀
+             ⢀⣤⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣄⡀
+           ⢀⣴⣿⣿⣿⣿⣿⣿⣿12%⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀
+         ⢀⣴⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀
+        ⢠⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣄
+       ⢠⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣆
+      ⢠⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣆
+     ⢀⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡆
+     ⣸⣿⣿⣿⣿19%⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿42%⣿⣿⣿⣿⣿    ⣶⣶Quick start
+     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡆   ⣿⣿API reference
+     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇   ⣿⣿⡇
+     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇   ⣿⣿Examples
+     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃   ⣿⣿Guides
+     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿    ⠿⠿⠇
+     ⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠇
+      ⠹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡟
+       ⠹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟
+        ⠙⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠋
+         ⠈⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿27%⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠃
+           ⠈⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠋
+              ⠙⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠟⠁
+                ⠉⠛⠿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠛⠉
+                     ⠉⠛⠛⠛⠛⠿⠿⠿⠿⠿⠿⠟⠛⠋⠉
+
+
+
+```
+
+<!-- examples:end -->
+
+## Compared with Mermaid
+
+<!-- comparison:start -->
+
+The official Mermaid CLI 12.2.0 and `emd` rendered the same sources on linux/amd64 with Google Chrome 158.0.8127.107. The reference outputs and measurements are in [`docs/examples/versus`](docs/examples/versus). The Mermaid CLI needs Node.js and Chromium at render time; `emd` needs its single native binary.
+
+Each time below is the median of 5 renders after 2 warm-up runs, measured with Hyperfine on one host. SVG sizes are bytes. Deterministic means two runs produced identical files. These measurements describe this host, not every machine.
+
+| Example | emd median (ms) | Mermaid median (ms) | emd SVG bytes | Mermaid SVG bytes | emd deterministic | Mermaid deterministic |
+|---|---:|---:|---:|---:|:---:|:---:|
+| ci pipeline | 262.052 | 4069.446 | 41127 | 201390 | yes | yes |
+| auth flow | 281.537 | 4739.197 | 72987 | 194274 | yes | yes |
+| order state | 245.240 | 3823.731 | 73907 | 211399 | yes | yes |
+| store schema | 254.549 | 3447.020 | 87879 | 226399 | yes | no |
+| release plan | 235.034 | 2527.706 | 128587 | 12784 | yes | yes |
+| team topics | 250.828 | 2963.615 | 77106 | 39501 | yes | yes |
+| billing model | 253.060 | 3520.391 | 70690 | 194297 | yes | no |
+| release history | 236.851 | 2785.428 | 33606 | 10373 | yes | yes |
+| support journey | 245.270 | 2631.295 | 94269 | 370463 | yes | yes |
+| ko release | 245.571 | 2609.828 | 42279 | 16172 | yes | yes |
+| usage share | 240.688 | 2739.603 | 36520 | 4694 | yes | yes |
+
+Run `just versus` to repeat the complete comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version, and uses these commands for the warm timing runs:
+
+```sh
+hyperfine --warmup 2 --runs 5 -- \
+  'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT SOURCE'
+hyperfine --warmup 2 --runs 5 -- \
+  'npx -y @mermaid-js/mermaid-cli@12.2.0 -i SOURCE -o OUTPUT --puppeteerConfigFile CONFIG -b white'
+```
+
+The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.
+
+### CI pipeline
+
+| elegant-mermaid | Mermaid |
+|---|---|
+| ![CI pipeline rendered by elegant-mermaid](docs/examples/ci-pipeline.svg) | ![CI pipeline rendered by Mermaid](docs/examples/versus/ci-pipeline.mermaid.svg) |
+
+### Passkey sign-in
+
+| elegant-mermaid | Mermaid |
+|---|---|
+| ![Passkey sign-in rendered by elegant-mermaid](docs/examples/auth-flow.svg) | ![Passkey sign-in rendered by Mermaid](docs/examples/versus/auth-flow.mermaid.svg) |
+
+### Release plan
+
+| elegant-mermaid | Mermaid |
+|---|---|
+| ![Release plan rendered by elegant-mermaid](docs/examples/release-plan.svg) | ![Release plan rendered by Mermaid](docs/examples/versus/release-plan.mermaid.svg) |
+
+### Korean release timeline
+
+| elegant-mermaid | Mermaid |
+|---|---|
+| ![Korean release timeline rendered by elegant-mermaid](docs/examples/ko-release.svg) | ![Korean release timeline rendered by Mermaid](docs/examples/versus/ko-release.mermaid.svg) |
+
+Mermaid is the better choice when you need its wider set of themes, layout controls, and integrations with web applications. The Mermaid SVGs here keep text and CSS in the image; the `emd` SVGs use glyph paths so their labels do not need host fonts.
+
+<!-- comparison:end -->
+
 ## Quick start
 
 The fastest way to run `emd` is the npm package (GNU/Linux x64 with glibc, Node.js 26 or later):
