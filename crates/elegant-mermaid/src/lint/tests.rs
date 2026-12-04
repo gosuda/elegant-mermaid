@@ -422,6 +422,33 @@ fn no_experimental_names_the_header_token_and_needs_the_beta_suffix() {
 }
 
 #[test]
+fn entity_and_backslash_rules_follow_the_renderer() {
+    let config = LintConfig::default();
+    for (source, want) in [
+        (
+            "flowchart LR\n  A[\"a\\<br>b &quot;x&quot; #35; &amp;\"] --> B\n",
+            &[][..],
+        ),
+        (
+            "flowchart LR\n  A[\"&#35; &foo; &quot x\"] --> B\n",
+            &[
+                "common/entity-missing-semicolon",
+                "common/html-entity",
+                "common/unknown-entity",
+            ][..],
+        ),
+    ] {
+        let document = checked(source);
+        let mut found: Vec<_> = codes(&lint(&document, &config))
+            .into_iter()
+            .filter(|code| code.contains("entity") || code.contains("backslash"))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, want, "{source}");
+    }
+}
+
+#[test]
 fn meta_diagnostics_obey_select_ignore_and_severity() {
     let unused = "flowchart LR\n  %% emd-disable-next-line flowchart/duplicate-ids: r\n  A --> B\n";
     let document = checked(unused);

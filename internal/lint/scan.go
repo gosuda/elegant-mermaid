@@ -52,8 +52,7 @@ func mermaidEntity(src []byte, at int) (string, int, bool) {
 	return string(src[at+1 : end]), end + 1, true
 }
 
-func entityDecodes(name string) bool {
-	code := "#" + name + ";"
+func entityDecodes(code string) bool {
 	return syntax.DecodeEntities(code) != code
 }
 

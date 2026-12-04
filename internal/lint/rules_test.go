@@ -2,6 +2,7 @@ package lint
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,6 +77,29 @@ func TestDuplicateIDsRelatedIsFirstLabelled(t *testing.T) {
 	require.Len(t, res.Lint, 1)
 	first := strings.Index(src, "A[x]")
 	require.Equal(t, source.Span{Start: first, End: first + 1}, res.Lint[0].Related[0].Span)
+}
+
+func TestEntityAndBackslashRulesFollowTheRenderer(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{"renderer escapes and decoded entities", "flowchart LR\n  A[\"a\\<br>b &quot;x&quot; #35; &amp;\"] --> B\n", nil},
+		{"mangled, unknown, and unterminated", "flowchart LR\n  A[\"&#35; &foo; &quot x\"] --> B\n", []string{"common/entity-missing-semicolon", "common/html-entity", "common/unknown-entity"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got []string
+			for _, d := range lintResult(c.src, Config{}).Lint {
+				if strings.Contains(d.Code, "entity") || strings.Contains(d.Code, "backslash") {
+					got = append(got, d.Code)
+				}
+			}
+			slices.Sort(got)
+			require.Equal(t, c.want, got)
+		})
+	}
 }
 
 func TestCommonRules(t *testing.T) {

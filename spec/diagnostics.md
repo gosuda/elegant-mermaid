@@ -35,11 +35,11 @@ This file fixes the diagnostic model, the severity and fix safety values, the re
     |`common/nonstandard-space`|warning|CHAR where Mermaid expects an ASCII space|Type a plain space; Mermaid does not read this character as white space.|
     |`common/lookalike-punctuation`|warning|look-alike character CHAR in Mermaid syntax|Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.|
     |`common/smart-quote-delimiters`|warning|curly quotes around a label are shown as text|Quote a label with straight double quotes, as in A["text"].|
-    |`common/unknown-entity`|warning|entity code ENTITY names no character|Write a decimal code such as #35; or an entity name such as #quot;; Mermaid has no hexadecimal entity codes.|
-    |`common/entity-missing-semicolon`|warning|entity code ENTITY has no closing semicolon|End the code with a semicolon, as in #quot;.|
-    |`common/html-entity`|warning|HTML entity ENTITY is not a Mermaid entity code|Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.|
+    |`common/unknown-entity`|warning|entity code ENTITY names no character|Use a name from the HTML entity list, such as #quot;, or a decimal code such as #35;; a Mermaid entity code has no hexadecimal form.|
+    |`common/entity-missing-semicolon`|warning|entity code ENTITY has no closing semicolon|End the code with a semicolon, as in #quot; or &quot;.|
+    |`common/html-entity`|warning|HTML character reference ENTITY shows wrongly in Mermaid|Write the Mermaid entity code with the decimal value instead, such as #35; for &#35; or &#x23;.|
     |`common/backslash-escape`|warning|backslash before CHAR does not escape it|Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.|
-    |`common/semicolon-in-text`|warning|; ends the statement inside sequence text|Reword the text without a semicolon; the sequence lexer also drops message text from a # to the line end, so an entity code such as #59; does not help here.|
+    |`common/semicolon-in-text`|warning|; ends the statement inside sequence text|Reword the text without a semicolon, and write characters such as & and " themselves instead of HTML entities; the sequence lexer drops message text from a # to the line end, so an entity code such as #59; does not help here.|
     |`common/reserved-word`|warning|reserved word TOKEN cannot be used as a name here|Change the case, as in End, or use another id and put the word in a label, as in endNode[end].|
     |`common/inline-comment`|warning|%% after a statement is not a comment in KIND|Put the comment on its own line.|
     |`common/foreign-comment`|warning|MARKER does not start a comment in Mermaid|Start comment lines with %%.|

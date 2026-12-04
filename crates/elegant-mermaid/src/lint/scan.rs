@@ -60,10 +60,10 @@ pub(crate) fn mermaid_entity(src: &str, at: usize) -> Option<(&str, usize)> {
     Some((&src[at + 1..end], end + 1))
 }
 
-/// Whether the renderer turns `#name;` into a character.
-pub(crate) fn entity_decodes(name: &str) -> bool {
-    let code = format!("#{name};");
-    crate::syntax::entities::decode_entities(&code) != code
+/// Whether the renderer turns the entity code or HTML character reference
+/// `code`, such as `#quot;` or `&#35;`, into a character.
+pub(crate) fn entity_decodes(code: &str) -> bool {
+    crate::syntax::entities::decode_entities(code) != code
 }
 
 /// Reads `&name;`, `&#digits;`, or `&#xhex;` at `src[at]` and returns the

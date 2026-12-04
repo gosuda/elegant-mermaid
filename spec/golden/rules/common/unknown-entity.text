@@ -2,10 +2,10 @@ unknown-entity.mmd:2:6: warning[common/unknown-entity]: entity code #foo; names 
   |
 2 |   A["#foo; and #x41;"] --> B
   |      ^~~~~
-  = help: Write a decimal code such as #35; or an entity name such as #quot;; Mermaid has no hexadecimal entity codes.
+  = help: Use a name from the HTML entity list, such as #quot;, or a decimal code such as #35;; a Mermaid entity code has no hexadecimal form.
 
 unknown-entity.mmd:2:16: warning[common/unknown-entity]: entity code #x41; names no character
   |
 2 |   A["#foo; and #x41;"] --> B
   |                ^~~~~
-  = help: Write a decimal code such as #35; or an entity name such as #quot;; Mermaid has no hexadecimal entity codes.
+  = help: Use a name from the HTML entity list, such as #quot;, or a decimal code such as #35;; a Mermaid entity code has no hexadecimal form.
