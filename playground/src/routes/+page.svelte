@@ -402,6 +402,7 @@ onMount(() => {
     <p>Render and compare Mermaid diagrams locally in your browser; source is never uploaded.</p>
     <nav aria-label="More views">
       <a href={resolve('/gallery')}>Example gallery</a>
+      <a href={resolve('/live')} data-sveltekit-reload>Use the engine in your own web page</a>
     </nav>
   </header>
 
@@ -582,6 +583,12 @@ onMount(() => {
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
+  }
+
+  header nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-4);
   }
 
   header nav a {
