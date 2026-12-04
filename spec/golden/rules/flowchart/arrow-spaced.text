@@ -1,0 +1,13 @@
+arrow-spaced.mmd:2:5: warning[flowchart/arrow-spaced]: An arrow is split by blanks or mixes dashes and equals signs
+  |
+2 |   A - -> B
+  |     ^~~~
+  = help: Write the arrow as one token, such as --> or ==>.
+  = fix: Join the arrow
+
+arrow-spaced.mmd:2:5: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   A - -> B
+  |     ^
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes

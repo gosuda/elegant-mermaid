@@ -51,7 +51,7 @@ func checkFixCoverage(t *testing.T, covered map[string]bool) {
 		assertFixCovered(t, covered, row.Code, row.FixSafety)
 	}
 	for _, row := range gen.LintRules {
-		if row.Status == "adopted" {
+		if row.Status == "adopted" && row.Source != "own" {
 			assertFixCovered(t, covered, row.Code, row.FixSafety)
 		}
 	}

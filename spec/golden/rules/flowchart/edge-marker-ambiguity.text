@@ -1,0 +1,13 @@
+edge-marker-ambiguity.mmd:2:7: warning[flowchart/edge-marker-ambiguity]: An o or x at the end of a link touches the next node id, so it is read as an edge marker
+  |
+2 |   A---oB
+  |       ^
+  = help: Write A---o B to keep the circle or cross end, or write A --- oB for a node named oB.
+  = fix: Insert a space after the edge marker
+
+edge-marker-ambiguity.mmd:3:6: warning[flowchart/edge-marker-ambiguity]: An o or x at the end of a link touches the next node id, so it is read as an edge marker
+  |
+3 |   C--xD
+  |      ^
+  = help: Write A---o B to keep the circle or cross end, or write A --- oB for a node named oB.
+  = fix: Insert a space after the edge marker

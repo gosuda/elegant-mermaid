@@ -1,0 +1,17 @@
+style-missing-colon.mmd:3:11: warning[flowchart/style-missing-colon]: A style property has no colon between its name and its value
+  |
+3 |   style A fill #f9f
+  |           ^~~~~~~~~
+  = help: Write each style as property:value, for example fill:#f9f.
+
+style-missing-colon.mmd:4:14: warning[flowchart/style-missing-colon]: A style property has no colon between its name and its value
+  |
+4 |   classDef c fill=#f9f,stroke-dasharray: 5, 5,font-family: Arial, Helvetica Neue
+  |              ^~~~~~~~~
+  = help: Write each style as property:value, for example fill:#f9f.
+
+style-missing-colon.mmd:6:15: warning[flowchart/style-missing-colon]: A style property has no colon between its name and its value
+  |
+6 |   linkStyle 0 stroke #f00
+  |               ^~~~~~~~~~~
+  = help: Write each style as property:value, for example fill:#f9f.

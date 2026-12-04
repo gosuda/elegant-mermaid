@@ -1,0 +1,11 @@
+text-after-quoted-label.mmd:2:8: warning[flowchart/text-after-quoted-label]: Text follows the closing quote of a quoted label
+  |
+2 |   A["a"b] --> B["c" ] --> C
+  |        ^
+  = help: Move the text inside the quotes, or remove it.
+
+text-after-quoted-label.mmd:3:12: warning[flowchart/text-after-quoted-label]: Text follows the closing quote of a quoted label
+  |
+3 |   C -->|"d"e| D
+  |            ^
+  = help: Move the text inside the quotes, or remove it.

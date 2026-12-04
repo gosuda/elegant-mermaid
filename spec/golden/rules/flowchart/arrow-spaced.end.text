@@ -1,0 +1,12 @@
+arrow-spaced.end.mmd:2:5: warning[flowchart/arrow-spaced]: An arrow is split by blanks or mixes dashes and equals signs
+  |
+2 |   A -- > B
+  |     ^~~~
+  = help: Write the arrow as one token, such as --> or ==>.
+  = fix: Join the arrow
+
+arrow-spaced.end.mmd:3:1: error[flowchart/unexpected-token]: unexpected , expected one of: LINK
+  |
+3 | 
+  | ^
+  = help: Remove the token, or replace it with one of the listed tokens.

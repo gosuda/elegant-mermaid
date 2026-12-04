@@ -1,6 +1,9 @@
 package lint
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	flowmodel "github.com/gosuda/elegant-mermaid/internal/model/flowchart"
 	"github.com/gosuda/elegant-mermaid/internal/source"
@@ -10,6 +13,14 @@ const (
 	kindFlowchart = "flowchart"
 	firstDeclared = "first declared here"
 )
+
+var styleProperties = []string{
+	"animation", "background", "background-color", "border", "border-color", "border-radius", "border-width",
+	"color", "display", "fill", "fill-opacity", "font-family", "font-size", "font-style", "font-weight",
+	"height", "line-height", "margin", "opacity", "padding", "rx", "ry", "stroke", "stroke-dasharray",
+	"stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-opacity", "stroke-width",
+	"text-align", "text-decoration", "visibility", "width",
+}
 
 func flowchartRules() map[string]ruleFunc {
 	return map[string]ruleFunc{
@@ -23,6 +34,17 @@ func flowchartRules() map[string]ruleFunc {
 		"flowchart/no-empty-labels":                flowchart(emptyLabels),
 		"flowchart/no-orphan-nodes":                flowchart(orphanNodes),
 		"flowchart/no-duplicate-node-declarations": flowchart(repeatedDecls),
+		"flowchart/edge-marker-ambiguity":          flowchart(gluedMarkers),
+		"flowchart/arrow-spaced":                   flowchartText(spacedArrows),
+		"flowchart/arrow-reversed":                 flowchartText(reversedArrows),
+		"flowchart/edge-label-pipe":                flowchartText(pipedEdgeLabels),
+		"flowchart/edge-label-dashes":              flowchartText(dashedEdgeLabels),
+		"flowchart/text-after-quoted-label":        flowchartOnly(trailingTexts),
+		"flowchart/label-needs-quotes":             flowchartText(bracketedLabels),
+		"flowchart/direction-case":                 flowchartText(directionCase),
+		"flowchart/undefined-class":                flowchart(undefinedClasses),
+		"flowchart/style-missing-colon":            flowchartOnly(styleMissingColon),
+		"flowchart/style-target-unused":            flowchart(unusedStyleTargets),
 	}
 }
 
@@ -99,6 +121,26 @@ func emptyLabels(m *flowmodel.Model, row Row) []diag.Diagnostic {
 	return spansDiagnostics(m.EmptyLabels, row)
 }
 
+func trailingTexts(a *Analysis, row Row) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, span := range a.Flowchart().TrailingTexts {
+		start, end := lineAround(a.Source, span.Start)
+		if _, broken := errorStartIn(&a.Block, start, end+1); !broken {
+			out = append(out, diagnostic(row, row.Summary, span))
+		}
+	}
+	return out
+}
+
+func gluedMarkers(m *flowmodel.Model, row Row) []diag.Diagnostic {
+	out := spansDiagnostics(m.GluedMarkers, row)
+	for i := range out {
+		at := out[i].Span.End
+		out[i].Fixes = []diag.Fix{safeFix("Insert a space after the edge marker", replaceEdit(at, at, " "))}
+	}
+	return out
+}
+
 func linkSpan(src []byte, span source.Span) source.Span {
 	start := skipBlanks(src, span.Start, span.End)
 	return source.Span{Start: start, End: trimEnd(src, start, span.End)}
@@ -152,4 +194,63 @@ func orphanNodes(m *flowmodel.Model, row Row) []diag.Diagnostic {
 		}
 	}
 	return out
+}
+
+func undefinedClasses(m *flowmodel.Model, row Row) []diag.Diagnostic {
+	defined := map[string]bool{}
+	for _, def := range m.ClassDefs {
+		for _, name := range def.Names {
+			defined[name] = true
+		}
+	}
+	var out []diag.Diagnostic
+	for _, ref := range m.ClassRefs {
+		if !defined[ref.Name] {
+			out = append(out, diagnostic(row, row.Summary, ref.Span))
+		}
+	}
+	return out
+}
+
+func unusedStyleTargets(m *flowmodel.Model, row Row) []diag.Diagnostic {
+	used := groupIDs(m)
+	for _, n := range m.Nodes {
+		if len(n.Decls) > 0 {
+			used[n.ID] = true
+		}
+	}
+	var out []diag.Diagnostic
+	for _, ref := range m.StyleRefs {
+		if !used[ref.Name] {
+			out = append(out, diagnostic(row, row.Summary, ref.Span))
+		}
+	}
+	return out
+}
+
+func styleMissingColon(a *Analysis, row Row) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, list := range a.Flowchart().StyleLists {
+		start := list.Start
+		for at := list.Start; at <= list.End; at++ {
+			if at < list.End && a.Source[at] != ',' {
+				continue
+			}
+			from := skipBlanks(a.Source, start, at)
+			if entry := (source.Span{Start: from, End: trimEnd(a.Source, from, at)}); colonless(a.Source[entry.Start:entry.End]) {
+				out = append(out, diagnostic(row, row.Summary, entry))
+			}
+			start = at + 1
+		}
+	}
+	return out
+}
+
+func colonless(entry []byte) bool {
+	text := string(entry)
+	cut := strings.IndexAny(text, " \t=")
+	if cut <= 0 || strings.Contains(text, ":") {
+		return false
+	}
+	return strings.TrimLeft(text[cut:], " \t=") != "" && slices.Contains(styleProperties, text[:cut])
 }
