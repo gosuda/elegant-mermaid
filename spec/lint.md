@@ -163,6 +163,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 
 ## Text rules and fix classes
 
+- lint-68: A row whose `source` is `own` MUST have `fix_safety` `none` or `safe`; a repair that can change the meaning of the diagram MUST be described in `help` and MUST NOT be a fix. [just gen-check]
 - lint-69: A safe fix MUST belong to one of two classes. In class S1 the source has no error-severity syntax diagnostic and the fixed source has the same model dump (`emd layout --stage model`). In class S2 an error-severity syntax diagnostic starts at the edited bytes or later on the same line, and the edit has one plausible reading. [just go-check: TestRuleCases]
 - lint-70: A text rule MUST read the block through the shared scanner, `internal/lint/scan.go` and `crates/elegant-mermaid/src/lint/scan.rs`, for the lines the preprocessor keeps, the syntax errors it anchors to, Mermaid entity codes (upstream `#\w+;`), HTML entities, look-alike characters, invisible characters, and space characters other than U+0020 and tab; the two scanners MUST give the same answers. [just go-check: TestCodeLinesSkipWhatThePreprocessorRemoves]
 

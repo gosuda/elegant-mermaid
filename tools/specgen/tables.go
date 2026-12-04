@@ -393,6 +393,9 @@ func validateLintRuleRow(r registryRow) error {
 	if r.Status == "rejected" && r.Reason == "" {
 		return fmt.Errorf("rejected rule has no reason")
 	}
+	if r.Source == "own" && r.FixSafety == "unsafe" {
+		return fmt.Errorf("own rule %q has fix_safety unsafe; an own rule offers only safe fixes and puts other repairs in help", r.Code)
+	}
 	return nil
 }
 
