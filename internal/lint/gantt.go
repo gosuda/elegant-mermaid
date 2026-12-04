@@ -9,36 +9,65 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/source"
 )
 
+func ganttTaskIDs(m *model.Model) map[string]bool {
+	ids := map[string]bool{}
+	for _, task := range m.Tasks {
+		ids[task.ID] = true
+	}
+	return ids
+}
+
+func ganttUnknownDependencies(m *model.Model, row Row) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	ids := ganttTaskIDs(m)
+	for _, task := range m.Tasks {
+		out = appendGanttDependencies(out, task.Start, ids, row)
+		out = appendGanttDependencies(out, task.End, ids, row)
+	}
+	return out
+}
+
+func ganttWeekend(m *model.Model, row Row) []diag.Diagnostic {
+	if !m.WeekendSet || slices.Contains(m.Excludes, "weekends") {
+		return nil
+	}
+	return []diag.Diagnostic{diagnostic(row, row.Summary, m.WeekendSpan)}
+}
+
+var ganttRuleDispatch = map[string]func(m *model.Model, header source.Span, row Row) []diag.Diagnostic{
+	"gantt/duplicate-task-id": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttDuplicateTasks(m, row)
+	},
+	"gantt/undefined-dependency": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttUnknownDependencies(m, row)
+	},
+	"gantt/empty-section": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttEmptySections(m, row)
+	},
+	"gantt/date-format-mismatch": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttForeignDates(m, row)
+	},
+	"gantt/missing-date-format": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttMissingDateFormat(m, header, row)
+	},
+	"gantt/minute-duration": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttMinuteDurations(m, row)
+	},
+	"gantt/unknown-calendar-entry": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttCalendarEntries(m, row)
+	},
+	"gantt/weekend-without-excludes": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttWeekend(m, row)
+	},
+	"gantt/click-unknown-task": func(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
+		return ganttClickTasks(m, row)
+	},
+}
+
 func ganttRule(m *model.Model, header source.Span, row Row) []diag.Diagnostic {
 	var out []diag.Diagnostic
-	switch row.Code {
-	case "gantt/duplicate-task-id":
-		out = ganttDuplicateTasks(m, row)
-	case "gantt/undefined-dependency":
-		ids := map[string]bool{}
-		for _, task := range m.Tasks {
-			ids[task.ID] = true
-		}
-		for _, task := range m.Tasks {
-			out = appendGanttDependencies(out, task.Start, ids, row)
-			out = appendGanttDependencies(out, task.End, ids, row)
-		}
-	case "gantt/empty-section":
-		out = ganttEmptySections(m, row)
-	case "gantt/date-format-mismatch":
-		out = ganttForeignDates(m, row)
-	case "gantt/missing-date-format":
-		out = ganttMissingDateFormat(m, header, row)
-	case "gantt/minute-duration":
-		out = ganttMinuteDurations(m, row)
-	case "gantt/unknown-calendar-entry":
-		out = ganttCalendarEntries(m, row)
-	case "gantt/weekend-without-excludes":
-		if m.WeekendSet && !slices.Contains(m.Excludes, "weekends") {
-			out = append(out, diagnostic(row, row.Summary, m.WeekendSpan))
-		}
-	case "gantt/click-unknown-task":
-		out = ganttClickTasks(m, row)
+	if dispatch, ok := ganttRuleDispatch[row.Code]; ok {
+		out = dispatch(m, header, row)
 	}
 	for i := range out {
 		out[i].Help = row.Help

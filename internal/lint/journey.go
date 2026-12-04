@@ -63,32 +63,63 @@ func journeyTaskColons(b *Block, row Row) []diag.Diagnostic {
 	return out
 }
 
-func journeyBareTask(src []byte, ln sourceLine) (journeyTask, bool) {
-	start := skipBlanks(src, ln.start, ln.end)
-	end := trimEnd(src, start, ln.end)
-	scoreStart, scoreEnd, ok := journeyScore(src, start, end)
-	if !ok || bytes.ContainsAny(src[start:end], "#;") {
-		return journeyTask{}, false
-	}
+func journeyTaskName(src []byte, start, scoreStart int) (int, bool) {
 	nameEnd := trimEnd(src, start, scoreStart)
 	colonBefore := nameEnd > start && src[nameEnd-1] == ':'
 	if colonBefore {
 		nameEnd = trimEnd(src, start, nameEnd-1)
 	}
+	return nameEnd, colonBefore
+}
+
+func journeyTaskActors(src []byte, scoreEnd, end int) (int, bool) {
 	actors := skipBlanks(src, scoreEnd, end)
 	colonAfter := actors < end && src[actors] == ':'
 	if colonAfter {
 		actors = skipBlanks(src, actors+1, end)
 	}
-	missing := !colonBefore || (!colonAfter && actors < end)
-	if nameEnd == start || !missing || bytes.IndexByte(src[start:nameEnd], ':') >= 0 || bytes.IndexByte(src[actors:end], ':') >= 0 {
-		return journeyTask{}, false
+	return actors, colonAfter
+}
+
+func journeyTaskValid(src []byte, start, end, nameEnd, actors int, colonBefore, colonAfter bool) bool {
+	if nameEnd == start {
+		return false
 	}
+	if colonBefore && (colonAfter || actors == end) {
+		return false
+	}
+	if bytes.IndexByte(src[start:nameEnd], ':') >= 0 {
+		return false
+	}
+	return bytes.IndexByte(src[actors:end], ':') < 0
+}
+
+func journeyTaskData(src []byte, scoreStart, scoreEnd, actors, end, nameEnd int) journeyTask {
 	data := ": " + string(src[scoreStart:scoreEnd])
 	if actors < end {
 		data += ": "
 	}
-	return journeyTask{start: start, end: end, editStart: nameEnd, editEnd: actors, data: data}, true
+	return journeyTask{start: 0, end: 0, editStart: nameEnd, editEnd: actors, data: data}
+}
+
+func journeyBareTask(src []byte, ln sourceLine) (journeyTask, bool) {
+	start := skipBlanks(src, ln.start, ln.end)
+	end := trimEnd(src, start, ln.end)
+	scoreStart, scoreEnd, ok := journeyScore(src, start, end)
+	if !ok {
+		return journeyTask{}, false
+	}
+	if bytes.ContainsAny(src[start:end], "#;") {
+		return journeyTask{}, false
+	}
+	nameEnd, colonBefore := journeyTaskName(src, start, scoreStart)
+	actors, colonAfter := journeyTaskActors(src, scoreEnd, end)
+	if !journeyTaskValid(src, start, end, nameEnd, actors, colonBefore, colonAfter) {
+		return journeyTask{}, false
+	}
+	task := journeyTaskData(src, scoreStart, scoreEnd, actors, end, nameEnd)
+	task.start, task.end = start, end
+	return task, true
 }
 
 func journeyScore(src []byte, start, end int) (int, int, bool) {

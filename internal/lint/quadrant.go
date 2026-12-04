@@ -132,24 +132,37 @@ func quadrantPointCoordinates(src []byte, ln sourceLine) (int, [2]quadrantCoordi
 	return bracket, coords, true
 }
 
+func quadrantDigits(src []byte, at, end int) int {
+	next := at
+	for next < end && isDecimalDigit(src[next]) {
+		next++
+	}
+	return next
+}
+
+func quadrantSign(src []byte, at, end int) int {
+	if at < end && (src[at] == '+' || src[at] == '-') {
+		return at + 1
+	}
+	return at
+}
+
+func quadrantFraction(src []byte, at, end int) (int, int) {
+	if at >= end || src[at] != '.' {
+		return at, 0
+	}
+	next := quadrantDigits(src, at+1, end)
+	return next, next - (at + 1)
+}
+
 func quadrantNumber(src []byte, at, end int) (quadrantCoordinate, int, bool) {
 	start := at
-	if at < end && (src[at] == '+' || src[at] == '-') {
-		at++
-	}
-	whole := at
-	for at < end && isDecimalDigit(src[at]) {
-		at++
-	}
-	digits := at - whole
-	if at < end && src[at] == '.' {
-		at++
-		fraction := at
-		for at < end && isDecimalDigit(src[at]) {
-			at++
-		}
-		digits += at - fraction
-	}
+	at = quadrantSign(src, at, end)
+	wholeEnd := quadrantDigits(src, at, end)
+	digits := wholeEnd - at
+	at = wholeEnd
+	fractionEnd, fractionDigits := quadrantFraction(src, at, end)
+	at, digits = fractionEnd, digits+fractionDigits
 	value, err := strconv.ParseFloat(string(src[start:at]), 64)
 	if digits == 0 || err != nil {
 		return quadrantCoordinate{}, at, false

@@ -112,58 +112,114 @@ func classRelationArrowTypo(b *Block, row Row) []diag.Diagnostic {
 	return out
 }
 
-func classSingleLine(b *Block, row Row, ln sourceLine, limit int) (diag.Diagnostic, bool) {
+func classSingleStroke(src []byte, ln sourceLine, i int) bool {
+	c := src[i]
+	if c != '-' && c != '.' {
+		return false
+	}
+	if i > ln.start && src[i-1] == c {
+		return false
+	}
+	if i+1 < ln.end && src[i+1] == c {
+		return false
+	}
+	return !umlQuoted(src, ln.start, i)
+}
+
+func classSingleAt(b *Block, row Row, ln sourceLine, limit, i int) (diag.Diagnostic, bool) {
 	src := b.Source
+	if !classSingleStroke(src, ln, i) {
+		return diag.Diagnostic{}, false
+	}
+	left := classHeadBefore(src, ln.start, i, classLeftHeads)
+	right := classHeadAfter(src, i+1, limit, classRightHeads)
+	if left == "" && right == "" {
+		return diag.Diagnostic{}, false
+	}
+	start, end := i-len(left), i+1+len(right)
+	if !classBounded(src, ln, start, end) {
+		return diag.Diagnostic{}, false
+	}
+	if _, anchored := errorStartIn(b, i, ln.end+1); !anchored {
+		return diag.Diagnostic{}, false
+	}
+	line := string([]byte{src[i], src[i]})
+	found := diagnostic(row, row.Summary, source.Span{Start: start, End: end})
+	found.Fixes = []diag.Fix{safeFix("Replace "+string(src[start:end])+" with "+left+line+right, replaceEdit(i, i+1, line))}
+	return found, true
+}
+
+func classSingleLine(b *Block, row Row, ln sourceLine, limit int) (diag.Diagnostic, bool) {
 	for i := ln.start; i < limit; i++ {
-		c := src[i]
-		if c != '-' && c != '.' || i > ln.start && src[i-1] == c || i+1 < ln.end && src[i+1] == c || umlQuoted(src, ln.start, i) {
-			continue
+		if found, ok := classSingleAt(b, row, ln, limit, i); ok {
+			return found, true
 		}
-		left := classHeadBefore(src, ln.start, i, classLeftHeads)
-		right := classHeadAfter(src, i+1, limit, classRightHeads)
-		start, end := i-len(left), i+1+len(right)
-		if left == "" && right == "" || !classBounded(src, ln, start, end) {
-			continue
-		}
-		if _, anchored := errorStartIn(b, i, ln.end+1); !anchored {
-			continue
-		}
-		line := string([]byte{c, c})
-		found := diagnostic(row, row.Summary, source.Span{Start: start, End: end})
-		found.Fixes = []diag.Fix{safeFix("Replace "+string(src[start:end])+" with "+left+line+right, replaceEdit(i, i+1, line))}
-		return found, true
 	}
 	return diag.Diagnostic{}, false
 }
 
-func classSpacedArrow(b *Block, row Row, ln sourceLine, limit int, clean bool) (diag.Diagnostic, bool) {
+func classSpacedStroke(src []byte, ln sourceLine, i int) bool {
+	c := src[i]
+	if c != '-' && c != '.' {
+		return false
+	}
+	if src[i+1] != c {
+		return false
+	}
+	if i > ln.start && src[i-1] == c {
+		return false
+	}
+	if i+2 < ln.end && src[i+2] == c {
+		return false
+	}
+	return !umlQuoted(src, ln.start, i)
+}
+
+func classSpacedSpan(src []byte, ln sourceLine, limit, i int) (int, int, string, string, []diag.Edit, bool) {
+	leftEnd := trimEnd(src, ln.start, i)
+	rightStart := skipBlanks(src, i+2, limit)
+	left := classHeadBefore(src, ln.start, leftEnd, classSpacedLeft)
+	right := classHeadAfter(src, rightStart, limit, classSpacedRight)
+	start, end := i, i+2
+	var gaps []diag.Edit
+	if left != "" {
+		start = leftEnd - len(left)
+		gaps = appendGap(gaps, leftEnd, i)
+	}
+	if right != "" {
+		end = rightStart + len(right)
+		gaps = appendGap(gaps, i+2, rightStart)
+	}
+	if len(gaps) == 0 {
+		return 0, 0, "", "", nil, false
+	}
+	if !classBounded(src, ln, start, end) {
+		return 0, 0, "", "", nil, false
+	}
+	return start, end, left, right, gaps, true
+}
+
+func classSpacedAt(b *Block, row Row, ln sourceLine, limit int, clean bool, i int) (diag.Diagnostic, bool) {
 	src := b.Source
+	if !classSpacedStroke(src, ln, i) {
+		return diag.Diagnostic{}, false
+	}
+	start, end, left, right, gaps, ok := classSpacedSpan(src, ln, limit, i)
+	if !ok {
+		return diag.Diagnostic{}, false
+	}
+	found := diagnostic(row, row.Summary, source.Span{Start: start, End: end})
+	if clean {
+		found.Fixes = []diag.Fix{safeFix("Replace "+string(src[start:end])+" with "+left+string(src[i:i+2])+right, gaps...)}
+	}
+	return found, true
+}
+
+func classSpacedArrow(b *Block, row Row, ln sourceLine, limit int, clean bool) (diag.Diagnostic, bool) {
 	for i := ln.start; i+1 < limit; i++ {
-		c := src[i]
-		if c != '-' && c != '.' || src[i+1] != c || i > ln.start && src[i-1] == c || i+2 < ln.end && src[i+2] == c || umlQuoted(src, ln.start, i) {
-			continue
+		if found, ok := classSpacedAt(b, row, ln, limit, clean, i); ok {
+			return found, true
 		}
-		leftEnd, rightStart := trimEnd(src, ln.start, i), skipBlanks(src, i+2, limit)
-		left := classHeadBefore(src, ln.start, leftEnd, classSpacedLeft)
-		right := classHeadAfter(src, rightStart, limit, classSpacedRight)
-		var gaps []diag.Edit
-		start, end := i, i+2
-		if left != "" {
-			start = leftEnd - len(left)
-			gaps = appendGap(gaps, leftEnd, i)
-		}
-		if right != "" {
-			end = rightStart + len(right)
-			gaps = appendGap(gaps, i+2, rightStart)
-		}
-		if len(gaps) == 0 || !classBounded(src, ln, start, end) {
-			continue
-		}
-		found := diagnostic(row, row.Summary, source.Span{Start: start, End: end})
-		if clean {
-			found.Fixes = []diag.Fix{safeFix("Replace "+string(src[start:end])+" with "+left+string(src[i:i+2])+right, gaps...)}
-		}
-		return found, true
 	}
 	return diag.Diagnostic{}, false
 }

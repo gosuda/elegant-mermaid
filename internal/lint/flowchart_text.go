@@ -31,17 +31,39 @@ func (s *labelState) bare() bool {
 	return s.depth == 0 && !s.quoted && !s.piped
 }
 
-func (s *labelState) step(c byte) {
+func labelBracketOpener(c byte) bool {
+	return c == '[' || c == '(' || c == '{'
+}
+
+func labelBracketCloser(c byte) bool {
+	return c == ']' || c == ')' || c == '}'
+}
+
+func (s *labelState) trackBracket(c byte) bool {
 	switch {
-	case s.quoted:
-		s.quoted = c != '"'
-	case c == '"':
-		s.quoted = true
-	case c == '[' || c == '(' || c == '{':
+	case labelBracketOpener(c):
 		s.depth++
-	case c == ']' || c == ')' || c == '}':
+		return true
+	case labelBracketCloser(c):
 		s.depth = max(s.depth-1, 0)
-	case c == '|' && s.depth == 0:
+		return true
+	}
+	return false
+}
+
+func (s *labelState) step(c byte) {
+	if s.quoted {
+		s.quoted = c != '"'
+		return
+	}
+	if c == '"' {
+		s.quoted = true
+		return
+	}
+	if s.trackBracket(c) {
+		return
+	}
+	if c == '|' && s.depth == 0 {
 		s.piped = !s.piped
 	}
 }
@@ -86,51 +108,108 @@ func strokeStart(src []byte, lineStart, at int) bool {
 	return (src[at] == '-' || src[at] == '=') && (at == lineStart || !strings.ContainsRune("-=.<", rune(src[at-1])))
 }
 
-func spacedArrows(b *Block, row Row) []diag.Diagnostic {
+func spacedArrowFound(b *Block, row Row, lines []sourceLine, i int, ln sourceLine, s *labelState, at int) (diag.Diagnostic, int, bool) {
+	if !s.bare() {
+		return diag.Diagnostic{}, at, false
+	}
+	if !strokeStart(b.Source, ln.start, at) {
+		return diag.Diagnostic{}, at, false
+	}
+	span, joined, ok := spacedArrowAt(b.Source, at, ln.end)
+	if !ok {
+		return diag.Diagnostic{}, at, false
+	}
+	if !anchoredBefore(b, lines, i, at) {
+		return diag.Diagnostic{}, at, false
+	}
+	found := diagnostic(row, row.Summary, span)
+	if joined != "" {
+		found.Fixes = []diag.Fix{safeFix("Join the arrow", replaceEdit(span.Start, span.End, joined))}
+	}
+	return found, span.End - 1, true
+}
+
+func spacedArrowLine(b *Block, row Row, lines []sourceLine, i int, ln sourceLine) []diag.Diagnostic {
 	var out []diag.Diagnostic
-	lines := codeLines(b)
-	for i, ln := range lines {
-		var s labelState
-		for at := ln.start; at < ln.end; at++ {
-			if s.bare() && strokeStart(b.Source, ln.start, at) {
-				if span, joined, ok := spacedArrowAt(b.Source, at, ln.end); ok && anchoredBefore(b, lines, i, at) {
-					d := diagnostic(row, row.Summary, span)
-					if joined != "" {
-						d.Fixes = []diag.Fix{safeFix("Join the arrow", replaceEdit(span.Start, span.End, joined))}
-					}
-					out = append(out, d)
-					at = span.End - 1
-				}
-			}
-			s.step(b.Source[at])
+	var s labelState
+	for at := ln.start; at < ln.end; at++ {
+		if found, next, ok := spacedArrowFound(b, row, lines, i, ln, &s, at); ok {
+			out = append(out, found)
+			at = next
 		}
+		s.step(b.Source[at])
 	}
 	return out
 }
 
+func spacedArrows(b *Block, row Row) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	lines := codeLines(b)
+	for i, ln := range lines {
+		out = append(out, spacedArrowLine(b, row, lines, i, ln)...)
+	}
+	return out
+}
+
+type spacedArrowScan struct {
+	strokes int
+	runs    int
+	split   bool
+	mixed   bool
+}
+
+func (s *spacedArrowScan) consumeRun(src []byte, at, end, i int) int {
+	for i < end && (src[i] == '-' || src[i] == '=') {
+		s.strokes++
+		s.mixed = s.mixed || src[i] != src[at]
+		i++
+	}
+	return i
+}
+
+func (s *spacedArrowScan) observeGap(i, next int) {
+	s.split = s.split || next > i
+}
+
+func (s *spacedArrowScan) headSpan(src []byte, at, end, next int) (source.Span, string, bool) {
+	if s.strokes < 2 {
+		return source.Span{}, "", false
+	}
+	if !s.split && !s.mixed {
+		return source.Span{}, "", false
+	}
+	joined := ""
+	if !s.mixed && (s.strokes == 2 || s.runs == 0) {
+		joined = strings.Repeat(string(src[at]), s.strokes) + ">"
+	}
+	return source.Span{Start: at, End: next + 1}, joined, true
+}
+
+func spacedArrowStop(i, end, next int, src []byte) bool {
+	if next == i {
+		return true
+	}
+	if next == end {
+		return true
+	}
+	return src[next] != '-' && src[next] != '='
+}
+
 func spacedArrowAt(src []byte, at, end int) (source.Span, string, bool) {
-	strokes, runs, split, mixed := 0, 0, false, false
-	for i := at; ; runs++ {
-		for ; i < end && (src[i] == '-' || src[i] == '='); i++ {
-			strokes++
-			mixed = mixed || src[i] != src[at]
-		}
+	var scan spacedArrowScan
+	i := at
+	for {
+		i = scan.consumeRun(src, at, end, i)
 		next := skipBlanks(src, i, end)
-		split = split || next > i
-		switch {
-		case next < end && src[next] == '>':
-			if strokes < 2 || !split && !mixed {
-				return source.Span{}, "", false
-			}
-			joined := ""
-			if !mixed && (strokes == 2 || runs == 0) {
-				joined = strings.Repeat(string(src[at]), strokes) + ">"
-			}
-			return source.Span{Start: at, End: next + 1}, joined, true
-		case next == i || next == end || src[next] != '-' && src[next] != '=':
+		scan.observeGap(i, next)
+		if next < end && src[next] == '>' {
+			return scan.headSpan(src, at, end, next)
+		}
+		if spacedArrowStop(i, end, next, src) {
 			return source.Span{}, "", false
 		}
 		i = next
+		scan.runs++
 	}
 }
 
@@ -217,34 +296,52 @@ func linkEndsBefore(src []byte, lineStart, pipe int) bool {
 	return false
 }
 
-func pipedLabel(src []byte, at int) (source.Span, bool) {
-	start, end := lineAround(src, at)
+func pipedLabelPipe(src []byte, start, i int, open *int, inner *bool) {
+	if linkEndsBefore(src, start, i) {
+		*open, *inner = i, false
+	} else {
+		*inner = *inner || *open >= 0
+	}
+}
+
+func pipedLabelOpen(src []byte, start, at int) (int, bool, labelState) {
 	var s labelState
 	open, inner := -1, false
 	for i := start; i < at; i++ {
 		if src[i] == '|' && s.depth == 0 && !s.quoted {
-			if linkEndsBefore(src, start, i) {
-				open, inner = i, false
-			} else {
-				inner = inner || open >= 0
-			}
+			pipedLabelPipe(src, start, i, &open, &inner)
 		}
 		s.step(src[i])
 	}
-	if open < 0 || !inner || s.depth != 0 || s.quoted {
-		return source.Span{}, false
+	return open, inner, s
+}
+
+func pipedLabelWordEnd(src []byte, from, end int) int {
+	k := from
+	for k < end && !strings.ContainsRune(" \t|;&-=>.", rune(src[k])) {
+		k++
 	}
+	return k
+}
+
+func pipedLabelClose(src []byte, at, end, open int) (source.Span, bool) {
 	closing := at
 	for {
-		k := closing + 1
-		for k < end && !strings.ContainsRune(" \t|;&-=>.", rune(src[k])) {
-			k++
-		}
+		k := pipedLabelWordEnd(src, closing+1, end)
 		if k >= end || src[k] != '|' {
 			return source.Span{Start: open + 1, End: closing}, true
 		}
 		closing = k
 	}
+}
+
+func pipedLabel(src []byte, at int) (source.Span, bool) {
+	start, end := lineAround(src, at)
+	open, inner, s := pipedLabelOpen(src, start, at)
+	if open < 0 || !inner || s.depth != 0 || s.quoted {
+		return source.Span{}, false
+	}
+	return pipedLabelClose(src, at, end, open)
 }
 
 func dashedEdgeLabels(b *Block, row Row) []diag.Diagnostic {
@@ -271,13 +368,7 @@ func closesEdgeText(src []byte, after, end, run int) bool {
 	return after < end && (src[after] == 'x' || src[after] == 'o') && (after+1 == end || isBlank(src[after+1]))
 }
 
-func dashedLabel(src []byte, at int) (source.Span, bool) {
-	stroke := src[at]
-	start, end := lineAround(src, at)
-	inner := strokeRun(src, at, end, stroke)
-	if inner < 2 || at > start && src[at-1] == stroke {
-		return source.Span{}, false
-	}
+func dashedLabelOpen(src []byte, start, at, end int, stroke byte) (int, labelState) {
 	var s labelState
 	open := -1
 	for i := start; i < at; i++ {
@@ -286,21 +377,43 @@ func dashedLabel(src []byte, at int) (source.Span, bool) {
 		}
 		s.step(src[i])
 	}
-	if open < 0 || !s.bare() {
-		return source.Span{}, false
-	}
+	return open, s
+}
+
+func dashedLabelSpan(src []byte, open, i int) source.Span {
+	from := skipBlanks(src, open, i)
+	return source.Span{Start: from, End: trimEnd(src, from, i)}
+}
+
+func dashedLabelClose(src []byte, at, end, open, inner int, stroke byte) (source.Span, bool) {
 	for i := at + inner; i < end; i++ {
 		if src[i] != stroke {
 			continue
 		}
 		run := strokeRun(src, i, end, stroke)
 		if closesEdgeText(src, i+run, end, run) {
-			from := skipBlanks(src, open, i)
-			return source.Span{Start: from, End: trimEnd(src, from, i)}, true
+			return dashedLabelSpan(src, open, i), true
 		}
 		i += run - 1
 	}
 	return source.Span{}, false
+}
+
+func dashedLabel(src []byte, at int) (source.Span, bool) {
+	stroke := src[at]
+	start, end := lineAround(src, at)
+	inner := strokeRun(src, at, end, stroke)
+	if inner < 2 {
+		return source.Span{}, false
+	}
+	if at > start && src[at-1] == stroke {
+		return source.Span{}, false
+	}
+	open, s := dashedLabelOpen(src, start, at, end, stroke)
+	if open < 0 || !s.bare() {
+		return source.Span{}, false
+	}
+	return dashedLabelClose(src, at, end, open, inner, stroke)
 }
 
 func bracketedLabels(b *Block, row Row) []diag.Diagnostic {
@@ -401,27 +514,51 @@ func directionCase(b *Block, row Row) []diag.Diagnostic {
 	return out
 }
 
-func lowercaseDirection(b *Block, row Row, after int) (diag.Diagnostic, bool) {
-	end := lineAt(b.Source, after).end
-	start := skipBlanks(b.Source, after, end)
+func directionWord(src []byte, after, end int) (int, int, bool) {
+	start := skipBlanks(src, after, end)
 	stop := start
-	for stop < end && isLetterByte(b.Source[stop]) {
+	for stop < end && isLetterByte(src[stop]) {
 		stop++
 	}
-	if start == after || stop == start || stop < end && !isBlank(b.Source[stop]) && b.Source[stop] != ';' {
+	if start == after {
+		return 0, 0, false
+	}
+	if stop == start {
+		return 0, 0, false
+	}
+	if stop < end && !isBlank(src[stop]) && src[stop] != ';' {
+		return 0, 0, false
+	}
+	return start, stop, true
+}
+
+func directionUpper(word string) (string, bool) {
+	upper := strings.ToUpper(word)
+	if upper == word {
+		return "", false
+	}
+	if !slices.Contains(upperDirections, upper) {
+		return "", false
+	}
+	return upper, true
+}
+
+func lowercaseDirection(b *Block, row Row, after int) (diag.Diagnostic, bool) {
+	end := lineAt(b.Source, after).end
+	start, stop, ok := directionWord(b.Source, after, end)
+	if !ok {
 		return diag.Diagnostic{}, false
 	}
-	word := string(b.Source[start:stop])
-	upper := strings.ToUpper(word)
-	if upper == word || !slices.Contains(upperDirections, upper) {
+	upper, ok := directionUpper(string(b.Source[start:stop]))
+	if !ok {
 		return diag.Diagnostic{}, false
 	}
 	if _, anchored := errorStartIn(b, start, stop); !anchored {
 		return diag.Diagnostic{}, false
 	}
-	d := diagnostic(row, row.Summary, source.Span{Start: start, End: stop})
-	d.Fixes = []diag.Fix{safeFix("Write the direction in uppercase", replaceEdit(start, stop, upper))}
-	return d, true
+	found := diagnostic(row, row.Summary, source.Span{Start: start, End: stop})
+	found.Fixes = []diag.Fix{safeFix("Write the direction in uppercase", replaceEdit(start, stop, upper))}
+	return found, true
 }
 
 func isLetterByte(c byte) bool {
