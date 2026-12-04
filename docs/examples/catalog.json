@@ -1,0 +1,68 @@
+[
+  {
+    "slug": "ci-pipeline",
+    "title": "CI pipeline",
+    "kind": "flowchart",
+    "description": "A commit moves through tests, build, security scanning, and staging."
+  },
+  {
+    "slug": "auth-flow",
+    "title": "Passkey sign-in",
+    "kind": "sequence",
+    "description": "A user, an application, and an authentication service complete a passkey challenge."
+  },
+  {
+    "slug": "order-state",
+    "title": "Order lifecycle",
+    "kind": "state",
+    "description": "An order moves from draft to delivery, with payment expiry leading to cancellation."
+  },
+  {
+    "slug": "store-schema",
+    "title": "Store schema",
+    "kind": "er",
+    "description": "Customers, orders, line items, and products with keys and cardinalities."
+  },
+  {
+    "slug": "release-plan",
+    "title": "Release plan",
+    "kind": "gantt",
+    "description": "A fixed-date release schedule covering preparation, implementation, and verification."
+  },
+  {
+    "slug": "team-topics",
+    "title": "Developer portal map",
+    "kind": "mindmap",
+    "description": "Learning, building, and operating topics branch from a developer portal."
+  },
+  {
+    "slug": "billing-model",
+    "title": "Billing model",
+    "kind": "class",
+    "description": "Customers receive invoices and invoices are settled by payments."
+  },
+  {
+    "slug": "release-history",
+    "title": "Release history",
+    "kind": "gitgraph",
+    "description": "A gallery branch joins the main release line with explicit commit labels."
+  },
+  {
+    "slug": "support-journey",
+    "title": "Support journey",
+    "kind": "journey",
+    "description": "A customer and a support engineer move from a help article to a confirmed resolution."
+  },
+  {
+    "slug": "ko-release",
+    "title": "Korean release timeline",
+    "kind": "timeline",
+    "description": "Korean labels and an emoji exercise the bundled CJK and emoji fonts."
+  },
+  {
+    "slug": "usage-share",
+    "title": "Documentation visits",
+    "kind": "pie",
+    "description": "Relative visits to four documentation areas with accessible labels."
+  }
+]

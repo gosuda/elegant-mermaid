@@ -60,7 +60,7 @@ func buildOutputsFrom(root string, in *inputs) ([]outFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(append(files, copied...), extra...), nil
+	return addExampleOutputs(root, append(append(files, copied...), extra...))
 }
 
 func buildGeneratedFiles(in *inputs) ([]outFile, error) {

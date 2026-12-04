@@ -1,11 +1,11 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Generate the shared tables, font copies, and README kinds block from spec/data
-gen:
+# Generate shared tables and examples; Go writes path SVGs until PR #28 aligns Rust paths, while text and font SVGs require parity
+gen: build
     go run ./tools/specgen
 
-# Regenerate into a temporary directory and fail on any difference
-gen-check:
+# Check generated files, including text and font-mode SVG parity for every example
+gen-check: build
     go run ./tools/specgen -check
 
 # Go checks: gofmt, go vet, golangci-lint, race tests, govulncheck; accepts `just go-check PKG='./x/...'`

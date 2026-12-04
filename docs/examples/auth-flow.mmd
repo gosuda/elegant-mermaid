@@ -1,0 +1,12 @@
+sequenceDiagram
+  actor User
+  participant App
+  participant Auth as Auth service
+  User->>App: Sign in with email
+  App->>Auth: Start passkey challenge
+  Auth-->>App: Challenge
+  App-->>User: Prompt for passkey
+  User->>App: Verify with device
+  App->>Auth: Signed challenge
+  Auth-->>App: Session token
+  App-->>User: Signed in

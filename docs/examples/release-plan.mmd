@@ -1,0 +1,12 @@
+gantt
+  title Release 2.4 plan
+  dateFormat YYYY-MM-DD
+  section Prepare
+  Scope review       :done, scope, 2026-01-05, 4d
+  API design         :done, api, after scope, 5d
+  section Build
+  Implementation     :active, build, after api, 10d
+  Documentation      :docs, after api, 8d
+  section Verify
+  Release candidate  :rc, after build, 3d
+  Production launch  :milestone, launch, after rc, 0d
