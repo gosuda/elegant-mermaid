@@ -90,3 +90,4 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 - wasm-interface-43: The script MUST read the attributes `data-emd-format`, `data-emd-theme`, `data-emd-light-theme`, `data-emd-dark-theme`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width` from the block, then from a `pre` that holds the block, then from the script tag. [just web-e2e]
 - wasm-interface-44: A change to the text of a block or to one of these attributes MUST render the block again. [just web-e2e]
 - wasm-interface-45: The theme `auto`, which is the default, MUST select `elegant-light`, or `elegant-dark` when `prefers-color-scheme` is `dark`, and a change of the colour scheme MUST render the block again. [just web-e2e]
+- wasm-interface-46: The Pages build MUST hold the browser package in `web/` and the prerendered page `live`, which uses the drop-in script. [just playground-e2e]
