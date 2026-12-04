@@ -10,6 +10,13 @@ export default defineConfig(({ mode }) => {
       sveltekit({
         adapter: adapter({ pages: 'build', assets: 'build', precompress: false, strict: true }),
         paths: { base: base as '' | `/${string}`, relative: false },
+        prerender: {
+          handleMissingId({ id, message }) {
+            if (!id.startsWith('s=')) {
+              throw new Error(message);
+            }
+          },
+        },
       }),
     ],
     worker: { format: 'iife' },

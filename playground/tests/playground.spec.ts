@@ -630,3 +630,74 @@ test.describe('first paint without scripts', () => {
     );
   });
 });
+
+test.describe('example gallery', () => {
+  test('renders every example in SVG, text, and versus modes', async ({ page }) => {
+    await page.goto('./gallery/');
+    const cards = page.locator('article.example');
+    await expect(cards).toHaveCount(11);
+    for (const card of await cards.all()) {
+      const image = card.locator('.render-stage img');
+      await expect(image).toHaveCount(1);
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+
+      await card.getByRole('button', { name: 'Text', exact: true }).click();
+      await expect(card.locator('.text-output')).toBeVisible();
+      await expect(card.locator('.text-output')).not.toBeEmpty();
+      await expect(card.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+      await card.getByRole('button', { name: 'Versus', exact: true }).click();
+      const comparison = card.locator('.comparison-images img');
+      await expect(comparison).toHaveCount(2);
+      for (const reference of await comparison.all()) {
+        await reference.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() => reference.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+          .toBeGreaterThan(0);
+      }
+      await card.getByRole('button', { name: 'SVG', exact: true }).click();
+      await expect(card.locator('.render-stage img')).toHaveCount(1);
+    }
+  });
+
+  test('round-trips a gallery source through its playground link', async ({ page }) => {
+    await page.goto('./gallery/');
+    const card = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'Korean release timeline' }) });
+    const link = card.getByRole('link', { name: 'Open in playground' });
+    expect(await link.getAttribute('href')).toMatch(new RegExp(`^${basePath}/#s=`));
+    await link.click();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('.cm-content')).toContainText('timeline');
+    await expect(page.locator('.cm-content')).toContainText('제품 출시 계획 🚀');
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+  });
+
+  for (const width of [320, 390, 640]) {
+    test(`has no horizontal scroll at ${width} px in versus mode`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('./gallery/');
+      await page.locator('article.example').first().getByRole('button', { name: 'Versus', exact: true }).click();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+test.describe('gallery first paint without scripts', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('prerendered SVG cards do not require scripts', async ({ page }) => {
+    await page.goto('./gallery/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Diagram examples' })).toBeVisible();
+    await expect(page.locator('article.example')).toHaveCount(11);
+    await expect(page.locator('article.example').first().locator('.render-stage img')).toBeVisible();
+  });
+});

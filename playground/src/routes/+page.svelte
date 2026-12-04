@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from 'svelte';
+import { resolve } from '$app/paths';
 import { ENGINE_URLS, staticUrl } from '../lib/assets';
 import { type Comparison, compare, type EngineAnswers, excerpt } from '../lib/compare';
 import { debounce } from '../lib/debounce';
@@ -399,6 +400,9 @@ onMount(() => {
   <header>
     <h1>Elegant Mermaid</h1>
     <p>Render and compare Mermaid diagrams locally in your browser; source is never uploaded.</p>
+    <nav aria-label="More views">
+      <a href={resolve('/gallery')}>Example gallery</a>
+    </nav>
   </header>
 
   <div class="toolbar" role="group" aria-label="Playground options">
