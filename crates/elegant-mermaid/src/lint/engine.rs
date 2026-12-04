@@ -2,7 +2,8 @@ use crate::diag::{Diagnostic, Edit, Fix, FixSafety, Severity};
 use crate::document::Document;
 use crate::r#gen::lintrules::{LINT_RULES, LintRule};
 use crate::options::{FixOutcome, LintConfig};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::common::{self, Block};
 use super::flowchart;
@@ -884,38 +885,91 @@ pub(super) fn error_count(diagnostics: &[Diagnostic]) -> usize {
         .count()
 }
 
+/// The most bytes of fixed text one block parses to check its safe fixes.
+const MAX_CAUSAL_BYTES: usize = 2 << 20;
+
 /// Keeps a safe fix on a source with an error-severity syntax diagnostic only
 /// when its bytes cause an error (lint-69 class S2): applied with the safe
 /// fixes of the same code on its line, it leaves fewer errors than the source
 /// and than those fixes alone, and adds none. An error that only moves is not
-/// one the fix removes.
+/// one the fix removes. The fixes of one code on one line are checked as a
+/// group, in output order; a group whose check needs a parse past
+/// `MAX_CAUSAL_BYTES` loses its fixes.
 fn keep_causal_fixes(source: &str, syntax: &[Diagnostic], diagnostics: &mut [Diagnostic]) {
-    let check = CausalCheck {
-        source,
-        syntax,
-        errors: error_count(syntax),
-    };
-    if check.errors == 0 {
+    let errors = error_count(syntax);
+    if errors == 0 {
         return;
     }
-    let verdicts: Vec<Vec<bool>> = diagnostics
+    let mut check = CausalCheck {
+        source,
+        syntax,
+        errors,
+        parsed: HashMap::new(),
+        parsed_bytes: 0,
+    };
+    let all: &[Diagnostic] = diagnostics;
+    let mut keep: Vec<Vec<bool>> = all
         .iter()
-        .enumerate()
-        .map(|(index, diagnostic)| {
+        .map(|diagnostic| {
             diagnostic
                 .fixes
                 .iter()
-                .map(|fix| {
-                    fix.safety != FixSafety::Safe
-                        || check.causes(fix, &peer_fixes(source, diagnostics, index, fix))
-                })
+                .map(|fix| fix.safety != FixSafety::Safe)
                 .collect()
         })
         .collect();
-    for (diagnostic, verdict) in diagnostics.iter_mut().zip(verdicts) {
+    for group in fix_groups(source, all) {
+        let verdicts = check.group_verdicts(all, &group);
+        for (n, &(index, fix)) in group.iter().enumerate() {
+            keep[index][fix] = verdicts.as_ref().is_some_and(|verdicts| verdicts[n]);
+        }
+    }
+    for (diagnostic, verdict) in diagnostics.iter_mut().zip(keep) {
         let mut keep = verdict.into_iter();
         diagnostic.fixes.retain(|_| keep.next().unwrap_or(true));
     }
+}
+
+/// The diagnostic indices in the order `crate::diag::sort` gives.
+fn output_order(diagnostics: &[Diagnostic]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..diagnostics.len()).collect();
+    order.sort_by(|&a, &b| {
+        diagnostics[a]
+            .span
+            .start
+            .cmp(&diagnostics[b].span.start)
+            .then_with(|| {
+                diagnostics[a]
+                    .code
+                    .as_bytes()
+                    .cmp(diagnostics[b].code.as_bytes())
+            })
+    });
+    order
+}
+
+/// The safe fixes by code and by the line where their edits start, as
+/// `(diagnostic, fix)` indices, in the output order of each group's first fix.
+fn fix_groups(source: &str, diagnostics: &[Diagnostic]) -> Vec<Vec<(usize, usize)>> {
+    let mut groups: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut slots: HashMap<(&str, usize), usize> = HashMap::new();
+    for index in output_order(diagnostics) {
+        let diagnostic = &diagnostics[index];
+        for (fix_index, fix) in diagnostic.fixes.iter().enumerate() {
+            let Some(at) = first_edit_start(fix)
+                .filter(|&at| fix.safety == FixSafety::Safe && at <= source.len())
+            else {
+                continue;
+            };
+            let line = super::flowchart_text::line_around(source.as_bytes(), at).0;
+            let slot = *slots.entry((diagnostic.code, line)).or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
+            groups[slot].push((index, fix_index));
+        }
+    }
+    groups
 }
 
 fn first_edit_start(fix: &Fix) -> Option<usize> {
@@ -955,24 +1009,41 @@ struct CausalCheck<'a> {
     source: &'a str,
     syntax: &'a [Diagnostic],
     errors: usize,
+    /// The diagnostics of each fixed text parsed so far.
+    parsed: HashMap<String, Vec<Diagnostic>>,
+    parsed_bytes: usize,
 }
 
 impl CausalCheck<'_> {
-    fn causes(&self, fix: &Fix, peers: &[&Fix]) -> bool {
-        let mut group = peers.to_vec();
+    /// Whether each fix of the group causes an error, or `None` when the check
+    /// needs a parse past `MAX_CAUSAL_BYTES`.
+    fn group_verdicts(
+        &mut self,
+        diagnostics: &[Diagnostic],
+        group: &[(usize, usize)],
+    ) -> Option<Vec<bool>> {
+        group
+            .iter()
+            .map(|&(index, fix)| self.causes(diagnostics, index, &diagnostics[index].fixes[fix]))
+            .collect()
+    }
+
+    fn causes(&mut self, diagnostics: &[Diagnostic], index: usize, fix: &Fix) -> Option<bool> {
+        let peers = peer_fixes(self.source, diagnostics, index, fix);
+        let mut group = peers.clone();
         group.push(fix);
-        let Some((with, false)) = self.errors_after(&group) else {
-            return false;
-        };
-        with < self.errors
-            && self
-                .errors_after(peers)
-                .is_some_and(|(without, _)| with < without)
+        let (with, adds) = self.errors_after(&group)?;
+        if adds || with >= self.errors {
+            return Some(false);
+        }
+        let (without, _) = self.errors_after(&peers)?;
+        Some(with < without)
     }
 
     /// The error count after the fixes apply together and whether they add an
-    /// error, or `None` when an edit is out of range or two edits overlap.
-    fn errors_after(&self, fixes: &[&Fix]) -> Option<(usize, bool)> {
+    /// error, where an out-of-range or overlapping edit counts as adding one;
+    /// `None` when the parse would pass `MAX_CAUSAL_BYTES`.
+    fn errors_after(&mut self, fixes: &[&Fix]) -> Option<(usize, bool)> {
         if fixes.is_empty() {
             return Some((self.errors, false));
         }
@@ -986,12 +1057,25 @@ impl CausalCheck<'_> {
                 .windows(2)
                 .all(|pair| pair[0].span.end <= pair[1].span.start);
         if !valid {
-            return None;
+            return Some((0, true));
         }
+        let syntax = self.syntax;
         let text = apply_edits(self.source, &edits);
-        let fixed = crate::document::parse(&text);
-        let after = fixed.diagnostics();
-        Some((error_count(after), adds_error(self.syntax, after, &edits)))
+        let after = self.parse(text)?;
+        Some((error_count(after), adds_error(syntax, after, &edits)))
+    }
+
+    fn parse(&mut self, text: String) -> Option<&[Diagnostic]> {
+        let fits = self.parsed_bytes + text.len() <= MAX_CAUSAL_BYTES;
+        match self.parsed.entry(text) {
+            Entry::Occupied(entry) => Some(entry.into_mut().as_slice()),
+            Entry::Vacant(_) if !fits => None,
+            Entry::Vacant(entry) => {
+                self.parsed_bytes += entry.key().len();
+                let after = crate::document::parse(entry.key()).diagnostics().to_vec();
+                Some(entry.insert(after).as_slice())
+            }
+        }
     }
 }
 

@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/layout"
 )
 
-const maxPasses = 10
+const (
+	maxPasses      = 10
+	maxCausalBytes = 2 << 20
+)
 
 type analyzeFunc func(src []byte, cfg Config) ([]byte, []diag.Diagnostic)
 
@@ -210,29 +214,96 @@ func countAtLeast(ds []diag.Diagnostic, threshold diag.Severity) int {
 }
 
 type causalCheck struct {
-	src    []byte
-	syntax []diag.Diagnostic
-	errs   int
+	src         []byte
+	syntax      []diag.Diagnostic
+	errs        int
+	parsed      map[string][]diag.Diagnostic
+	parsedBytes int
+}
+
+type fixedErrors struct {
+	count int
+	clean bool
+}
+
+type fixRef struct {
+	diag int
+	fix  int
+}
+
+type groupKey struct {
+	code string
+	line int
 }
 
 func keepCausalFixes(src []byte, syntax, ds []diag.Diagnostic) {
-	c := causalCheck{src: src, syntax: syntax, errs: countAtLeast(syntax, diag.SeverityError)}
-	if c.errs == 0 {
+	errs := countAtLeast(syntax, diag.SeverityError)
+	if errs == 0 {
 		return
 	}
-	kept := make([][]diag.Fix, len(ds))
+	c := &causalCheck{src: src, syntax: syntax, errs: errs, parsed: map[string][]diag.Diagnostic{}}
+	keep := make([][]bool, len(ds))
 	for i := range ds {
-		for _, f := range ds[i].Fixes {
-			if f.Safety != diag.FixSafe || c.causes(f, peerFixes(src, ds, i, f)) {
-				kept[i] = append(kept[i], f)
+		keep[i] = make([]bool, len(ds[i].Fixes))
+		for k, f := range ds[i].Fixes {
+			keep[i][k] = f.Safety != diag.FixSafe
+		}
+	}
+	for _, group := range fixGroups(src, ds) {
+		verdicts, checked := c.groupVerdicts(ds, group)
+		for n, ref := range group {
+			keep[ref.diag][ref.fix] = checked && verdicts[n]
+		}
+	}
+	for i := range ds {
+		if slices.Contains(keep[i], false) {
+			ds[i].Fixes = keptFixes(ds[i].Fixes, keep[i])
+		}
+	}
+}
+
+func keptFixes(fixes []diag.Fix, keep []bool) []diag.Fix {
+	var kept []diag.Fix
+	for k, f := range fixes {
+		if keep[k] {
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+func outputOrder(ds []diag.Diagnostic) []int {
+	order := make([]int, len(ds))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Or(cmp.Compare(ds[a].Span.Start, ds[b].Span.Start), strings.Compare(ds[a].Code, ds[b].Code))
+	})
+	return order
+}
+
+func fixGroups(src []byte, ds []diag.Diagnostic) [][]fixRef {
+	var groups [][]fixRef
+	index := map[groupKey]int{}
+	for _, i := range outputOrder(ds) {
+		for k, f := range ds[i].Fixes {
+			at, ok := firstEditStart(f)
+			if f.Safety != diag.FixSafe || !ok || at < 0 || at > len(src) {
+				continue
 			}
+			lineStart, _ := lineAround(src, at)
+			key := groupKey{code: ds[i].Code, line: lineStart}
+			g, seen := index[key]
+			if !seen {
+				g = len(groups)
+				index[key] = g
+				groups = append(groups, nil)
+			}
+			groups[g] = append(groups[g], fixRef{diag: i, fix: k})
 		}
 	}
-	for i := range ds {
-		if len(kept[i]) < len(ds[i].Fixes) {
-			ds[i].Fixes = kept[i]
-		}
-	}
+	return groups
 }
 
 func firstEditStart(f diag.Fix) (int, bool) {
@@ -263,31 +334,63 @@ func peerFixes(src []byte, ds []diag.Diagnostic, i int, f diag.Fix) []diag.Fix {
 	return peers
 }
 
-func (c causalCheck) causes(f diag.Fix, peers []diag.Fix) bool {
-	with, clean := c.errorsAfter(append(peers, f))
-	if !clean || with >= c.errs {
-		return false
+func (c *causalCheck) groupVerdicts(ds []diag.Diagnostic, group []fixRef) ([]bool, bool) {
+	verdicts := make([]bool, len(group))
+	for n, ref := range group {
+		causal, checked := c.causes(ds, ref.diag, ds[ref.diag].Fixes[ref.fix])
+		if !checked {
+			return nil, false
+		}
+		verdicts[n] = causal
 	}
-	without, _ := c.errorsAfter(peers)
-	return with < without
+	return verdicts, true
 }
 
-func (c causalCheck) errorsAfter(fixes []diag.Fix) (int, bool) {
+func (c *causalCheck) causes(ds []diag.Diagnostic, i int, f diag.Fix) (bool, bool) {
+	peers := peerFixes(c.src, ds, i, f)
+	with, checked := c.errorsAfter(append(peers, f))
+	if !checked {
+		return false, false
+	}
+	if !with.clean || with.count >= c.errs {
+		return false, true
+	}
+	without, checked := c.errorsAfter(peers)
+	return with.count < without.count, checked
+}
+
+func (c *causalCheck) errorsAfter(fixes []diag.Fix) (fixedErrors, bool) {
 	if len(fixes) == 0 {
-		return c.errs, true
+		return fixedErrors{count: c.errs, clean: true}, true
 	}
 	var edits []edit
 	for seq, f := range fixes {
 		more, valid := fixEdits(f, seq, len(c.src))
 		if !valid {
-			return 0, false
+			return fixedErrors{}, true
 		}
 		edits = append(edits, more...)
 	}
 	slices.SortStableFunc(edits, compareEdits)
 	if selfOverlapping(edits) {
-		return 0, false
+		return fixedErrors{}, true
 	}
-	after := layout.ParseDiagram(splice(c.src, edits)).Diagnostics
-	return countAtLeast(after, diag.SeverityError), !introducesError(c.syntax, after, edits)
+	after, parsed := c.parse(splice(c.src, edits))
+	if !parsed {
+		return fixedErrors{}, false
+	}
+	return fixedErrors{count: countAtLeast(after, diag.SeverityError), clean: !introducesError(c.syntax, after, edits)}, true
+}
+
+func (c *causalCheck) parse(text []byte) ([]diag.Diagnostic, bool) {
+	if after, ok := c.parsed[string(text)]; ok {
+		return after, true
+	}
+	if c.parsedBytes+len(text) > maxCausalBytes {
+		return nil, false
+	}
+	c.parsedBytes += len(text)
+	after := layout.ParseDiagram(text).Diagnostics
+	c.parsed[string(text)] = after
+	return after, true
 }
