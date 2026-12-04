@@ -24,13 +24,15 @@ test.describe('example gallery', () => {
         .poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth))
         .toBeGreaterThan(0);
 
+      await expect(card.locator('.source-output')).not.toBeEmpty();
+
       await card.getByRole('button', { name: 'Text', exact: true }).click();
       await expect(card.locator('.text-output')).toBeVisible();
       await expect(card.locator('.text-output')).not.toBeEmpty();
       await expect(card.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
       await card.getByRole('button', { name: 'Versus', exact: true }).click();
-      const comparison = card.locator('.comparison-images img');
+      const comparison = card.locator('.stage-scroll.compare img');
       await expect(comparison).toHaveCount(2);
       for (const reference of await comparison.all()) {
         await reference.scrollIntoViewIfNeeded();
@@ -41,6 +43,19 @@ test.describe('example gallery', () => {
       await card.getByRole('button', { name: 'SVG', exact: true }).click();
       await expect(card.locator('.render-stage img')).toHaveCount(1);
     }
+  });
+
+  test('expands the Mermaid source and toggles the SVG fit', async ({ page }) => {
+    await page.goto('./gallery');
+    const card = page.locator('article.example').first();
+    await card.getByText('Mermaid source', { exact: true }).click();
+    await expect(card.locator('.source-output')).toBeVisible();
+    await expect(card.locator('.source-output')).toContainText('flowchart LR');
+    await card.getByText('Mermaid source', { exact: true }).click();
+    const fit = card.getByRole('button', { name: 'Fit to card', exact: true });
+    await expect(fit).toHaveAttribute('aria-pressed', 'true');
+    await fit.click();
+    await expect(fit).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('round-trips a gallery source through its playground link', async ({ page }) => {

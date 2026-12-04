@@ -76,13 +76,13 @@ let { data }: { data: PageData } = $props();
 hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measuredRuns} -- 'npx -y @mermaid-js/mermaid-cli@{data.comparison.version} -i SOURCE -o OUTPUT --puppeteerConfigFile CONFIG -b white'</pre>
     </details>
   </section>
-</main>
+  </main>
 
-<style>
-  main {
+  <style>
+    main {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-12);
+    gap: var(--sp-8);
     min-width: 0;
     max-width: 1440px;
     margin: 0 auto;
@@ -111,10 +111,21 @@ hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measured
   }
 
   .examples {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-12);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-8);
     min-width: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .examples {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+
+    .examples > :global(.example[data-mode='versus']) {
+      grid-column: 1 / -1;
+    }
   }
 
   .measurements {
