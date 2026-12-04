@@ -1,9 +1,9 @@
 import { resolve } from '$app/paths';
 import { GALLERY_EXAMPLES, GALLERY_MEASUREMENTS, MERMAID_COMPARISON } from '../../lib/gallery/examples';
 import { encodeShare } from '../../lib/share';
-import type { PageLoad } from './$types';
+import type { PageServerLoad } from './$types';
 
-export const load: PageLoad = async () => {
+export const load: PageServerLoad = async () => {
   const examples = await Promise.all(
     GALLERY_EXAMPLES.map(async (example) => {
       const encoded = await encodeShare({

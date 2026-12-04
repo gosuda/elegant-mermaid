@@ -48,7 +48,11 @@ interface MeasurementFile {
   mermaid_package: string;
   mermaid_version: string;
   chrome_version: string;
+  node_version: string;
+  hyperfine_version: string;
   platform: string;
+  cpu_model: string;
+  kernel: string;
   warmup_runs: number;
   measured_runs: number;
   examples: ExampleMeasurement[];
@@ -75,7 +79,11 @@ function required(files: Record<string, string>, path: string): string {
 export const MERMAID_COMPARISON = {
   version: measured.mermaid_version,
   chrome: measured.chrome_version,
+  node: measured.node_version,
+  hyperfine: measured.hyperfine_version,
   platform: measured.platform,
+  cpu: measured.cpu_model,
+  kernel: measured.kernel,
   warmupRuns: measured.warmup_runs,
   measuredRuns: measured.measured_runs,
 };

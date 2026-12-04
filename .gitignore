@@ -102,3 +102,4 @@ playground/build/
 playground/static/wasm/
 playground/src/lib/initial-text.txt
 playground/.svelte-kit/
+playground/test-results/

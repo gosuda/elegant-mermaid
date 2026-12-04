@@ -23,6 +23,10 @@ let { data }: { data: PageData } = $props();
     </nav>
   </header>
 
+  <noscript>
+    <p>Scripts enable the view controls. SVG images and Mermaid sources remain available without them.</p>
+  </noscript>
+
   <section class="examples" aria-label="Curated diagrams">
     {#each data.examples as example (example.slug)}
       <ExampleCard {example} mermaidVersion={data.comparison.version} />
@@ -32,13 +36,12 @@ let { data }: { data: PageData } = $props();
   <section class="measurements" id="measurements" aria-labelledby="measurements-title">
     <h2 id="measurements-title">Render measurements</h2>
     <p>
-      Mermaid CLI {data.comparison.version} ran with {data.comparison.chrome} on {data.comparison.platform}. Times are medians of {data.comparison.measuredRuns} renders after {data.comparison.warmupRuns} warm-up runs on this host.
+      Mermaid CLI {data.comparison.version} ran with {data.comparison.chrome} and Node.js {data.comparison.node} on {data.comparison.platform} ({data.comparison.cpu}; {data.comparison.kernel}). Times are median wall-clock times of {data.comparison.measuredRuns} renders after {data.comparison.warmupRuns} warm-up runs with {data.comparison.hyperfine} on this host.
     </p>
     <p>
-      Mermaid needs Node.js and Chromium at render time. elegant-mermaid needs its single native binary. Sizes are SVG bytes; deterministic means two runs produced identical files.
+      Mermaid times include the npx launcher and package resolution check; they are not isolated browser render times. Mermaid needs Node.js and Chromium at render time. elegant-mermaid needs its single native binary. Sizes are SVG bytes; deterministic means two runs produced identical files.
     </p>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Render timings and SVG sizes">
+    <div class="table-scroll" role="region" aria-label="Render timings and SVG sizes">
       <table>
         <thead>
           <tr>
@@ -69,8 +72,7 @@ let { data }: { data: PageData } = $props();
     <details class="commands">
       <summary>Measurement commands</summary>
       <p>Run <code>just versus</code> to refresh the references and measurements. The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine; it does not run during <code>gen-check</code>.</p>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <pre tabindex="0">hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measuredRuns} -- 'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT SOURCE'
+      <pre>hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measuredRuns} -- 'bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT SOURCE'
 hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measuredRuns} -- 'npx -y @mermaid-js/mermaid-cli@{data.comparison.version} -i SOURCE -o OUTPUT --puppeteerConfigFile CONFIG -b white'</pre>
     </details>
   </section>

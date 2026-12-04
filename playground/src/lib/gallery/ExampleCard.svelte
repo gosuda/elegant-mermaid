@@ -26,7 +26,7 @@ onMount(() => {
     <a href={example.playgroundHref}>Open in playground</a>
   </header>
 
-  <div class="view-toggle" role="group" aria-label="{example.title} view">
+  <div class="view-toggle" role="group" aria-label="{example.title} view" aria-busy={!hydrated}>
     <button type="button" disabled={!hydrated} aria-pressed={mode === 'svg'} onclick={() => (mode = 'svg')}>SVG</button>
     {#if example.mermaidSvg !== null}
       <button type="button" disabled={!hydrated} aria-pressed={mode === 'versus'} onclick={() => (mode = 'versus')}>Versus</button>
@@ -52,15 +52,13 @@ onMount(() => {
         </figure>
       </div>
     {:else}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <pre class="text-output" tabindex="0" aria-label="{example.title} terminal text">{example.text}</pre>
+      <pre class="text-output" aria-label="{example.title} terminal text">{example.text}</pre>
     {/if}
   </div>
 
   <details>
     <summary>Mermaid source</summary>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre class="source-output" tabindex="0">{example.source}</pre>
+    <pre class="source-output">{example.source}</pre>
   </details>
 </article>
 
