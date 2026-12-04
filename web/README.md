@@ -84,7 +84,7 @@ An absent option takes the CLI default. `ok` is `false` when a diagnostic has se
 
 - `init()` runs the engine in a module Web Worker. When the package comes from another origin, the worker starts through a `blob:` module.
 - `init({ worker: false })` runs the engine on the main thread and resolves to an engine whose methods return their results synchronously, such as `engine.render(source).svg`.
-- `init({ base })` loads `worker.js`, `wasm/`, and `fonts/` from another folder.
+- `init({ base })` loads `worker.js` and `wasm/` from another folder. The ES module loads no fonts; `auto.js` adds the Inter faces from the `fonts/` folder beside it.
 
 A later `init` call without options, or with the same options, returns the same engine; other options reject. The functions call `init()` themselves when the page has not.
 

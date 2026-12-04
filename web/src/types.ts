@@ -108,7 +108,7 @@ export interface FixResult {
 export interface InitOptions {
   /** Run the engine in a Web Worker; `true` when absent. `false` runs it on the main thread. */
   readonly worker?: boolean | undefined;
-  /** The URL of the folder that holds `worker.js`, `wasm/`, and `fonts/`; the folder of this module when absent. */
+  /** The URL of the folder that holds `worker.js` and `wasm/`; the folder of this module when absent. */
   readonly base?: string | URL | undefined;
 }
 
