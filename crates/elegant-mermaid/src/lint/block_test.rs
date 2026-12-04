@@ -56,3 +56,27 @@ fn columns_overflow_reports_lines_that_wrap() {
         assert_eq!(got, expected, "{source}");
     }
 }
+
+#[test]
+fn undefined_class_reports_class_names_without_class_def() {
+    for (source, expected) in [
+        (
+            "block-beta\n  a b\n  class a warn  \n  class b ok\n  classDef ok fill:#fff\n",
+            vec!["warn"],
+        ),
+        (
+            "block-beta\n  a\n  class a ok\n  classDef ok fill:#fff\n",
+            Vec::new(),
+        ),
+    ] {
+        let config = crate::LintConfig {
+            select: vec!["block/undefined-class".to_owned()],
+            ..Default::default()
+        };
+        let got: Vec<&str> = crate::lint(&crate::parse(source), &config)
+            .iter()
+            .map(|diagnostic| &source[diagnostic.span.start..diagnostic.span.end])
+            .collect();
+        assert_eq!(got, expected, "{source}");
+    }
+}

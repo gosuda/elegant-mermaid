@@ -1,0 +1,11 @@
+undefined-class.mmd:1:1: warning[common/no-experimental]: agentflow-beta is a beta diagram type
+  |
+1 | agentflow-beta TB
+  | ^~~~~~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.
+
+undefined-class.mmd:3:15: warning[agentflow/undefined-class]: A style class is applied but no classDef defines it
+  |
+3 |   class draft urgent
+  |               ^~~~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.

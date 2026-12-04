@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
@@ -79,12 +80,25 @@ func blockLineStart(src []byte, at int) int {
 	return at
 }
 
-var blockRuleNames = []string{"no-blocks", "columns-overflow"}
+func blockUndefinedClasses(m *model.Model, row Row) []diag.Diagnostic {
+	var out []diag.Diagnostic
+	for _, ref := range m.ClassRefs {
+		if !slices.ContainsFunc(m.Classes, func(c model.ClassDef) bool { return c.ID == ref.Name }) {
+			out = append(out, diagnostic(row, row.Summary, ref.Span))
+		}
+	}
+	return out
+}
+
+var blockRuleNames = []string{"no-blocks", "columns-overflow", "undefined-class"}
 
 func blockRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
 	a.parseKind()
-	if row.Code == "block/columns-overflow" {
+	switch row.Code {
+	case "block/columns-overflow":
 		return blockColumnsOverflow(a.Source, a.blockModel, row)
+	case "block/undefined-class":
+		return blockUndefinedClasses(a.blockModel, row)
 	}
 	return blockNoBlocks(a.blockModel, row)
 }

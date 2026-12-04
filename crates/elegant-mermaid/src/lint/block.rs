@@ -26,6 +26,15 @@ pub(crate) fn no_blocks(model: &Model, row: &LintRule) -> Vec<Diagnostic> {
     }
 }
 
+pub(crate) fn undefined_class(model: &Model, row: &LintRule) -> Vec<Diagnostic> {
+    model
+        .class_refs
+        .iter()
+        .filter(|reference| !model.classes.iter().any(|class| class.id == reference.name))
+        .map(|reference| row_diagnostic(row, row.summary.to_owned(), reference.span, Vec::new()))
+        .collect()
+}
+
 struct Rows<'a> {
     src: &'a [u8],
     row: &'a LintRule,

@@ -56,3 +56,17 @@ func TestBlockColumnsOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestBlockUndefinedClass(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   []string
+	}{
+		{"block-beta\n  a b\n  class a warn  \n  class b ok\n  classDef ok fill:#fff\n", []string{"warn"}},
+		{"block-beta\n  a\n  class a ok\n  classDef ok fill:#fff\n", nil},
+	} {
+		if got := lintedTexts(tc.source, "block/undefined-class"); !slices.Equal(got, tc.want) {
+			t.Fatalf("%q: got %q, want %q", tc.source, got, tc.want)
+		}
+	}
+}

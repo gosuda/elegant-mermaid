@@ -79,6 +79,13 @@ pub struct ClassDef {
     pub text_styles: Vec<String>,
 }
 
+/// A class name that a `class` statement applies, with its span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassRef {
+    pub name: String,
+    pub span: Span,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigEntry {
     pub key: String,
@@ -90,6 +97,7 @@ pub struct Model {
     pub root: Block,
     pub edges: Vec<Edge>,
     pub classes: Vec<ClassDef>,
+    pub class_refs: Vec<ClassRef>,
     pub config: Vec<ConfigEntry>,
 }
 
@@ -131,6 +139,7 @@ struct Resolver {
     explicit: BTreeSet<String>,
     edges: Vec<Edge>,
     classes: Vec<ClassDef>,
+    class_refs: Vec<ClassRef>,
     config: Vec<ConfigEntry>,
     diags: Vec<Diagnostic>,
     anonymous: usize,
@@ -278,6 +287,7 @@ impl Resolver {
             explicit: BTreeSet::new(),
             edges: Vec::new(),
             classes: Vec::new(),
+            class_refs: Vec::new(),
             config: padding_config(source),
             diags: Vec::new(),
             anonymous: 0,
@@ -299,6 +309,7 @@ impl Resolver {
             root,
             edges: self.edges,
             classes: self.classes,
+            class_refs: self.class_refs,
             config: self.config,
         };
         (model, self.diags)
@@ -525,6 +536,17 @@ impl Resolver {
 
     fn apply_class(&mut self, st: &CssClassStatement<'_>) {
         let class = st.class.text.trim();
+        if !class.is_empty() {
+            let start =
+                st.class.span.start + st.class.text.len() - st.class.text.trim_start().len();
+            self.class_refs.push(ClassRef {
+                name: class.into(),
+                span: Span {
+                    start,
+                    end: start + class.len(),
+                },
+            });
+        }
         for id in st.ids.text.split(',') {
             let id = id.trim();
             let index = match self.database.get(id) {

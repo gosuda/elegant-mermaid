@@ -21,6 +21,7 @@ pub struct Model {
     pub groups: Vec<Flow>,
     pub declarations: Vec<Declaration>,
     pub class_defs: Vec<ClassDefinition>,
+    pub class_refs: Vec<ClassRef>,
     pub links: Vec<Interaction>,
     pub direction: String,
     pub authored_direction: String,
@@ -94,6 +95,12 @@ pub struct Flow {
 pub struct ClassDefinition {
     pub id: String,
     pub styles: Vec<String>,
+    pub span: Span,
+}
+/// A class name that a `:::` suffix or a `class` statement applies.
+#[derive(Debug, Clone)]
+pub struct ClassRef {
+    pub name: String,
     pub span: Span,
 }
 #[derive(Debug, Clone)]
@@ -270,6 +277,12 @@ impl Model {
     }
     fn endpoint(&mut self, styled: &StyledVertex<'_>, scope: Scope<'_>) -> Option<(String, Span)> {
         let id = id_text(&styled.vertex.id);
+        if let Some(class) = &styled.class {
+            self.class_refs.push(ClassRef {
+                name: id_text(class),
+                span: class.span,
+            });
+        }
         if id.is_empty() {
             return None;
         }

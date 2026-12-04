@@ -1,0 +1,8 @@
+usecase-beta
+actor Clerk:::staff
+systemBoundary shop["Shop"]:::system
+  Checkout
+end
+Clerk --> Checkout
+class Checkout busy
+classDef system stroke:#4b4b7a

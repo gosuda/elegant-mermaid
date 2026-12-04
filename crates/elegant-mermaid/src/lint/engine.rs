@@ -297,6 +297,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "block/undefined-class" if block.kind == Some("block") => {
+            if let Some(crate::model::Resolved::Block(m)) = model {
+                super::block::undefined_class(m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let eventmodeling_diagnostics = |row: &LintRule| match row.code {
@@ -370,6 +377,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "requirement/undefined-class" if block.kind == Some("requirement") => {
+            if let Some(crate::model::Resolved::Requirement(m)) = model {
+                super::requirement::undefined_class(block.source, m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let c4_diagnostics = |row: &LintRule| match row.code {
@@ -384,6 +398,18 @@ fn rule_diagnostics(
             } else {
                 Vec::new()
             }
+        }
+        _ => Vec::new(),
+    };
+    let usecase_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Usecase(m)) if block.kind == Some("usecase") => {
+            super::usecase::run(m, row)
+        }
+        _ => Vec::new(),
+    };
+    let agentflow_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Agentflow(m)) if block.kind == Some("agentflow") => {
+            super::agentflow::run(m, row)
         }
         _ => Vec::new(),
     };
@@ -624,6 +650,8 @@ fn rule_diagnostics(
                 Some("er") => er_diagnostics(row),
                 Some("requirement") => requirement_diagnostics(row),
                 Some("c4") => c4_diagnostics(row),
+                Some("usecase") => usecase_diagnostics(row),
+                Some("agentflow") => agentflow_diagnostics(row),
                 Some("treeview") => treeview_diagnostics(row),
                 Some("ishikawa") => ishikawa_diagnostics(row),
                 Some("kanban") => kanban_diagnostics(row),
