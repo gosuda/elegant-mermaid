@@ -35,7 +35,7 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
   <div class="problems-header">
     <div>
       <h2 id="problems-heading">Problems</h2>
-      <p class="summary">{errors} errors · {warnings} warnings</p>
+      <p class="summary">{errors} {errors === 1 ? 'error' : 'errors'} · {warnings} {warnings === 1 ? 'warning' : 'warnings'}</p>
     </div>
     <div class="commands">
       <button type="button" aria-label="Previous problem, Shift F8" disabled={items.length === 0} onclick={() => onnavigate(-1)}>Previous</button>

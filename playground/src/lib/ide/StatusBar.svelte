@@ -29,9 +29,9 @@ function duration(milliseconds: number | null): string {
       </span>
     {/each}
   </div>
-  <p class="counts" aria-label={`${errors} errors, ${warnings} warnings, ${information} information`}>
-    <span data-severity="error">{errors} errors</span>
-    <span data-severity="warning">{warnings} warnings</span>
+  <p class="counts" aria-label={`${errors} ${errors === 1 ? 'error' : 'errors'}, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}, ${information} information`}>
+    <span data-severity="error">{errors} {errors === 1 ? 'error' : 'errors'}</span>
+    <span data-severity="warning">{warnings} {warnings === 1 ? 'warning' : 'warnings'}</span>
     <span>{information} info</span>
   </p>
   <p class="keyboard"><kbd>Ctrl/⌘ S</kbd> Render <kbd>F8</kbd> Next problem <kbd>Ctrl/⌘ .</kbd> Quick fix</p>
