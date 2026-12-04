@@ -202,6 +202,23 @@ fn fallback_slot_rounds_the_consumed_advance_after_a_fractional_prefix()
 }
 
 #[test]
+fn fallback_slot_rounds_the_consumed_advance_after_a_semibold_prefix()
+-> Result<(), Box<dyn Error>> {
+    use crate::measure::{round_half_up, upem};
+    let size = 14;
+    let em = upem(Weight::Semibold);
+    let prefix_b = advance(Weight::Semibold, u32::from('B'));
+    let alembic = advance(Weight::Semibold, 0x2697);
+    let outlines = GlyphOutlines::new([(em, Contours::new()), (em, Contours::new())]);
+    let ctx = super::RunContext::for_run(&outlines, Weight::Semibold, size, false, 0, 0);
+    let prefix = vec![0, prefix_b, prefix_b + alembic];
+    let slot = super::slot_span(&ctx, &prefix, 1, 1)?;
+    assert_eq!(slot, 538);
+    assert_eq!(slot, round_half_up(alembic * i64::from(size) * 64, em));
+    Ok(())
+}
+
+#[test]
 fn runs_choose_their_weight_and_continue_where_the_previous_run_ended() -> Result<(), Box<dyn Error>>
 {
     let label = plain(TextRole::Label, Align::Start, "A");

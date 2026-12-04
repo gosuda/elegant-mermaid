@@ -203,6 +203,34 @@ func TestFallbackSlotAfterFractionalPrefixRoundsConsumedAdvance(t *testing.T) {
 	checkPlacement(t, "𝔘 after C", ps[1], x, 538, 563, 538)
 }
 
+func TestFallbackSlotAfterSemiboldPrefixRoundsConsumedAdvance(t *testing.T) {
+	o := testOutlines()
+	requireNoSequenceStarting(t, 0x42)
+	if isPresentation(0x42) {
+		t.Fatal("U+0042 has Emoji_Presentation")
+	}
+	const size int32 = 14
+	txt := &scene.Text{Rect: geom.Rect{X: 640, Y: 640, W: 12800, H: 1280}, Role: scene.TextRoleLabel, Size: size, Align: scene.AlignStart, Style: "text", Lines: [][]scene.Run{{{Text: "B⚗"}}}}
+	line := txt.Lines[0]
+	w := o.LineWidth(txt, line)
+	x := TextLeft(txt, w)
+	y := Baseline(txt, 0)
+	var gs []Glyph
+	var ps []Placement
+	for g, at := range o.Glyphs(txt, line, x, y) {
+		gs = append(gs, g)
+		ps = append(ps, at)
+	}
+	if len(gs) != 2 {
+		t.Fatalf("want two glyphs for %q, got %d", "B⚗", len(gs))
+	}
+	if gs[0].Rune != 'B' || ps[0].Slot != 0 || ps[0].X != x {
+		t.Fatalf("leading B: got %+v %+v", gs[0], ps[0])
+	}
+	checkFallback(t, "⚗ after B", gs[1], SymbolsSemiFile)
+	checkPlacement(t, "⚗ after B", ps[1], x, 538, 774, 538)
+}
+
 func TestFallbackCoptic(t *testing.T) {
 	o := testOutlines()
 	g, at, x, _ := collectOne(t, o, scene.TextRoleBody, "ϧ")
