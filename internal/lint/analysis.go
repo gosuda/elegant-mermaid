@@ -70,6 +70,7 @@ type Block struct {
 	Found      bool
 	Removed    []source.Span
 	Syntax     []diag.Diagnostic
+	BodyStart  int
 }
 
 type Analysis struct {
@@ -130,13 +131,14 @@ func AnalyzeDiagram(d *layout.Diagram) *Analysis {
 		Syntax:    d.Diagnostics,
 		BodyStart: d.Preprocessing.BodyStart,
 		Block: Block{
-			Source:  d.Source,
-			Token:   string(d.Source[detection.Header.Start:detection.Header.End]),
-			Header:  detection.Header,
-			Kind:    d.Kind,
-			Found:   d.Found,
-			Removed: d.Preprocessing.Removed,
-			Syntax:  d.Diagnostics,
+			Source:    d.Source,
+			Token:     string(d.Source[detection.Header.Start:detection.Header.End]),
+			Header:    detection.Header,
+			Kind:      d.Kind,
+			Found:     d.Found,
+			Removed:   d.Preprocessing.Removed,
+			Syntax:    d.Diagnostics,
+			BodyStart: d.Preprocessing.BodyStart,
 		},
 	}
 }

@@ -1,0 +1,10 @@
+reserved-word.sequence.mmd:2:7: warning[common/reserved-word]: reserved word end cannot be used as a name here
+  |
+2 |   A->>end: hi
+  |       ^~~
+  = help: Change the case, as in End, or use another id and put the word in a label, as in endNode[end].
+
+reserved-word.sequence.mmd:2:7: error[sequence/unexpected-token]: unexpected end, expected one of: ACTOR
+  |
+2 |   A->>end: hi
+  |       ^~~

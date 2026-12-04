@@ -10,7 +10,6 @@ import (
 )
 
 var pendingRules = map[string]string{
-	"common/frontmatter-must-be-first":         "P1",
 	"flowchart/prefer-flowchart":               "P2",
 	"flowchart/require-direction":              "P2",
 	"flowchart/no-duplicate-edges":             "P2",

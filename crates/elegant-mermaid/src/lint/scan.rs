@@ -11,10 +11,6 @@ use super::common::Block;
 /// The nonblank lines whose first nonblank byte the preprocessor keeps, as
 /// `(start, end)` without the line ending: frontmatter, directives, and
 /// comment lines are left out.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn code_lines(b: &Block<'_>) -> Vec<(usize, usize)> {
     let bytes = b.source.as_bytes();
     super::suppression::lines(b.source)
@@ -27,10 +23,6 @@ pub(crate) fn code_lines(b: &Block<'_>) -> Vec<(usize, usize)> {
 }
 
 /// Whether the byte lies in the frontmatter, a directive, or a comment line.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn removed_at(b: &Block<'_>, pos: usize) -> bool {
     b.removed
         .iter()
@@ -39,10 +31,6 @@ pub(crate) fn removed_at(b: &Block<'_>, pos: usize) -> bool {
 
 /// The start of the first error-severity syntax diagnostic whose span
 /// starts in `from..to`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn error_start_in(b: &Block<'_>, from: usize, to: usize) -> Option<usize> {
     b.syntax
         .iter()
@@ -57,10 +45,6 @@ fn is_word_byte(c: u8) -> bool {
 /// Reads the upstream entity token `#\w+;` at `src[at]`, where `\w` is an
 /// ASCII letter, digit, or underscore, and returns the name and the offset
 /// after the semicolon.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn mermaid_entity(src: &str, at: usize) -> Option<(&str, usize)> {
     let bytes = src.as_bytes();
     if bytes.get(at) != Some(&b'#') {
@@ -77,10 +61,6 @@ pub(crate) fn mermaid_entity(src: &str, at: usize) -> Option<(&str, usize)> {
 }
 
 /// Whether the renderer turns `#name;` into a character.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn entity_decodes(name: &str) -> bool {
     let code = format!("#{name};");
     crate::syntax::entities::decode_entities(&code) != code
@@ -88,10 +68,6 @@ pub(crate) fn entity_decodes(name: &str) -> bool {
 
 /// Reads `&name;`, `&#digits;`, or `&#xhex;` at `src[at]` and returns the
 /// text between `&` and `;` and the offset after the semicolon.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn html_entity(src: &str, at: usize) -> Option<(&str, usize)> {
     let bytes = src.as_bytes();
     if bytes.get(at) != Some(&b'&') {
@@ -122,19 +98,11 @@ pub(crate) fn html_entity(src: &str, at: usize) -> Option<(&str, usize)> {
 /// A character that looks like Mermaid punctuation: its Unicode name and the
 /// ASCII text it stands for, empty when no single replacement exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) struct Lookalike {
     pub name: &'static str,
     pub ascii: &'static str,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn lookalike(c: char) -> Option<Lookalike> {
     let (name, ascii) = match c {
         '\u{2010}' => ("hyphen", "-"),
@@ -190,10 +158,6 @@ pub(crate) fn lookalike(c: char) -> Option<Lookalike> {
 
 /// The name of a character that renders as nothing and has no use in
 /// diagram syntax.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn invisible(c: char) -> Option<&'static str> {
     Some(match c {
         '\u{200B}' => "zero width space",
@@ -209,10 +173,6 @@ pub(crate) fn invisible(c: char) -> Option<&'static str> {
 }
 
 /// The name of a space character other than U+0020 and tab.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn nonstandard_space(c: char) -> Option<&'static str> {
     Some(match c {
         '\u{00A0}' => "no-break space",
@@ -235,10 +195,6 @@ pub(crate) fn nonstandard_space(c: char) -> Option<&'static str> {
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn safe_fix(title: &str, edits: Vec<Edit>) -> Fix {
     Fix {
         title: title.to_owned(),
@@ -247,10 +203,6 @@ pub(crate) fn safe_fix(title: &str, edits: Vec<Edit>) -> Fix {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn replace_edit(start: usize, end: usize, text: &str) -> Edit {
     Edit {
         span: Span { start, end },

@@ -1,0 +1,5 @@
+backslash-escape.mmd:2:12: warning[common/backslash-escape]: backslash before ( does not escape it
+  |
+2 |   A["Paren \( x"] --> B
+  |            ^~
+  = help: Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.

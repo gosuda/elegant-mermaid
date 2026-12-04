@@ -23,7 +23,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 ## Ownership and generation
 
 - lint-07: A kind rule and its row MUST belong to that kind's packet files: `internal/lint/<kind>.go`, `crates/elegant-mermaid/src/lint/<kind>.rs`, and `spec/data/lint-rules/<kind>.json`. [just gen-check]
-- lint-08: The common rules, their rows, and the engine MUST belong to `internal/lint/common.go`, `crates/elegant-mermaid/src/lint/common.rs`, and `spec/data/lint-rules/common.json`. [just gen-check]
+- lint-08: The common rules, their rows, and the engine MUST belong to `internal/lint/common.go`, `internal/lint/common_text.go`, `internal/lint/common_source.go`, `crates/elegant-mermaid/src/lint/common.rs`, `crates/elegant-mermaid/src/lint/common_text.rs`, `crates/elegant-mermaid/src/lint/common_source.rs`, and `spec/data/lint-rules/common.json`. [just gen-check]
 - lint-09: A row with `source` `maid:<CODE>` MUST be emitted by the parser of its kind under its code, a row with `source` `mermaid-lint:suppression-*` MUST be emitted by the suppression pass, and neither kind of row MUST have a rule function. [just gen-check]
 - lint-10: `tools/specgen` MUST write adopted rows only, in registry order, to `internal/gen/lintrules.go` and `crates/elegant-mermaid/src/gen/lintrules.rs`, where the registry order is the rows of `common.json`, then each kind file in the order of `spec/data/kinds.json`, rows in file order. [just gen-check]
 - lint-11: An adopted row whose `source` is `own` or `mermaid-lint:<rule>`, other than the three suppression rows, MUST have a function, and every function MUST have a row; `gen-check` MUST fail when a code is duplicated or when a row sits in the file of another kind. [just gen-check; just go-check: TestEveryAdoptedRuleRuns]
@@ -166,7 +166,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 ## Text rules and fix classes
 
 - lint-68: A row whose `source` is `own` MUST have `fix_safety` `none` or `safe`; a repair that can change the meaning of the diagram MUST be described in `help` and MUST NOT be a fix. [just gen-check]
-- lint-69: A safe fix MUST belong to one of two classes. In class S1 the source has no error-severity syntax diagnostic and the fixed source has the same model dump (`emd layout --stage model`). In class S2 an error-severity syntax diagnostic starts at the edited bytes or later on the same line, and the edit has one plausible reading. [just go-check: TestRuleCases]
+- lint-69: A safe fix MUST belong to one of two classes. In class S1 the source has no error-severity syntax diagnostic and the fixed source has the same model dump (`emd layout --stage model`). In class S2 the source has an error-severity syntax diagnostic that the reported bytes cause, at those bytes or later on their line, or at the construct they leave unreadable (an unrecognised header or frontmatter), and the edit has one plausible reading. [just go-check: TestRuleCases]
 - lint-70: A text rule MUST read the block through the shared scanner, `internal/lint/scan.go` and `crates/elegant-mermaid/src/lint/scan.rs`, for the lines the preprocessor keeps, the syntax errors it anchors to, Mermaid entity codes (upstream `#\w+;`), HTML entities, look-alike characters, invisible characters, and space characters other than U+0020 and tab; the two scanners MUST give the same answers. [just go-check: TestCodeLinesSkipWhatThePreprocessorRemoves]
 
 ## Rule cases

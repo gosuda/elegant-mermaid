@@ -1,0 +1,12 @@
+reserved-word.mmd:2:4: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   A --> end
+  |    ^~~~~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes
+
+reserved-word.mmd:2:9: warning[common/reserved-word]: reserved word end cannot be used as a name here
+  |
+2 |   A --> end
+  |         ^~~
+  = help: Change the case, as in End, or use another id and put the word in a label, as in endNode[end].

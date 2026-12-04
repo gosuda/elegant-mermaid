@@ -1,0 +1,11 @@
+header-misspelled.typo.mmd:1:1: warning[common/header-misspelled]: unknown diagram header flowchar; did you mean flowchart?
+  |
+1 | flowchar LR
+  | ^~~~~~~~
+  = help: Write the header exactly as Mermaid spells it; headers are case-sensitive.
+
+header-misspelled.typo.mmd:1:1: error[common/unknown-diagram-kind]: unknown diagram kind flowchar
+  |
+1 | flowchar LR
+  | ^~~~~~~~
+  = help: Start the source with a supported diagram header, for example flowchart.

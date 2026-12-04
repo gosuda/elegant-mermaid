@@ -1,0 +1,13 @@
+foreign-comment.mmd:2:3: warning[common/foreign-comment]: // does not start a comment in Mermaid
+  |
+2 |   // the first edge
+  |   ^~
+  = help: Start comment lines with %%.
+  = fix: Replace // with %%
+
+foreign-comment.mmd:2:6: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   // the first edge
+  |      ^~~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes

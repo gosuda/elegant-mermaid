@@ -1,0 +1,13 @@
+inline-comment.mmd:2:11: warning[common/inline-comment]: %% after a statement is not a comment in flowchart
+  |
+2 |   A --> B %% the first edge
+  |           ^~~~~~~~~~~~~~~~~
+  = help: Put the comment on its own line.
+  = fix: Move the comment to its own line
+
+inline-comment.mmd:2:11: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   A --> B %% the first edge
+  |           ^~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes

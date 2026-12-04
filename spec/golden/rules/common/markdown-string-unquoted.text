@@ -1,0 +1,5 @@
+markdown-string-unquoted.mmd:2:5: warning[common/markdown-string-unquoted]: backticks without double quotes are shown as text
+  |
+2 |   A[`**bold** text`] --> B
+  |     ^~~~~~~~~~~~~~~
+  = help: Wrap the backtick string in double quotes, as in A["`**bold**`"], to get a Markdown string.

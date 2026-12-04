@@ -1,0 +1,6 @@
+---
+title: T
+---
+%% notes
+flowchart LR
+  A --> B

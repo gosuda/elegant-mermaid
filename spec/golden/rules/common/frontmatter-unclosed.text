@@ -1,0 +1,12 @@
+frontmatter-unclosed.mmd:1:1: warning[common/frontmatter-unclosed]: frontmatter opened with --- is never closed
+  |
+1 | ---
+  | ^~~
+  = help: Add a --- line after the frontmatter, before the diagram header.
+  = fix: Insert a closing --- line
+
+frontmatter-unclosed.mmd:1:1: error[common/unknown-diagram-kind]: unknown diagram kind ---
+  |
+1 | ---
+  | ^~~
+  = help: Start the source with a supported diagram header, for example flowchart.

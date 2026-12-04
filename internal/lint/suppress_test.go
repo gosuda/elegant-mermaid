@@ -61,7 +61,7 @@ func TestSuppression(t *testing.T) {
 		{"syntax error rows cannot be suppressed", lines(head, first, "%% emd-disable-next-line flowchart/arrow-invalid: r", second), []string{bad + ":3", dup + ":4"}},
 		{"meta rows cannot be suppressed", lines(head, first, "%% emd-disable-next-line meta/unused-suppression: r", second), []string{bad + ":3", dup + ":4"}},
 		{"other comments stay ordinary", lines(head, first, "%% emd-foo "+dup, "%%emd-disable-next-line "+dup+": r", second), []string{dup + ":5"}},
-		{"a trailing comment is not a directive", lines(head, first, "  A[Begin] --> C[End] %% emd-disable-next-line "+dup+": r"), []string{dup + ":3"}},
+		{"a trailing comment is not a directive", lines(head, first, "  A[Begin] --> C[End] %% emd-disable-next-line "+dup+": r"), []string{dup + ":3", "common/inline-comment:3"}},
 		{"keyword prefix is not a directive", lines(head, first, "%% emd-disable-next-lines "+dup+": r", second), []string{dup + ":4"}},
 		{"the disable-file form is a comment inside a block", lines(head, first, "%% emd-disable-file "+dup+": r", second), []string{dup + ":4"}},
 		{"CRLF line endings", strings.ReplaceAll(lines(head, first, "%% emd-disable-next-line "+dup+": r", second), "\n", "\r\n"), nil},

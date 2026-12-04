@@ -89,6 +89,17 @@ Apply safe fixes in place:
 emd lint --fix demo.mmd
 ```
 
+`emd lint` also warns about escaping and pasted-text mistakes: entity codes, backslash escapes, curly quotes, look-alike dashes and arrows, invisible characters, and misspelled headers. It offers a fix only when the fix keeps the meaning of the diagram; `emd explain CODE` describes each rule.
+
+```sh
+printf 'flowchart LR\n  A["Paren \\( x"] --> B\n' | emd lint -
+# <stdin>:2:12: warning[common/backslash-escape]: backslash before ( does not escape it
+#   |
+# 2 |   A["Paren \( x"] --> B
+#   |            ^~
+#   = help: Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.
+```
+
 Render with a dark theme in ASCII, for terminals without Unicode:
 
 ```sh

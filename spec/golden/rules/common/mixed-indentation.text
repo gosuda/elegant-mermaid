@@ -1,0 +1,6 @@
+mixed-indentation.mmd:4:1: warning[common/mixed-indentation]: indentation mixes tabs and spaces; a tab counts as one column
+  |
+4 |         B
+  | ^~~~~~~~
+  = help: Indent with spaces only; this line nests by its character count, not by how it looks.
+  = fix: Replace each tab with one space

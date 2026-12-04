@@ -1,0 +1,16 @@
+html-entity.sequence.mmd:2:14: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+  |
+2 |   A->>B: say &quot;hi&quot;
+  |              ^~~~~~
+  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.
+
+html-entity.sequence.mmd:2:22: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+  |
+2 |   A->>B: say &quot;hi&quot;
+  |                      ^~~~~~
+  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.
+
+html-entity.sequence.mmd:2:27: error[sequence/unexpected-token]: unexpected ;, expected one of: ARROW, TXT
+  |
+2 |   A->>B: say &quot;hi&quot;
+  |                           ^

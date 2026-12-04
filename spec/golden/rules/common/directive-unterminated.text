@@ -1,0 +1,11 @@
+directive-unterminated.mmd:3:1: warning[common/directive-unterminated]: directive %%{ is never closed with }%%
+  |
+3 | %%{init: {"theme": "dark"}}
+  | ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+  = help: End the directive with }%%.
+  = fix: Add %% after the closing brace
+
+directive-unterminated.mmd:3:1: error[config/malformed]: malformed directive
+  |
+3 | %%{init: {"theme": "dark"}}
+  | ^~~

@@ -7,6 +7,8 @@ mod block;
 mod c4;
 mod class;
 mod common;
+mod common_source;
+mod common_text;
 mod config;
 mod describe;
 mod engine;

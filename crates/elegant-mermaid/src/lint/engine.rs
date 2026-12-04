@@ -579,11 +579,9 @@ fn rule_diagnostics(
         let Some(severity) = effective(row, config) else {
             continue;
         };
-        for mut diagnostic in match row.code {
-            "common/acc-title-missing" => common::acc_title_missing(block, row),
-            "common/acc-descr-missing" => common::acc_descr_missing(block, row),
-            "common/no-experimental" => common::no_experimental(block, row),
-            _ => match block.kind {
+        for mut diagnostic in match common::run(block, row) {
+            Some(found) => found,
+            None => match block.kind {
                 Some("flowchart") => flowchart_diagnostics(row),
                 Some("xychart") => xychart_diagnostics(row),
                 Some("timeline") => timeline_diagnostics(row),

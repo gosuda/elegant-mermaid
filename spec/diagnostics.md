@@ -20,7 +20,7 @@ This file fixes the diagnostic model, the severity and fix safety values, the re
 - diagnostics-11: The severity of a row MUST be `error`, `warning`, or `info`, and a lint row MAY also have severity `off`. [just gen-check]
 - diagnostics-12: The `fix_safety` of a row MUST be `none`, `safe`, or `unsafe`. [just gen-check]
 - diagnostics-13: A lint row MUST also have `source` (`mermaid-lint:<rule>`, `maid:<CODE>`, or `own`) and `status` (`adopted` or `rejected`), with the keys after `aliases` in the order `source`, `status`, `reason`, and `reason` MUST be present only when `status` is `rejected`. [just gen-check]
-- diagnostics-14: The rows of the table below MUST be the content of `spec/data/diagnostics/common.json`, except the lint rows `common/acc-title-missing`, `common/acc-descr-missing`, and `common/no-experimental` and the `meta/` rows, which are the content of `spec/data/lint-rules/common.json`, and per-kind rows MUST follow the same fields. [just gen-check]
+- diagnostics-14: The rows of the table below MUST be the content of `spec/data/diagnostics/common.json`, except the `common/` lint rows and the `meta/` rows, which are the adopted content of `spec/data/lint-rules/common.json`, and per-kind rows MUST follow the same fields. [just gen-check]
 
     |Code|Severity|Message|Help|
     |---|---|---|---|
@@ -29,6 +29,27 @@ This file fixes the diagnostic model, the severity and fix safety values, the re
     |`common/no-experimental`|warning|KIND is a beta diagram type|Beta syntax may break on a Mermaid upgrade.|
     |`common/acc-title-missing`|off (`warning` when selected)|diagram has no accTitle line|Add an accTitle line that names the diagram.|
     |`common/acc-descr-missing`|off (`warning` when selected)|diagram has no accDescr line|Add an accDescr line that describes the diagram.|
+    |`common/frontmatter-must-be-first`|error|a comment or blank line precedes the frontmatter|Move the frontmatter to the first line of the block.|
+    |`common/byte-order-mark`|warning|source starts with a byte order mark|Save the file as UTF-8 without a byte order mark.|
+    |`common/invisible-character`|warning|invisible character CHAR|Delete the character; it renders as nothing and can split a name in two or break a statement.|
+    |`common/nonstandard-space`|warning|CHAR where Mermaid expects an ASCII space|Type a plain space; Mermaid does not read this character as white space.|
+    |`common/lookalike-punctuation`|warning|look-alike character CHAR in Mermaid syntax|Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.|
+    |`common/smart-quote-delimiters`|warning|curly quotes around a label are shown as text|Quote a label with straight double quotes, as in A["text"].|
+    |`common/unknown-entity`|warning|entity code ENTITY names no character|Write a decimal code such as #35; or an entity name such as #quot;; Mermaid has no hexadecimal entity codes.|
+    |`common/entity-missing-semicolon`|warning|entity code ENTITY has no closing semicolon|End the code with a semicolon, as in #quot;.|
+    |`common/html-entity`|warning|HTML entity ENTITY is not a Mermaid entity code|Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.|
+    |`common/backslash-escape`|warning|backslash before CHAR does not escape it|Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.|
+    |`common/semicolon-in-text`|warning|; ends the statement inside sequence text|Reword the text without a semicolon; the sequence lexer also drops message text from a # to the line end, so an entity code such as #59; does not help here.|
+    |`common/reserved-word`|warning|reserved word TOKEN cannot be used as a name here|Change the case, as in End, or use another id and put the word in a label, as in endNode[end].|
+    |`common/inline-comment`|warning|%% after a statement is not a comment in KIND|Put the comment on its own line.|
+    |`common/foreign-comment`|warning|MARKER does not start a comment in Mermaid|Start comment lines with %%.|
+    |`common/directive-as-comment`|warning|space after %% turns this directive into a comment|Write %%{ with no space, as in %%{init: {"theme": "dark"}}%%.|
+    |`common/directive-unterminated`|warning|directive %%{ is never closed with }%%|End the directive with }%%.|
+    |`common/header-misspelled`|warning|unknown diagram header TOKEN; did you mean HEADER?|Write the header exactly as Mermaid spells it; headers are case-sensitive.|
+    |`common/frontmatter-unclosed`|warning|frontmatter opened with --- is never closed|Add a --- line after the frontmatter, before the diagram header.|
+    |`common/frontmatter-indented`|warning|frontmatter fence --- is indented|Start both --- lines in the first column.|
+    |`common/mixed-indentation`|warning|indentation mixes tabs and spaces; a tab counts as one column|Indent with spaces only; this line nests by its character count, not by how it looks.|
+    |`common/markdown-string-unquoted`|warning|backticks without double quotes are shown as text|Wrap the backtick string in double quotes, as in A["`**bold**`"], to get a Markdown string.|
     |`meta/unknown-rule`|warning|unknown rule CODE|Use a code from the lint rule registry.|
     |`meta/unused-suppression`|warning|suppression of CODE suppresses nothing|Remove the directive, or move it to the line it should cover.|
     |`meta/malformed-suppression`|warning|malformed suppression directive|Write the directive with a code list and a reason, as in `%% emd-disable-next-line CODES: reason`.|

@@ -1,0 +1,12 @@
+header-misspelled.version.mmd:1:1: warning[common/header-misspelled]: unknown diagram header flowchart-v2; did you mean flowchart?
+  |
+1 | flowchart-v2 LR
+  | ^~~~~~~~~~~~
+  = help: Write the header exactly as Mermaid spells it; headers are case-sensitive.
+  = fix: Replace it with flowchart
+
+header-misspelled.version.mmd:1:1: error[common/unknown-diagram-kind]: unknown diagram kind flowchart-v2
+  |
+1 | flowchart-v2 LR
+  | ^~~~~~~~~~~~
+  = help: Start the source with a supported diagram header, for example flowchart.

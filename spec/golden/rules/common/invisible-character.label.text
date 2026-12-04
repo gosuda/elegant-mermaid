@@ -1,0 +1,5 @@
+invisible-character.label.mmd:2:6: warning[common/invisible-character]: invisible character U+200B zero width space
+  |
+2 |   A[a​b] --> B
+  |      ^
+  = help: Delete the character; it renders as nothing and can split a name in two or break a statement.

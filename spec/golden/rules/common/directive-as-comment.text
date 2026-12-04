@@ -1,0 +1,5 @@
+directive-as-comment.mmd:1:1: warning[common/directive-as-comment]: space after %% turns this directive into a comment
+  |
+1 | %% {init: {"theme": "dark"}}%%
+  | ^~~~
+  = help: Write %%{ with no space, as in %%{init: {"theme": "dark"}}%%.
