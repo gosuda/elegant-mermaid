@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from 'svelte';
+import { resolve } from '$app/paths';
 import { ENGINE_URLS, staticUrl } from '../lib/assets';
 import { type Comparison, compare, type EngineAnswers, excerpt } from '../lib/compare';
 import { debounce } from '../lib/debounce';
@@ -399,6 +400,7 @@ onMount(() => {
   <header>
     <h1>Elegant Mermaid</h1>
     <p>Render and compare Mermaid diagrams locally in your browser; source is never uploaded.</p>
+    <a class="live" href={resolve('/live')} data-sveltekit-reload>Use the engine in your own web page</a>
   </header>
 
   <div class="toolbar" role="group" aria-label="Playground options">
@@ -578,6 +580,17 @@ onMount(() => {
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
+  }
+
+  .live {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--sp-6);
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--emd-fg);
+    text-underline-offset: var(--sp-1);
   }
 
   .skip {
