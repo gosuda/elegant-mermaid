@@ -27,7 +27,7 @@ pub struct Text<'a> {
     pub bold: bool,
     pub italic: bool,
     /// Content source, excluding emphasis delimiters. For an escape this
-    /// includes the backslash; `text` borrows only the escaped punctuation.
+    /// includes the backslash; `text` borrows only the escaped character.
     pub span: Span,
 }
 
@@ -86,7 +86,22 @@ fn break_len(source: &str, at: usize) -> Option<usize> {
     })
 }
 
+/// The label escape of math-06: a backslash before `*`, `_`, `$`, or the `<`
+/// of an accepted break tag stands for that character. Any other backslash is
+/// text, as upstream Mermaid shows it.
 fn escape_len(source: &str, at: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let opener = match bytes.get(at + 1) {
+        Some(b'*' | b'_' | b'$') => true,
+        Some(b'<') => break_len(source, at + 1).is_some(),
+        _ => false,
+    };
+    (bytes.get(at) == Some(&b'\\') && opener).then_some(2)
+}
+
+/// A TeX control symbol inside a math span: a backslash before ASCII
+/// punctuation, so `\$` and `\\` never end the span.
+fn control_symbol_len(source: &str, at: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     (bytes.get(at) == Some(&b'\\') && bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation))
         .then_some(2)
@@ -108,7 +123,7 @@ fn intraword(source: &str, at: usize) -> bool {
 
 fn math_end(source: &str, mut at: usize, end: usize) -> Option<usize> {
     while at < end {
-        if let Some(len) = escape_len(source, at) {
+        if let Some(len) = control_symbol_len(source, at) {
             at += len;
         } else if source[at..end].starts_with("$$") {
             return Some(at);

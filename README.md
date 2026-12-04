@@ -89,6 +89,8 @@ Apply safe fixes in place:
 emd lint --fix demo.mmd
 ```
 
+Labels in every diagram kind decode Mermaid entity codes such as `#quot;`, `#35;`, and `#9829;`, and HTML character references such as `&quot;`, `&#35;`, and `&#x2665;`. A backslash stays in the label, as in Mermaid, except before `*`, `_`, `$`, or `<br>`, where it shows that text literally instead of bold, italic, math, or a line break.
+
 `emd lint` also warns about escaping and pasted-text mistakes: entity codes, backslash escapes, curly quotes, look-alike dashes and arrows, invisible characters, and misspelled headers. It offers a fix only when the fix keeps the meaning of the diagram; `emd explain CODE` describes each rule.
 
 ```sh

@@ -67,7 +67,7 @@ fn unicode_intraword_underscores_are_not_emphasis() {
 
 #[test]
 fn escapes_keep_exact_provenance_without_copying_text() {
-    let label = parse(r"é\*\_\\\$\a");
+    let label = parse(r"é\*\_\\\$\a\<br>\(");
     let values: Vec<_> = label.lines[0]
         .segments
         .iter()
@@ -82,11 +82,13 @@ fn escapes_keep_exact_provenance_without_copying_text() {
             ("é", Span { start: 0, end: 2 }, false, false),
             ("*", Span { start: 2, end: 4 }, false, false),
             ("_", Span { start: 4, end: 6 }, false, false),
-            ("\\", Span { start: 6, end: 8 }, false, false),
+            (r"\\", Span { start: 6, end: 8 }, false, false),
             ("$", Span { start: 8, end: 10 }, false, false),
             (r"\a", Span { start: 10, end: 12 }, false, false),
+            ("<", Span { start: 12, end: 14 }, false, false),
+            (r"br>\(", Span { start: 14, end: 19 }, false, false),
         ],
-        "each removed slash must remain recoverable from its content span"
+        "only a construct opener loses its slash; every other slash stays text"
     );
 }
 

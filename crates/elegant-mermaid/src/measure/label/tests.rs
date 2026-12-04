@@ -192,6 +192,9 @@ fn br_and_escape_edges() -> Result<(), GeomError> {
         escaped[0].width,
         oracle_width(&[("a*b _c", Weight::Semibold)])?
     );
+    let literal = styled_lines(r"\(p\) \\srv C:\dir\ \<br> \<b>", i32::MAX, label_metric())?;
+    assert_eq!(literal.len(), 1);
+    assert_eq!(literal[0].text, r"\(p\) \\srv C:\dir\ <br> \<b>");
     Ok(())
 }
 

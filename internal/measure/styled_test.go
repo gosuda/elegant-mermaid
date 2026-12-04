@@ -84,7 +84,8 @@ func TestStyledCrossSpanGraphemes(t *testing.T) {
 func TestStyledLiteralEscapes(t *testing.T) {
 	for _, test := range []struct{ source, rendered string }{
 		{`a_b_c **unclosed`, `a_b_c **unclosed`},
-		{`\*x\* \_ \\ \$ \a`, `*x* _ \ $ \a`},
+		{`\*x\* \_ \\ \$ \a`, `*x* _ \\ $ \a`},
+		{`\(p\) \\srv C:\dir\ \<br> \<b>`, `\(p\) \\srv C:\dir\ <br> \<b>`},
 		{`$$x_**y**$$ &amp; <em>x</em>`, `$$x_**y**$$ &amp; <em>x</em>`},
 		{"a_²_b", "a_²_b"},
 		{"a_\u0345_b", "a_\u0345_b"},

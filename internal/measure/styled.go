@@ -38,6 +38,19 @@ func styledEscape(s string, at int) bool {
 	if at+1 >= len(s) || s[at] != '\\' {
 		return false
 	}
+	switch s[at+1] {
+	case '*', '_', '$':
+		return true
+	case '<':
+		return styledBreak(s, at+1) != 0
+	}
+	return false
+}
+
+func styledControlSymbol(s string, at int) bool {
+	if at+1 >= len(s) || s[at] != '\\' {
+		return false
+	}
 	c := s[at+1]
 	return c >= 33 && c <= 126 && !isASCIIAlnum(rune(c))
 }
@@ -82,7 +95,7 @@ func styledDelimiter(s string, at int) string {
 
 func styledMathEnd(s string, at int) int {
 	for at < len(s) {
-		if styledEscape(s, at) {
+		if styledControlSymbol(s, at) {
 			at += 2
 		} else if strings.HasPrefix(s[at:], "$$") {
 			return at
