@@ -93,11 +93,57 @@ fn host_diagnostic(host: &[u8], block: &Block<'_>, mut diagnostic: Diagnostic) -
         .collect();
     for fix in &mut diagnostic.fixes {
         for edit in &mut fix.edits {
-            edit.span =
-                host_lines(host, block, edit).unwrap_or_else(|| host_span(block, edit.span));
+            if let Some(span) = host_lines(host, block, edit) {
+                edit.span = span;
+            } else {
+                edit.new_text = host_text(host, block, edit);
+                edit.span = host_span(block, edit.span);
+            }
         }
     }
     diagnostic
+}
+
+/// The text of an edit in the host. Each line break the edit inserts is
+/// followed by the container prefix of the edit's line, so the new line stays
+/// in the block's quotes and list items. An edit that runs to the end of the
+/// block keeps the host's last line break instead of its own, and an insertion
+/// there starts a new line, so the closing fence stays on its own line.
+fn host_text(host: &[u8], block: &Block<'_>, edit: &Edit) -> String {
+    let text = edit.new_text.as_str();
+    let Some(line) = block
+        .line(edit.span.start)
+        .filter(|_| text.contains(['\n', '\r']))
+    else {
+        return text.to_owned();
+    };
+    let prefix =
+        String::from_utf8_lossy(&host[line_start_of(host, line.host_offset)..line.host_offset]);
+    let source: &[u8] = &block.source;
+    let width = terminator_before(source, source.len());
+    if width == 0 || edit.span.end != source.len() {
+        return prefix_lines(text, &prefix);
+    }
+    let body = &text[..text.len() - terminator_before(text.as_bytes(), text.len())];
+    let mut out = String::new();
+    if edit.span.start == source.len() {
+        out.push_str(&String::from_utf8_lossy(&source[source.len() - width..]));
+        out.push_str(&prefix);
+    }
+    out.push_str(&prefix_lines(body, &prefix));
+    out
+}
+
+fn prefix_lines(text: &str, prefix: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    for (index, c) in text.char_indices() {
+        out.push(c);
+        if c == '\n' || (c == '\r' && bytes.get(index + 1) != Some(&b'\n')) {
+            out.push_str(prefix);
+        }
+    }
+    out
 }
 
 /// A deletion of whole block lines maps to the whole host lines, container
@@ -377,5 +423,112 @@ mod tests {
             "> ```mermaid\n> flowchart LR\n>   A --> B\n> ```\n"
         );
         assert_eq!(fixed.applied, 1);
+    }
+
+    #[test]
+    fn host_fix_keeps_inserted_lines_in_their_containers() {
+        let cases = [
+            (
+                "block quote",
+                "> ```mermaid\n> flowchart LR\n>   A --> B %% note\n> ```\n\nafter\n",
+                "> ```mermaid\n> flowchart LR\n>   %% note\n>   A --> B\n> ```\n\nafter\n",
+            ),
+            (
+                "list item",
+                "- item\n\n  ```mermaid\n  flowchart LR\n    A --> B %% note\n  ```\n",
+                "- item\n\n  ```mermaid\n  flowchart LR\n    %% note\n    A --> B\n  ```\n",
+            ),
+            (
+                "block quote in a list item with CRLF endings",
+                "- item\r\n\r\n  > ```mermaid\r\n  > flowchart LR\r\n  >   A --> B %% note\r\n  > ```\r\n",
+                "- item\r\n\r\n  > ```mermaid\r\n  > flowchart LR\r\n  >   %% note\r\n  >   A --> B\r\n  > ```\r\n",
+            ),
+        ];
+        for (name, host, want) in cases {
+            let fixed = apply_host_fixes(host.as_bytes(), &LintConfig::default(), FixSafety::Safe);
+            assert_eq!(fixed.text, want, "{name}");
+            assert!(fixed.applied > 0, "{name}");
+        }
+    }
+
+    fn splice(text: &[u8], span: Span, new_text: &str) -> Vec<u8> {
+        [&text[..span.start], new_text.as_bytes(), &text[span.end..]].concat()
+    }
+
+    #[test]
+    fn host_edits_reproduce_the_block_edit() {
+        let hosts = [
+            (
+                "top-level fence",
+                "```mermaid\nflowchart LR\n  A --> B\n```\n\nafter\n",
+            ),
+            (
+                "block quote",
+                "> ```mermaid\n> flowchart LR\n>   A --> B\n> ```\n\nafter\n",
+            ),
+            (
+                "list item",
+                "- item\n\n  ```mermaid\n  flowchart LR\n    A --> B\n  ```\n\nafter\n",
+            ),
+            (
+                "block quote in a list",
+                "- item\n\n  > ```mermaid\n  > flowchart LR\n  >   A --> B\n  > ```\n\nafter\n",
+            ),
+            (
+                "CRLF block quote",
+                "> ```mermaid\r\n> flowchart LR\r\n>   A --> B\r\n> ```\r\n\r\nafter\r\n",
+            ),
+        ];
+        for (name, host) in hosts {
+            let blocks = markdown::blocks(host.as_bytes());
+            assert_eq!(blocks.len(), 1, "{name}");
+            let block = &blocks[0];
+            let source: &[u8] = &block.source;
+            let nl = if host.contains("\r\n") { "\r\n" } else { "\n" };
+            let line = String::from_utf8_lossy(source)
+                .find("  A --> B")
+                .unwrap_or_default();
+            let end = line + "  A --> B".len();
+            let at = |start, end| Span { start, end };
+            let edits = [
+                (
+                    "lines before a line",
+                    at(line, line),
+                    format!("  %% x{nl}  %% y{nl}"),
+                ),
+                ("a line after a line", at(end, end), format!("{nl}  %% x")),
+                (
+                    "lines after the last break",
+                    at(source.len(), source.len()),
+                    format!("  %% x{nl}  %% y{nl}"),
+                ),
+                (
+                    "a token split over lines",
+                    at(end - 1, end),
+                    format!("B{nl}  B --> C"),
+                ),
+                (
+                    "the last line replaced",
+                    at(line, source.len()),
+                    format!("  A --> C{nl}  C --> B{nl}"),
+                ),
+            ];
+            for (label, span, new_text) in edits {
+                let edit = Edit { span, new_text };
+                let want = splice(source, edit.span, &edit.new_text);
+                let mapped = Edit {
+                    new_text: host_text(host.as_bytes(), block, &edit),
+                    span: host_span(block, edit.span),
+                };
+                let fixed = splice(host.as_bytes(), mapped.span, &mapped.new_text);
+                let got = markdown::blocks(&fixed);
+                assert_eq!(got.len(), 1, "{name}: {label}");
+                assert_eq!(&*got[0].source, want.as_slice(), "{name}: {label}");
+                assert!(
+                    fixed.ends_with(format!("{nl}after{nl}").as_bytes()),
+                    "{name}: {label}"
+                );
+            }
+        }
     }
 }

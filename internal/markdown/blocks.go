@@ -27,10 +27,18 @@ type Block struct {
 }
 
 func (b Block) HostOffset(blockOffset int) int {
-	at := clamp(blockOffset, len(b.Source))
-	if len(b.Lines) == 0 {
+	line, ok := b.Line(blockOffset)
+	if !ok {
 		return b.Span.Start
 	}
+	return line.HostOffset + clamp(clamp(blockOffset, len(b.Source))-line.BlockOffset, line.Len)
+}
+
+func (b Block) Line(blockOffset int) (BlockLine, bool) {
+	if len(b.Lines) == 0 {
+		return BlockLine{}, false
+	}
+	at := clamp(blockOffset, len(b.Source))
 	line := b.Lines[0]
 	for _, l := range b.Lines {
 		if l.BlockOffset > at {
@@ -38,7 +46,7 @@ func (b Block) HostOffset(blockOffset int) int {
 		}
 		line = l
 	}
-	return line.HostOffset + clamp(at-line.BlockOffset, line.Len)
+	return line, true
 }
 
 func Blocks(src []byte) []Block {

@@ -33,16 +33,24 @@ impl Block<'_> {
     /// no lines maps every offset to the start of its span.
     pub fn host_offset(&self, block_offset: usize) -> usize {
         let offset = block_offset.min(self.source.len());
+        self.line(offset).map_or(self.span.start, |line| {
+            line.host_offset + (offset - line.block_offset).min(line.len)
+        })
+    }
+
+    /// The line that holds a byte offset in `source`: the last line that
+    /// starts at or before it, with the offset clamped as in `host_offset`.
+    pub(crate) fn line(&self, block_offset: usize) -> Option<BlockLine> {
+        let offset = block_offset.min(self.source.len());
         let index = match self
             .lines
             .binary_search_by(|line| line.block_offset.cmp(&offset))
         {
             Ok(index) => index,
-            Err(0) => return self.span.start,
+            Err(0) => return None,
             Err(index) => index - 1,
         };
-        let line = self.lines[index];
-        line.host_offset + (offset - line.block_offset).min(line.len)
+        Some(self.lines[index])
     }
 }
 
