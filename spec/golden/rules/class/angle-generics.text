@@ -1,0 +1,26 @@
+angle-generics.mmd:2:12: warning[class/angle-generics]: A class header writes its generic type in angle brackets
+  |
+2 |   class Box<T> {
+  |            ^~~
+  = help: Write the generic type between tildes, for example class List~T~.
+  = fix: Replace <T> with ~T~
+
+angle-generics.mmd:2:12: error[class/unexpected-token]: unexpected <, expected one of: NEWLINE
+  |
+2 |   class Box<T> {
+  |            ^
+
+angle-generics.mmd:3:1: error[class/unknown-statement]: unknown statement     +T value
+  |
+3 |     +T value
+  | ^~~~~~~~~~~~
+
+angle-generics.mmd:4:1: error[class/unknown-statement]: unknown statement   
+  |
+4 |   }
+  | ^~
+
+angle-generics.mmd:4:3: error[class/unexpected-token]: unexpected }, expected one of: EOF
+  |
+4 |   }
+  |   ^

@@ -114,3 +114,43 @@ fn self_transition() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn text_rules() {
+    const TYPO: &str = "state/transition-arrow-typo";
+    const QUOTE: &str = "state/label-double-in-double";
+    const UNDEFINED: &str = "state/undefined-class";
+    crate::lint::sequence::check_text_cases(&[
+        (
+            TYPO,
+            "stateDiagram-v2\nA --> B : x -> y\nnote right of A : x -> y\nstate \"a -> b\" as X\n",
+            0,
+            "",
+        ),
+        (
+            TYPO,
+            "stateDiagram-v2\nA->B\n",
+            1,
+            "stateDiagram-v2\nA-->B\n",
+        ),
+        (
+            QUOTE,
+            "stateDiagram-v2\nstate \"plain\" as X\nA : \"quoted \"desc\"\"\n",
+            0,
+            "",
+        ),
+        (QUOTE, "stateDiagram-v2\nstate \"a \"b\"\" as X\n", 1, ""),
+        (
+            UNDEFINED,
+            "stateDiagram-v2\nclassDef a fill:#f00\nclass A,B a\n",
+            0,
+            "",
+        ),
+        (
+            UNDEFINED,
+            "stateDiagram-v2\nclass A,B missing\nA:::x --> B:::x\n",
+            3,
+            "",
+        ),
+    ]);
+}

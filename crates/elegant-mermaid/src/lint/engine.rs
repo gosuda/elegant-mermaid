@@ -213,6 +213,15 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "sequence/message-colon-missing" if block.kind == Some("sequence") => {
+            super::sequence::message_colon_missing(block, row)
+        }
+        "sequence/block-unclosed" if block.kind == Some("sequence") => {
+            super::sequence::block_unclosed(block, row)
+        }
+        "sequence/note-position-of" if block.kind == Some("sequence") => {
+            super::sequence::note_position_of(block, row)
+        }
         _ => Vec::new(),
     };
     let gitgraph_diagnostics = |row: &LintRule| match row.code {
@@ -284,12 +293,20 @@ fn rule_diagnostics(
         _ => Vec::new(),
     };
     let class_diagnostics = |row: &LintRule| match row.code {
-        "class/duplicate-class" | "class/no-duplicate-methods" if block.kind == Some("class") => {
+        "class/duplicate-class" | "class/no-duplicate-methods" | "class/undefined-class"
+            if block.kind == Some("class") =>
+        {
             if let Some(crate::model::Resolved::Class(m)) = model {
                 super::class::run(m, row)
             } else {
                 Vec::new()
             }
+        }
+        "class/relation-arrow-typo" if block.kind == Some("class") => {
+            super::class::relation_arrow_typo(block, row)
+        }
+        "class/angle-generics" if block.kind == Some("class") => {
+            super::class::angle_generics(block, row)
         }
         _ => Vec::new(),
     };
@@ -305,6 +322,19 @@ fn rule_diagnostics(
             } else {
                 Vec::new()
             }
+        }
+        "state/undefined-class" if block.kind == Some("state") => {
+            if let Some(crate::model::Resolved::State(m)) = model {
+                super::state::undefined_class(m, row)
+            } else {
+                Vec::new()
+            }
+        }
+        "state/transition-arrow-typo" if block.kind == Some("state") => {
+            super::state::transition_arrow_typo(block, row)
+        }
+        "state/label-double-in-double" if block.kind == Some("state") => {
+            super::sequence::label_double_in_double(block, row)
         }
         _ => Vec::new(),
     };
@@ -322,6 +352,18 @@ fn rule_diagnostics(
             } else {
                 Vec::new()
             }
+        }
+        "er/label-double-in-double" if block.kind == Some("er") => {
+            super::sequence::label_double_in_double(block, row)
+        }
+        "er/relationship-typo" if block.kind == Some("er") => {
+            super::er::relationship_typo(block, row)
+        }
+        "er/relationship-label-missing" if block.kind == Some("er") => {
+            super::er::relationship_label_missing(block, row)
+        }
+        "er/attribute-name-space" if block.kind == Some("er") => {
+            super::er::attribute_name_space(block, row)
         }
         _ => Vec::new(),
     };

@@ -87,3 +87,17 @@ func TestERDeclarationOrderAndRelationshipScope(t *testing.T) {
 		t.Fatalf("relationship endpoint ignored: %+v", got)
 	}
 }
+
+func TestERTextRules(t *testing.T) {
+	const quote, typo, label, attribute = "er/label-double-in-double", "er/relationship-typo", "er/relationship-label-missing", "er/attribute-name-space"
+	checkUMLTextCases(t, []umlTextCase{
+		{quote, "erDiagram\nA ||--o{ B : \"has\"\n\"C\" ||--|| \"D\" : \"x\"\nA ||--o{ B : \"a \"b\" c\"\n", 0, ""},
+		{quote, "erDiagram\nA[\"x \"y\"\"] {\n  string a\n}\n", 1, ""},
+		{typo, "erDiagram\nA ||--o{ B : has\nA ||..o{ B : x\nA ||--o{ B : \"a ||-o{ b\"\n", 0, ""},
+		{typo, "erDiagram\nA }o.o{ B : x\n", 1, "erDiagram\nA }o..o{ B : x\n"},
+		{label, "erDiagram\nA ||--o{ B : x\nA ||--o{ B : \"\"\n", 0, ""},
+		{label, "erDiagram\nA ||--o{ \"B c\"\nA ||--o{ B :  \n", 2, ""},
+		{attribute, "erDiagram\nA {\n  string first_name PK\n  int a string b\n  string `first name`\n  string a b c\n}\n", 0, ""},
+		{attribute, "erDiagram\nA {\n  string first name FK, PK \"note\"\n}\n", 1, ""},
+	})
+}

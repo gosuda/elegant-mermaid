@@ -34,3 +34,18 @@ func checkClassRuleCase(t *testing.T, code, text string, want int, row Row) {
 		}
 	}
 }
+
+func TestClassTextRules(t *testing.T) {
+	const typo, generics, undefined = "class/relation-arrow-typo", "class/angle-generics", "class/undefined-class"
+	checkUMLTextCases(t, []umlTextCase{
+		{typo, "classDiagram\nA <|-- B\nA --> B\nA -- B\nmy-class ..|> other.name\n", 0, ""},
+		{typo, "classDiagram\nA -o B\n", 1, "classDiagram\nA --o B\n"},
+		{typo, "classDiagram\nA \"1\" *- \"many\" B\n", 1, "classDiagram\nA \"1\" *-- \"many\" B\n"},
+		{typo, "classDiagram\nA <| -- B\nA -- * C\n", 2, "classDiagram\nA <|-- B\nA --* C\n"},
+		{typo, "classDiagram\nA -- > B\nnote for A \"x <- y\n", 1, ""},
+		{generics, "classDiagram\nclass A<<interface>>\nclass B~T~\nclass C<D<E>>\n", 0, ""},
+		{generics, "classDiagram\nclass Map<K, V>\n", 1, "classDiagram\nclass Map~K, V~\n"},
+		{undefined, "classDiagram\nclass A:::x\nclass B:::default\nclass C:::z\nclassDef x fill:#f00\nclassDef y,z fill:#0f0\n", 0, ""},
+		{undefined, "classDiagram\nclass A\ncssClass \"A\" missing\n", 1, ""},
+	})
+}

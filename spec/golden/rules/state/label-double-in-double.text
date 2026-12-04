@@ -1,0 +1,10 @@
+label-double-in-double.mmd:2:9: warning[state/label-double-in-double]: A double-quoted state name contains another double quote
+  |
+2 |   state "Waiting \"input\"" as W
+  |         ^~~~~~~~~~~~~~~~~~~
+  = help: Write an inner double quote as #quot;, for example state "say #quot;hi#quot;" as S.
+
+label-double-in-double.mmd:2:20: error[state/unexpected-token]: unexpected input\"", expected one of: AS
+  |
+2 |   state "Waiting \"input\"" as W
+  |                    ^~~~~~~~

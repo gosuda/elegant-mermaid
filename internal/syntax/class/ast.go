@@ -53,6 +53,7 @@ type (
 	ClassStatement      struct {
 		Identifier      ClassIdentifier
 		CSS, Annotation string
+		CSSSpan         source.Span
 		Members         Members
 		HasBody         bool
 		Span            source.Span
@@ -111,9 +112,10 @@ type ClickStatement struct {
 	Span                              source.Span
 }
 type StyleStatement struct {
-	Targets []string
-	Text    string
-	Span    source.Span
+	Targets  []string
+	Text     string
+	NameSpan source.Span
+	Span     source.Span
 }
 type (
 	CssClassStatement = StyleStatement

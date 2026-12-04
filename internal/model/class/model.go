@@ -47,6 +47,10 @@ type Declaration struct {
 	Class int
 	Span  source.Span
 }
+type CSSReference struct {
+	Name string
+	Span source.Span
+}
 type MethodCandidate struct {
 	Class int
 	Key   string
@@ -61,6 +65,7 @@ type Model struct {
 	Relations                     []Relation
 	Clicks                        []Click
 	Definitions                   []StyleDefinition
+	CSSReferences                 []CSSReference
 	Direction, AccTitle, AccDescr string
 }
 type resolver struct {
@@ -159,6 +164,7 @@ func (r *resolver) class(s *syn.ClassStatement, parent string) {
 	}
 	if s.CSS != "" {
 		c.CSS += " " + s.CSS
+		r.model.CSSReferences = append(r.model.CSSReferences, CSSReference{Name: s.CSS, Span: s.CSSSpan})
 	}
 	if s.Annotation != "" {
 		c.Annotations = append(c.Annotations, s.Annotation)

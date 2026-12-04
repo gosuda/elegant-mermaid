@@ -1,0 +1,6 @@
+relation-arrow-typo.spaced.mmd:2:9: warning[class/relation-arrow-typo]: A relation arrow has a single line character or spaces inside it
+  |
+2 |   Order -- > Customer
+  |         ^~~~
+  = help: Write the line of a relation as -- or .. next to its markers, for example A <|-- B or A ..> B.
+  = fix: Replace -- > with -->

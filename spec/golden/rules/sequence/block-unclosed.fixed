@@ -1,0 +1,8 @@
+sequenceDiagram
+  alt ok
+    A->>B: x
+  else no
+    loop retry
+      B->>A: y
+    end
+  end

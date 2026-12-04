@@ -22,7 +22,7 @@ pub struct ClassStatement<'a> {
     pub span: Span,
     pub name: ClassName<'a>,
     pub label: Option<Cow<'a, str>>,
-    pub css_class: Option<Cow<'a, str>>,
+    pub css_class: Option<Token<'a>>,
     pub annotation: Option<String>,
     pub members: Vec<MemberStatement<'a>>,
     pub has_body: bool,
@@ -83,12 +83,12 @@ pub enum Statement<'a> {
         text: Cow<'a, str>,
     },
     ClassDef {
-        target: String,
+        targets: Vec<String>,
         text: Cow<'a, str>,
     },
     CssClass {
         target: Cow<'a, str>,
-        name: Cow<'a, str>,
+        name: Token<'a>,
     },
     Click {
         target: String,

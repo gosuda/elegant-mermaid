@@ -84,3 +84,65 @@ fn duplicate_participant_trigger_and_non_trigger() {
         }
     }
 }
+
+#[test]
+fn text_rules() {
+    const COLON: &str = "sequence/message-colon-missing";
+    const UNCLOSED: &str = "sequence/block-unclosed";
+    const NOTE_OF: &str = "sequence/note-position-of";
+    super::check_text_cases(&[
+        (COLON, "sequenceDiagram\nA->>B: hi\n", 0, ""),
+        (COLON, "sequenceDiagram\nloop A->>B\nA->>B: x\nend\n", 0, ""),
+        (COLON, "sequenceDiagram\nNote over A: x->>y\n", 0, ""),
+        (COLON, "sequenceDiagram\nA->>B hi\n", 1, ""),
+        (
+            COLON,
+            "sequenceDiagram\nparticipant Bob Smith\nA->>Bob Smith\n",
+            1,
+            "",
+        ),
+        (
+            COLON,
+            "sequenceDiagram\nA->>B: x\nA-)+B ping\n",
+            1,
+            "sequenceDiagram\nA->>B: x\nA-)+B: ping\n",
+        ),
+        (
+            COLON,
+            "sequenceDiagram\nmy-service->>B",
+            1,
+            "sequenceDiagram\nmy-service->>B:",
+        ),
+        (UNCLOSED, "sequenceDiagram\nloop a\nA->>B: x\nend\n", 0, ""),
+        (
+            UNCLOSED,
+            "sequenceDiagram\nloop a\nA->>B: x",
+            1,
+            "sequenceDiagram\nloop a\nA->>B: x\nend",
+        ),
+        (
+            UNCLOSED,
+            "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
+            1,
+            "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n\tend\r\n",
+        ),
+        (
+            UNCLOSED,
+            "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
+            1,
+            "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\nend\n",
+        ),
+        (
+            NOTE_OF,
+            "sequenceDiagram\nnote right of A: x\nnote over A: y\n",
+            0,
+            "",
+        ),
+        (
+            NOTE_OF,
+            "sequenceDiagram\nNOTE Left A: x\n",
+            1,
+            "sequenceDiagram\nNOTE Left of A: x\n",
+        ),
+    ]);
+}
