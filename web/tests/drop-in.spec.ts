@@ -169,6 +169,34 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  test('keeps the wrapper of a block that the page nests deeper inside it', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    const block = host(page, 'pre-block');
+    await expect(block.locator('svg title')).toHaveText('Mermaid flowchart diagram');
+    const hosts = page.locator('[data-emd-state]');
+    const count = await hosts.count();
+    await page.evaluate(() => {
+      const element = document.getElementById('pre-block');
+      if (element === null) {
+        return;
+      }
+      const frame = document.createElement('div');
+      frame.id = 'frame';
+      element.replaceWith(frame);
+      frame.append(element);
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    await expect(page.locator('#frame > #pre-block')).toHaveCount(1);
+    await expect(hosts).toHaveCount(count);
+    await page.evaluate(() => {
+      const element = document.getElementById('pre-block');
+      if (element !== null) {
+        element.textContent = 'flowchart LR\n  Deeper --> Still\n';
+      }
+    });
+    await expect(page.locator('[data-emd-state]:has(> #frame)').locator('svg')).toContainText('Still');
+  });
+
   test('follows the light or dark colour scheme unless a theme is set', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('tests/fixtures/drop-in.html');

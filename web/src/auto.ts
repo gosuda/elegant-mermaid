@@ -170,6 +170,9 @@ function present(block: Block, source: string, outcome: Outcome): void {
 }
 
 async function refresh(block: Block): Promise<void> {
+  if (blocks.get(block.host) !== block) {
+    return;
+  }
   const source = block.element.textContent ?? '';
   const options = optionsOf(block);
   const key = JSON.stringify([source, options]);
@@ -218,7 +221,7 @@ function hostOf(outer: Element): HTMLElement {
 
 /** Whether the page took the block out of the `div` that wraps it. */
 function outOfHost(block: Block): boolean {
-  return block.host !== block.outer && block.outer.parentNode !== block.host;
+  return block.host !== block.outer && !block.host.contains(block.outer);
 }
 
 /**
