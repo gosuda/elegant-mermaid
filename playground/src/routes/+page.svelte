@@ -15,7 +15,7 @@ import {
   THEMES,
 } from '../lib/defaults';
 import {
-  accessibleName,
+  diagnosticsMatch,
   editorRanges,
   emptySourceDiagnostic,
   type MergedDiagnostic,
@@ -26,6 +26,8 @@ import Editor from '../lib/Editor.svelte';
 import EnginePane from '../lib/EnginePane.svelte';
 import { EngineClient, type EngineSnapshot, IDLE_SNAPSHOT } from '../lib/engine-client';
 import { createEngineWorker } from '../lib/engine-worker-factory';
+import ProblemsPanel from '../lib/ide/ProblemsPanel.svelte';
+import StatusBar from '../lib/ide/StatusBar.svelte';
 import { INITIAL_TEXT } from '../lib/initial-text';
 import { optionsJson, type RenderOptions } from '../lib/options';
 import { ANSWER_OPS, type AnswerOp, DEBOUNCE_MS, ENGINE_IDS, ENGINE_NAME, type EngineId } from '../lib/protocol';
@@ -76,6 +78,9 @@ let snapshots = $state<Record<EngineId, EngineSnapshot>>({ go: IDLE_SNAPSHOT, ru
 let views = $state<Record<EngineId, EngineView>>({ go: emptyView(), rust: emptyView() });
 let svgUrls = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 let editor: ReturnType<typeof Editor> | undefined = $state();
+let activeProblem = $state(-1);
+let renderTimes = $state<Record<EngineId, number | null>>({ go: null, rust: null });
+const explanations = new Map<string, Promise<string>>();
 const tabButtons: (HTMLButtonElement | undefined)[] = [];
 
 const selected = $derived<EngineId[]>(engineChoice === 'both' ? ['go', 'rust'] : [engineChoice]);
@@ -98,6 +103,26 @@ const merged = $derived.by<MergedDiagnostic[]>(() => {
     selected.includes('rust') ? views.rust.diagnostics : null,
   );
 });
+
+const diagnosticsChecking = $derived.by(() => {
+  const job = issued;
+  if (issuedEmpty || job === null || job.source !== source) {
+    return job === null || job.source !== source;
+  }
+  return selected.some(
+    (id) =>
+      snapshots[id].state !== 'error' &&
+      (views[id].diagnostics === null || views[id].diagnostics.source !== job.source),
+  );
+});
+const diagnosticsParityWarning = $derived(
+  engineChoice === 'both' &&
+    snapshots.go.state === 'ready' &&
+    snapshots.rust.state === 'ready' &&
+    !diagnosticsChecking &&
+    !issuedEmpty &&
+    !diagnosticsMatch(views.go.diagnostics, views.rust.diagnostics),
+);
 
 const comparison = $derived.by<Comparison>(() => {
   if (engineChoice !== 'both' || latest === 0) {
@@ -148,9 +173,14 @@ function accept(id: EngineId, job: Job, op: AnswerOp, raw: string): void {
   if (op === 'render_svg' && response.ok) {
     setSvg(id, response.output);
   }
-  if (op === 'check') {
-    view.diagnostics = { diagnostics: response.diagnostics, source: job.source };
+}
+
+function acceptLint(id: EngineId, job: Job, raw: string): void {
+  if (!guard.accept(job.revision)) {
+    return;
   }
+  const response = parseResponse(raw);
+  views[id].diagnostics = { diagnostics: response?.diagnostics ?? [], source: job.source };
 }
 
 async function dispatch(id: EngineId, job: Job): Promise<void> {
@@ -159,17 +189,30 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
     return;
   }
   dispatched[id] = job.revision;
-  await Promise.all(
-    ANSWER_OPS.map(async (op) => {
-      try {
-        accept(id, job, op, await client.call(op, job.source, optionsJson(op, job), job.revision));
-      } catch {
-        if (snapshots[id].state === 'ready') {
-          accept(id, job, op, '');
-        }
+  const started = performance.now();
+  const answers = ANSWER_OPS.map(async (op) => {
+    try {
+      accept(id, job, op, await client.call(op, job.source, optionsJson(op, job), job.revision));
+    } catch {
+      if (snapshots[id].state === 'ready') {
+        accept(id, job, op, '');
       }
-    }),
-  );
+    }
+  });
+  const lint = (async () => {
+    try {
+      acceptLint(id, job, await client.call('lint', job.source, '{}', job.revision));
+    } catch {
+      if (snapshots[id].state === 'ready') {
+        acceptLint(id, job, '');
+      }
+    }
+  })();
+  answers.push(lint);
+  await Promise.all(answers);
+  if (guard.latest === job.revision) {
+    renderTimes[id] = performance.now() - started;
+  }
 }
 
 function issueRevision(): void {
@@ -178,7 +221,9 @@ function issueRevision(): void {
   latest = revision;
   const job: Job = { revision, source, ...currentOptions() };
   issued = job;
+  activeProblem = -1;
   for (const id of ENGINE_IDS) {
+    renderTimes[id] = null;
     views[id].revision = revision;
     views[id].answers = {};
   }
@@ -255,11 +300,38 @@ function chooseSample(kind: string): void {
   }
 }
 
-function selectDiagnostic(item: MergedDiagnostic): void {
+function selectDiagnostic(index: number): void {
+  const item = merged[index];
+  if (item === undefined) {
+    return;
+  }
+  activeProblem = index;
   const [range] = editorRanges([item], Number.POSITIVE_INFINITY);
   if (range !== undefined) {
     editor?.select(range.from, range.to);
   }
+}
+
+function navigateProblem(direction: -1 | 1): void {
+  if (merged.length === 0) {
+    return;
+  }
+  const next =
+    activeProblem < 0
+      ? direction === 1
+        ? 0
+        : merged.length - 1
+      : (activeProblem + direction + merged.length) % merged.length;
+  selectDiagnostic(next);
+}
+
+function reportQuickFix(title: string): void {
+  message = title === '' ? 'No safe quick fix at the cursor.' : `Applied quick fix: ${title}.`;
+}
+
+function quickFix(rangeIndex: number, fixIndex: number): void {
+  const title = editor?.quickFix(rangeIndex, fixIndex) ?? null;
+  message = title === null ? 'No safe quick fix is available.' : `Applied quick fix: ${title}.`;
 }
 
 function skipToEditor(event: MouseEvent): void {
@@ -295,6 +367,30 @@ async function applyFix(): Promise<void> {
   } finally {
     fixing = false;
   }
+}
+
+function explainDiagnostic(code: string): Promise<string> {
+  const cached = explanations.get(code);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const client = clients[fixEngine];
+  if (client === undefined || snapshots[fixEngine].state !== 'ready') {
+    return Promise.resolve(`Explanation of ${code} is waiting for the ${ENGINE_NAME[fixEngine]} engine.`);
+  }
+  const explanation = (async () => {
+    try {
+      const raw = await client.call('explain', code, '{}', guard.latest);
+      const response = parseResponse(raw);
+      return response?.ok === true && response.output !== ''
+        ? response.output
+        : `No explanation is available for ${code}.`;
+    } catch (error) {
+      return `Could not explain ${code}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  })();
+  explanations.set(code, explanation);
+  return explanation;
 }
 
 async function copyLink(): Promise<void> {
@@ -465,25 +561,27 @@ onMount(() => {
     <section class="source" aria-labelledby="source-heading">
       <h2 id="source-heading">Source</h2>
       <div id="editor" tabindex="-1">
-        <Editor bind:this={editor} initial={DEFAULT_SOURCE} onchange={onSourceChange} />
+        <Editor
+          bind:this={editor}
+          initial={DEFAULT_SOURCE}
+          onchange={onSourceChange}
+          onrender={issueRevision}
+          onnavigate={navigateProblem}
+          onexplain={explainDiagnostic}
+          onquickfix={reportQuickFix}
+        />
       </div>
-      <div class="actions">
-        <button type="button" onclick={applyFix} disabled={fixDisabled}>Fix</button>
-      </div>
-      <section aria-labelledby="diagnostics-heading">
-        <h2 id="diagnostics-heading">Diagnostics</h2>
-        {#if merged.length === 0}
-          <p class="quiet">No diagnostics.</p>
-        {:else}
-          <ul class="diagnostics" aria-label="Diagnostics">
-            {#each merged as item, index (index)}
-              <li>
-                <button type="button" class="diagnostic" data-severity={item.diagnostic.severity} onclick={() => selectDiagnostic(item)}>{accessibleName(item)}</button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
+      <ProblemsPanel
+        items={merged}
+        activeIndex={activeProblem}
+        checking={diagnosticsChecking}
+        parityWarning={diagnosticsParityWarning}
+        {fixDisabled}
+        onselect={selectDiagnostic}
+        onnavigate={navigateProblem}
+        onquickfix={quickFix}
+        onfixall={applyFix}
+      />
     </section>
 
     <section class="output" aria-labelledby="output-heading">
@@ -562,6 +660,8 @@ onMount(() => {
     <p>This playground needs JavaScript to render your edits; the sample source and output remain available.</p>
   </noscript>
 </main>
+
+<StatusBar snapshots={snapshots} renderTimes={renderTimes} items={merged} />
 
 <style>
   main {
@@ -670,42 +770,6 @@ onMount(() => {
     gap: var(--sp-3);
     min-width: 0;
     max-width: 100%;
-  }
-
-  .actions {
-    display: flex;
-    gap: var(--sp-2);
-  }
-
-  .quiet {
-    color: var(--emd-muted);
-  }
-
-  .diagnostics {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .diagnostic {
-    width: 100%;
-    text-align: left;
-    border-left: var(--sp-1) solid var(--emd-border);
-  }
-
-  .diagnostic[data-severity='error'] {
-    border-left-color: var(--emd-error);
-  }
-
-  .diagnostic[data-severity='warning'] {
-    border-left-color: var(--emd-warning);
-  }
-
-  .diagnostic[data-severity='info'] {
-    border-left-color: var(--emd-accent);
   }
 
   .engines {

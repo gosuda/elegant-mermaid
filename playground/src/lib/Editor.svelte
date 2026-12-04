@@ -1,16 +1,29 @@
 <script lang="ts">
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from '@codemirror/lint';
-import { EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { EditorState, Prec } from '@codemirror/state';
+import { EditorView, keymap } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { onMount } from 'svelte';
 import type { EditorRange } from './diagnostics';
+import { renderDiagnosticTooltip } from './ide/diagnostic-tooltip';
+import { applyRangeFix, applySelectedFix } from './ide/quick-fixes';
 
-let { initial, onchange }: { initial: string; onchange: (text: string) => void } = $props();
+interface Props {
+  initial: string;
+  onchange: (text: string) => void;
+  onrender: () => void;
+  onnavigate: (direction: -1 | 1) => void;
+  onexplain: (code: string) => Promise<string>;
+  onquickfix: (title: string) => void;
+}
+
+let { initial, onchange, onrender, onnavigate, onexplain, onquickfix }: Props = $props();
 
 let host: HTMLDivElement | undefined = $state();
 let view: EditorView | null = null;
 let active = $state(false);
+let currentRanges: readonly EditorRange[] = [];
+let diagnosticsText = '';
 
 const theme = EditorView.theme({
   '&': {
@@ -43,6 +56,23 @@ const theme = EditorView.theme({
     border: 'var(--stroke) solid var(--emd-border)',
   },
   '.cm-diagnostic': { color: 'var(--emd-fg)' },
+  '.cm-diagnostic-action': {
+    color: 'var(--emd-fg)',
+    backgroundColor: 'var(--emd-surface)',
+    border: 'var(--stroke) solid var(--emd-border)',
+    borderRadius: 'var(--radius)',
+  },
+  '.ide-diagnostic-tooltip': { maxWidth: '36rem' },
+  '.ide-diagnostic-tooltip p': { margin: 'var(--sp-2) 0 0' },
+  '.ide-diagnostic-explanation': {
+    margin: 'var(--sp-2) 0 0',
+    maxWidth: '100%',
+    overflow: 'auto',
+    whiteSpace: 'pre-wrap',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '14px',
+    lineHeight: '20px',
+  },
   '.cm-diagnostic-error': { borderLeftColor: 'var(--emd-error)' },
   '.cm-diagnostic-warning': { borderLeftColor: 'var(--emd-warning)' },
   '.cm-diagnostic-info': { borderLeftColor: 'var(--emd-accent)' },
@@ -71,6 +101,47 @@ const theme = EditorView.theme({
   '.cm-lintPoint-info:after': { borderBottomColor: 'var(--emd-accent)' },
 });
 
+const ideKeys = Prec.high(
+  keymap.of([
+    {
+      key: 'Mod-s',
+      run: () => {
+        onrender();
+        return true;
+      },
+    },
+    {
+      key: 'Mod-Enter',
+      run: () => {
+        onrender();
+        return true;
+      },
+    },
+    {
+      key: 'F8',
+      run: () => {
+        onnavigate(1);
+        return true;
+      },
+    },
+    {
+      key: 'Shift-F8',
+      run: () => {
+        onnavigate(-1);
+        return true;
+      },
+    },
+    {
+      key: 'Mod-.',
+      run: (target) => {
+        const title = target.state.doc.toString() === diagnosticsText ? applySelectedFix(target, currentRanges) : null;
+        onquickfix(title ?? '');
+        return true;
+      },
+    },
+  ]),
+);
+
 onMount(() => {
   if (host === undefined) {
     return;
@@ -82,10 +153,13 @@ onMount(() => {
       extensions: [
         basicSetup,
         lintGutter(),
+        ideKeys,
         theme,
         EditorView.contentAttributes.of({ 'aria-label': 'Mermaid source', spellcheck: 'false' }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
+            currentRanges = [];
+            diagnosticsText = '';
             onchange(update.state.doc.toString());
           }
         }),
@@ -116,14 +190,37 @@ export function showDiagnostics(ranges: readonly EditorRange[]): void {
     return;
   }
   const length = view.state.doc.length;
-  const items: CmDiagnostic[] = ranges.map((range) => ({
+  currentRanges = ranges;
+  diagnosticsText = ranges[0]?.document ?? '';
+  const items: CmDiagnostic[] = ranges.map((range, rangeIndex) => ({
     from: Math.min(range.from, length),
     to: Math.min(Math.max(range.to, range.from), length),
     severity: range.severity,
     message: range.message,
     source: range.source,
+    renderMessage: () => renderDiagnosticTooltip(range, onexplain),
+    actions: range.fixes.map((fix, fixIndex) => ({
+      name: fix.title,
+      apply: (target) => {
+        if (target.state.doc.toString() !== diagnosticsText) {
+          onquickfix('');
+          return;
+        }
+        const title = applyRangeFix(target, ranges, rangeIndex, fixIndex);
+        if (title !== null) {
+          onquickfix(title);
+        }
+      },
+    })),
   }));
   view.dispatch(setDiagnostics(view.state, items));
+}
+
+export function quickFix(rangeIndex: number, fixIndex: number): string | null {
+  if (view === null || view.state.doc.toString() !== diagnosticsText) {
+    return null;
+  }
+  return applyRangeFix(view, currentRanges, rangeIndex, fixIndex);
 }
 
 export function select(from: number, to: number): void {

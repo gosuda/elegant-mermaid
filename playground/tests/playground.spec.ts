@@ -103,11 +103,11 @@ test.describe('engines and output', () => {
     await expect(page.locator('.cm-content')).toBeFocused();
   });
 
-  test('the Fix control applies safe fixes with the Go engine', async ({ page }) => {
+  test('the Fix all safe issues control applies safe fixes with the Go engine', async ({ page }) => {
     await openPlayground(page);
     await setSource(page, 'flowchart LR\n  A -> B\n');
     await expect(page.getByRole('button', { name: /^Go and Rust error / })).toBeVisible();
-    await page.getByRole('button', { name: 'Fix', exact: true }).click();
+    await page.getByRole('button', { name: 'Fix all safe issues', exact: true }).click();
     await expect(page.locator('.cm-content')).toContainText('A --> B');
   });
 

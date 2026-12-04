@@ -1,0 +1,219 @@
+<script lang="ts">
+import { accessibleName, type MergedDiagnostic } from '../diagnostics';
+
+interface Props {
+  items: MergedDiagnostic[];
+  activeIndex: number;
+  checking: boolean;
+  parityWarning: boolean;
+  fixDisabled: boolean;
+  onselect: (index: number) => void;
+  onnavigate: (direction: -1 | 1) => void;
+  onquickfix: (rangeIndex: number, fixIndex: number) => void;
+  onfixall: () => void;
+}
+
+let { items, activeIndex, checking, parityWarning, fixDisabled, onselect, onnavigate, onquickfix, onfixall }: Props =
+  $props();
+
+const errors = $derived(items.filter((item) => item.diagnostic.severity === 'error').length);
+const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'warning').length);
+</script>
+
+<section class="problems-panel" aria-labelledby="problems-heading">
+  <div class="problems-header">
+    <div>
+      <h2 id="problems-heading">Problems</h2>
+      <p class="summary">{errors} errors · {warnings} warnings</p>
+    </div>
+    <div class="commands">
+      <button type="button" aria-label="Previous problem, Shift F8" disabled={items.length === 0} onclick={() => onnavigate(-1)}>Previous</button>
+      <button type="button" aria-label="Next problem, F8" disabled={items.length === 0} onclick={() => onnavigate(1)}>Next</button>
+      <button type="button" disabled={fixDisabled} onclick={onfixall}>Fix all safe issues</button>
+    </div>
+  </div>
+
+  {#if parityWarning}
+    <p class="parity" role="alert" data-testid="diagnostics-parity">
+      Engine diagnostic parity warning: Go and Rust report different diagnostics for this revision.
+    </p>
+  {/if}
+
+  {#if checking}
+    <p class="quiet" aria-busy="true">Checking the current source…</p>
+  {:else if items.length === 0}
+    <p class="quiet">No problems found.</p>
+  {:else}
+    <ul aria-label="Problems">
+      {#each items as item, index (`${item.engine}:${item.diagnostic.code}:${item.diagnostic.span.start}:${index}`)}
+        <li>
+          <button
+            type="button"
+            class="problem"
+            data-code={item.diagnostic.code}
+            data-severity={item.diagnostic.severity}
+            aria-label={accessibleName(item)}
+            aria-current={activeIndex === index ? 'true' : undefined}
+            onclick={() => onselect(index)}
+          >
+            <span class="problem-heading">
+              <span class="severity">{item.diagnostic.severity}</span>
+              <code>{item.diagnostic.code}</code>
+              <span class="position">{item.diagnostic.line}:{item.diagnostic.column}</span>
+            </span>
+            <span class="problem-message">{item.diagnostic.message}</span>
+            <span class="engine">{item.engine}</span>
+          </button>
+          {#if item.diagnostic.help !== ''}
+            <p class="help">{item.diagnostic.help}</p>
+          {/if}
+          {#each item.diagnostic.fixes.filter((fix) => fix.safety === 'safe') as fix, fixIndex (fix.title)}
+            <button type="button" class="quick-fix" onclick={() => onquickfix(index, fixIndex)}>
+              Quick fix: {fix.title}
+            </button>
+          {/each}
+          {#each item.diagnostic.fixes.filter((fix) => fix.safety === 'unsafe') as fix (fix.title)}
+            <p class="help">Unsafe suggestion (not applied): {fix.title}</p>
+          {/each}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  .problems-panel,
+  .problems-header,
+  .commands,
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+
+  .problems-header {
+    padding-bottom: var(--sp-2);
+    border-bottom: var(--stroke) solid var(--emd-border);
+  }
+
+  .summary,
+  .engine,
+  .quiet {
+    color: var(--emd-muted);
+  }
+
+  .summary,
+  .help {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .commands {
+    align-items: stretch;
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-left: var(--sp-2);
+    border-left: var(--sp-1) solid var(--emd-border);
+  }
+
+  li:has(.problem[data-severity='error']) {
+    border-left-color: var(--emd-error);
+  }
+
+  li:has(.problem[data-severity='warning']) {
+    border-left-color: var(--emd-warning);
+  }
+
+  li:has(.problem[data-severity='info']) {
+    border-left-color: var(--emd-accent);
+  }
+
+  .problem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
+    width: 100%;
+    padding: var(--sp-2);
+    text-align: left;
+  }
+
+  .problem[aria-current='true'] {
+    border-color: var(--emd-accent);
+  }
+
+  .problem-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+
+  .severity {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: capitalize;
+  }
+
+  [data-severity='error'] .severity {
+    color: var(--emd-error);
+  }
+
+  [data-severity='warning'] .severity {
+    color: var(--emd-warning);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+
+  .position,
+  .engine {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .problem-message {
+    line-height: 20px;
+  }
+
+  .help {
+    margin-inline: var(--sp-2);
+  }
+
+  .quick-fix {
+    align-self: flex-start;
+    margin-inline: var(--sp-2);
+  }
+
+  .parity {
+    padding: var(--sp-2);
+    border-left: var(--sp-1) solid var(--emd-warning);
+    background: var(--emd-surface);
+  }
+
+  @media (min-width: 640px) {
+    .problems-header {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .commands {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+  }
+</style>
