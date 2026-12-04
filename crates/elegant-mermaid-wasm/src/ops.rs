@@ -2,8 +2,7 @@ use crate::options::{Op, Options};
 use crate::report::{self, Report};
 use crate::response::Response;
 use elegant_mermaid::{
-    DiagramKind, Document, FixSafety, LayoutOptions, Profile, Scene, cells, layout, model, scene,
-    svg,
+    Document, FixSafety, LayoutOptions, Profile, Scene, cells, layout, model, scene, svg,
 };
 
 pub fn run(op: Op, source: &str, options: &Options) -> Response {
@@ -64,32 +63,9 @@ fn explain(code: &str) -> Response {
             applied: 0,
         };
     };
-    let prefix = row
-        .code
-        .split_once('/')
-        .map_or(row.code, |(prefix, _)| prefix);
-    let kind = DiagramKind::from_id(prefix).map_or("common", |kind| kind.id());
-    let suppression = format!("%% emd-disable-next-line {}: reason", row.code);
-    let fields = [
-        ("code", row.code),
-        ("kind", kind),
-        ("severity", row.severity),
-        ("fix_safety", row.fix_safety),
-        ("summary", row.summary),
-        ("help", row.help),
-        ("rationale", row.rationale),
-        ("suppression", suppression.as_str()),
-    ];
-    let mut output = String::new();
-    for (key, value) in fields {
-        output.push_str(key);
-        output.push_str(": ");
-        output.push_str(value);
-        output.push('\n');
-    }
     Response {
         ok: true,
-        output,
+        output: elegant_mermaid::lint::explain_text(&row),
         diagnostics: "[]".to_owned(),
         applied: 0,
     }
