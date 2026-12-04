@@ -301,6 +301,49 @@ test.describe('share links', () => {
     await expect(page.locator('.cm-content')).toContainText(DEFAULT_FIRST_LINE);
     await expect(page.getByLabel('Theme')).toHaveValue('elegant-light');
   });
+
+  test('applies the newest link when the hash changes during the first decode', async ({ page }) => {
+    await page.addInitScript(() => {
+      const Native = window.DecompressionStream;
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      Object.assign(window, { releaseFirstDecode: () => release(), firstDecodeStarted: false });
+      let first = true;
+      window.DecompressionStream = class extends Native {
+        constructor(format: CompressionFormat) {
+          super(format);
+          if (!first) {
+            return;
+          }
+          first = false;
+          Object.assign(window, { firstDecodeStarted: true });
+          const held = new TransformStream<Uint8Array, Uint8Array>({
+            async transform(chunk, controller) {
+              await gate;
+              controller.enqueue(chunk);
+            },
+          });
+          const readable = super.readable.pipeThrough(held);
+          Object.defineProperty(this, 'readable', { value: readable });
+        }
+      };
+    });
+    const share = (src: string, theme: string) =>
+      encodeShare({ src, opt: { theme, background: null, charset: 'unicode', max_width: null } });
+    const first = await share('flowchart LR\n  Old --> Link\n', 'nord');
+    const second = await share('flowchart TD\n  New --> Link\n', 'github-dark');
+    await page.goto(`./#s=${first}`);
+    await page.waitForFunction(() => (window as unknown as { firstDecodeStarted: boolean }).firstDecodeStarted);
+    await page.evaluate((encoded) => {
+      location.hash = `s=${encoded}`;
+    }, second);
+    await page.evaluate(() => (window as unknown as { releaseFirstDecode: () => void }).releaseFirstDecode());
+    await expect(page.locator('.cm-content')).toContainText('New --> Link');
+    await expect(page.getByLabel('Theme')).toHaveValue('github-dark');
+    expect(page.url()).toContain(`#s=${second}`);
+  });
 });
 
 test.describe('layout', () => {
