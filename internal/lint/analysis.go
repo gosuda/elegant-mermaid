@@ -69,6 +69,7 @@ type Block struct {
 	Kind       string
 	Found      bool
 	Removed    []source.Span
+	Syntax     []diag.Diagnostic
 }
 
 type Analysis struct {
@@ -135,6 +136,7 @@ func AnalyzeDiagram(d *layout.Diagram) *Analysis {
 			Kind:    d.Kind,
 			Found:   d.Found,
 			Removed: d.Preprocessing.Removed,
+			Syntax:  d.Diagnostics,
 		},
 	}
 }

@@ -33,6 +33,9 @@ mod radar;
 mod radar_test;
 mod requirement;
 mod sankey;
+mod scan;
+#[cfg(test)]
+mod scan_tests;
 mod sequence;
 mod state;
 pub mod suppression;

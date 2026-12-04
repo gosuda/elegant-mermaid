@@ -55,6 +55,8 @@ fn scoped_pass(document: &Document<'_>, config: &LintConfig, file: Option<&mut F
         header: detection.header,
         kind: detection.kind.map(crate::kind::DiagramKind::id),
         frontmatter: prep.frontmatter.as_ref().map(|front| front.body),
+        removed: &prep.removed,
+        syntax: document.diagnostics(),
     };
     let rules = rule_diagnostics(&block, document.resolved(), config);
     let body_start = block.frontmatter.map_or(0, |front| front.end);

@@ -9,7 +9,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-03: The registry MUST be the directory `spec/data/lint-rules/`, with one file per kind (`<kind>.json`) and `common.json`, whose rows follow spec/diagnostics.md. [just gen-check]
 - lint-04: A rule MUST read only its argument, MUST NOT read the file system or the clock, and MUST NOT read another kind's model. [just go-check]
 - lint-05: A rule MUST emit diagnostics with its own row's code, in a fixed order, and MUST NOT set a severity; the engine sets the effective severity and drops `off` diagnostics. [just go-check]
-- lint-06: A kind rule and a common rule MUST have the signatures below in each language, where `M` is the resolved model of that kind (`internal/model/<kind>`; Rust `model::<kind>`); a common rule takes the internal `Block` view of one block (its source bytes, its host offset, and its header token) and runs for every kind. [just gen-check]
+- lint-06: A kind rule and a common rule MUST have the signatures below in each language, where `M` is the resolved model of that kind (`internal/model/<kind>`; Rust `model::<kind>`); a common rule takes the internal `Block` view of one block (its source bytes, its host offset, its header token, the frontmatter, directive, and comment-line spans that the preprocessor removes, and its syntax diagnostics) and runs for every kind. [just gen-check]
 
     ```
     Go kind rule:     func(m M, row Row) []diag.Diagnostic
@@ -160,3 +160,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-65: A golden run MUST be `emd lint --no-config --color never --output-format text <case>.mmd`, run inside the golden directory. [just go-check: TestLintGolden]
 - lint-66: No rule MUST have the default severity `info`, so no golden case has it; `TestSeverityOverride` and `severity_override` MUST set one rule to `info` through an `emd.json` and compare the output with `<case>.info.txt` of the `error-duplicate-ids` case. [just go-check: TestSeverityOverride]
 - lint-67: The golden case `warning-quote-unclosed` MUST get its diagnostic from the sequence parser under seqgrammar-55, in `check` and in `lint`, and its text, json, sarif, and github outputs MUST be byte-identical in Go and Rust. [just go-check: TestLintGolden]
+
+## Text rules and fix classes
+
+- lint-70: A text rule MUST read the block through the shared scanner, `internal/lint/scan.go` and `crates/elegant-mermaid/src/lint/scan.rs`, for the lines the preprocessor keeps, the syntax errors it anchors to, Mermaid entity codes (upstream `#\w+;`), HTML entities, look-alike characters, invisible characters, and space characters other than U+0020 and tab; the two scanners MUST give the same answers. [just go-check: TestCodeLinesSkipWhatThePreprocessorRemoves]

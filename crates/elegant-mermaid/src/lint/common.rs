@@ -13,6 +13,11 @@ pub struct Block<'a> {
     pub header: Span,
     pub kind: Option<&'static str>,
     pub frontmatter: Option<Span>,
+    /// The frontmatter, directive, and comment-line spans the preprocessor
+    /// removes.
+    pub removed: &'a [Span],
+    /// The syntax diagnostics of the block, in output order.
+    pub syntax: &'a [Diagnostic],
 }
 
 pub(crate) fn acc_title_missing(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
