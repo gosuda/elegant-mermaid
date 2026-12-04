@@ -8,43 +8,111 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 )
 
+// LiteralMark is written by DecodeEntities before each decoded character that the
+// styled-label reader could read as syntax; the reader shows the character after it as
+// text and drops the mark.
+const LiteralMark = '\uFDD0'
+
+const literalMark = string(LiteralMark)
+
 // DecodeEntities applies the label entity rule of spec/preprocessing.md: a Mermaid
 // entity code `#name;` or `#digits;` and an HTML character reference `&name;`,
-// `&#digits;`, or `&#xhex;` become their characters in one left-to-right pass, and a
-// decoded character is never read again.
+// `&#digits;`, or `&#xhex;` become their characters in one left-to-right pass, a
+// decoded character is never read again, and LiteralMark keeps a decoded character from
+// acting as label syntax.
 func DecodeEntities(text string) string {
-	if strings.IndexAny(text, "#&") < 0 {
+	if strings.IndexAny(text, "#&"+literalMark) < 0 {
 		return text
 	}
 	var out strings.Builder
 	out.Grow(len(text))
+	var openers []int
 	for i := 0; i < len(text); {
-		c := text[i]
-		if c != '#' && c != '&' {
-			out.WriteByte(c)
-			i++
-			continue
-		}
 		decoded, size := referenceAt(text[i:])
-		if size == 0 {
-			out.WriteByte(c)
+		switch {
+		case size > 0:
+			for _, r := range decoded {
+				if r == '<' {
+					openers = append(openers, out.Len())
+				} else if marksSyntax(r) {
+					out.WriteString(literalMark)
+				}
+				out.WriteRune(r)
+			}
+			i += size
+		case strings.HasPrefix(text[i:], literalMark):
+			out.WriteString(literalMark + literalMark)
+			i += len(literalMark)
+		default:
+			out.WriteByte(text[i])
 			i++
+		}
+	}
+	return markBreakTags(out.String(), openers)
+}
+
+func marksSyntax(r rune) bool {
+	return r == '*' || r == '_' || r == '$' || r == '\\' || r == LiteralMark
+}
+
+func markBreakTags(text string, openers []int) string {
+	var out strings.Builder
+	last, marked := 0, false
+	for _, at := range openers {
+		if !startsBreakTag(text[at:]) {
 			continue
 		}
-		out.WriteString(decoded)
-		i += size
+		out.WriteString(text[last:at])
+		out.WriteString(literalMark)
+		last, marked = at, true
+	}
+	if !marked {
+		return text
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+func startsBreakTag(text string) bool {
+	for _, tag := range []string{"<br>", "<br/>", "<br />"} {
+		if len(text) >= len(tag) && strings.EqualFold(text[:len(tag)], tag) {
+			return true
+		}
+	}
+	return false
+}
+
+// PlainText drops each LiteralMark and keeps the character after it, for text that
+// is shown without the styled-label reader.
+func PlainText(text string) string {
+	if !strings.Contains(text, literalMark) {
+		return text
+	}
+	var out strings.Builder
+	out.Grow(len(text))
+	for rest := text; rest != ""; {
+		before, after, found := strings.Cut(rest, literalMark)
+		out.WriteString(before)
+		if !found {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(after)
+		out.WriteString(after[:size])
+		rest = after[size:]
 	}
 	return out.String()
 }
 
 func referenceAt(text string) (string, int) {
-	if text[0] == '#' {
+	switch {
+	case text[0] == '#':
 		return mermaidCode(text)
-	}
-	if strings.HasPrefix(text, "&#") {
+	case strings.HasPrefix(text, "&#"):
 		return numericReference(text)
+	case text[0] == '&':
+		return namedReference(text)
 	}
-	return namedReference(text)
+	return "", 0
 }
 
 func mermaidCode(text string) (string, int) {

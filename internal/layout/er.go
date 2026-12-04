@@ -14,6 +14,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/measure"
 	ermodel "github.com/gosuda/elegant-mermaid/internal/model/er"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 )
 
 func FromER(m *ermodel.Model, profile scene.Profile, options scene.Options) (Input, []diag.Diagnostic) {
@@ -171,13 +172,15 @@ func erTableText(entity *ermodel.Entity) string {
 func erEncodeField(text string) string {
 	var out strings.Builder
 	out.Grow(len(text))
+	marked := false
 	for i := 0; i < len(text); {
 		c, size := utf8.DecodeRuneInString(text[i:])
-		if length, ok := erBreakLength(c, text[i+size:]); ok {
+		if length, ok := erBreakLength(c, text[i+size:]); ok && !marked {
 			out.WriteString("\\n")
 			i += size + length
 			continue
 		}
+		marked = c == syntax.LiteralMark && !marked
 		switch c {
 		case '\\':
 			out.WriteString("\\\\")

@@ -207,3 +207,18 @@ fn unmatched_and_escaped_dollars_do_not_disappear() {
         "escaped delimiter must not close emphasis"
     );
 }
+
+#[test]
+fn marked_characters_never_act_as_syntax() {
+    let source = "\u{fdd0}*b\u{fdd0}* \u{fdd0}<br>x $$y\u{fdd0}$$$ \u{fdd0}\\*s*";
+    assert_eq!(parse(source).lines.len(), 1, "a marked < must not break");
+    let runs = runs(source);
+    let text: String = runs.iter().map(|(text, _, _)| text.as_str()).collect();
+    assert_eq!(text, "*b* <br>x $$y$$$ \\s");
+    let styled: Vec<&str> = runs
+        .iter()
+        .filter(|(text, bold, italic)| *bold || *italic || text.starts_with("MATH:"))
+        .map(|(text, _, _)| text.as_str())
+        .collect();
+    assert_eq!(styled, ["s"], "only the source emphasis may style text");
+}

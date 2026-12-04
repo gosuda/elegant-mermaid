@@ -9,6 +9,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	emath "github.com/gosuda/elegant-mermaid/internal/math"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 )
 
 type StyledRun struct {
@@ -95,7 +96,9 @@ func styledDelimiter(s string, at int) string {
 
 func styledMathEnd(s string, at int) int {
 	for at < len(s) {
-		if styledControlSymbol(s, at) {
+		if styledMarked(s, at) {
+			return -1
+		} else if styledControlSymbol(s, at) {
 			at += 2
 		} else if strings.HasPrefix(s[at:], "$$") {
 			return at
@@ -107,9 +110,25 @@ func styledMathEnd(s string, at int) int {
 	return -1
 }
 
-func styledOpaqueEnd(s string, at int) int {
+func styledMarked(s string, at int) bool {
+	return strings.HasPrefix(s[at:], string(syntax.LiteralMark))
+}
+
+func styledLiteral(s string, at int) (start, end int) {
 	if styledEscape(s, at) {
-		return at + 2
+		return at + 1, at + 2
+	}
+	if !styledMarked(s, at) {
+		return 0, 0
+	}
+	start = at + utf8.RuneLen(syntax.LiteralMark)
+	_, size := utf8.DecodeRuneInString(s[start:])
+	return start, start + size
+}
+
+func styledOpaqueEnd(s string, at int) int {
+	if _, end := styledLiteral(s, at); end != 0 {
+		return end
 	}
 	if !strings.HasPrefix(s[at:], "$$") {
 		return at
@@ -167,8 +186,8 @@ type styledConstruct struct {
 }
 
 func styledConstructAt(text string, at int) styledConstruct {
-	if styledEscape(text, at) {
-		return styledConstruct{end: at + 2, start: at + 1, stop: at + 2}
+	if start, end := styledLiteral(text, at); end != 0 {
+		return styledConstruct{end: end, start: start, stop: end}
 	}
 	if size := styledBreak(text, at); size != 0 {
 		return styledConstruct{end: at + size, breakLine: true}
@@ -218,7 +237,7 @@ func (p *styledScanner) emit(text string, construct styledConstruct) {
 func styledNext(text string, at int, style styledToken) styledConstruct {
 	construct := styledConstructAt(text, at)
 	if construct.end != 0 {
-		if styledEscape(text, at) {
+		if _, end := styledLiteral(text, at); end != 0 {
 			construct.style = style
 		}
 		return construct

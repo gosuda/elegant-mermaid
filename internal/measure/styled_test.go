@@ -81,6 +81,25 @@ func TestStyledCrossSpanGraphemes(t *testing.T) {
 	}
 }
 
+func TestStyledMarkedCharactersStayText(t *testing.T) {
+	lines, err := StyledLines("\ufdd0*b\ufdd0* \ufdd0<br>x $$y\ufdd0$$$ \ufdd0\\*s*", 1000, CellMetric())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 1 || lines[0].Text != `*b* <br>x $$y$$$ \s` {
+		t.Fatalf("got %+v", lines)
+	}
+	var styled []string
+	for _, run := range lines[0].Runs {
+		if run.Bold || run.Italic || run.Math != nil {
+			styled = append(styled, run.Text)
+		}
+	}
+	if !reflect.DeepEqual(styled, []string{"s"}) {
+		t.Fatalf("styled runs %q; only the source emphasis may style text", styled)
+	}
+}
+
 func TestStyledLiteralEscapes(t *testing.T) {
 	for _, test := range []struct{ source, rendered string }{
 		{`a_b_c **unclosed`, `a_b_c **unclosed`},

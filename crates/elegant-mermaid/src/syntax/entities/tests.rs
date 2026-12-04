@@ -1,4 +1,4 @@
-use super::decode_entities;
+use super::{decode_entities, plain_text};
 
 #[test]
 fn decode_entities_cases() {
@@ -30,8 +30,33 @@ fn decode_entities_cases() {
         ("&#quot; &#foo;", "&\" &#foo;"),
         (r"\#quot; a\&amp; \\#35;", r#"\" a\& \\#"#),
         ("A & B #1 R&D;", "A & B #1 R&D;"),
+        (
+            "#42;b#42; &#95;i&#95;",
+            "\u{fdd0}*b\u{fdd0}* \u{fdd0}_i\u{fdd0}_",
+        ),
+        ("#36;#36;x#36;#36;", "\u{fdd0}$\u{fdd0}$x\u{fdd0}$\u{fdd0}$"),
+        (
+            "&lt;br&gt;x &lt;br/>y #lt;BR />z",
+            "\u{fdd0}<br>x \u{fdd0}<br/>y \u{fdd0}<BR />z",
+        ),
+        (
+            "&lt;b&gt; &lt;&lt;interface&gt;&gt; &lt;",
+            "<b> <<interface>> <",
+        ),
+        (r"#92;*s* \*", "\u{fdd0}\\*s* \\*"),
+        ("a\u{fdd0}b #64976;", "a\u{fdd0}\u{fdd0}b \u{fdd0}\u{fdd0}"),
     ];
     for (input, want) in cases {
         assert_eq!(decode_entities(input), want, "input {input:?}");
     }
+}
+
+#[test]
+fn plain_text_drops_marks() {
+    assert_eq!(
+        plain_text(&decode_entities("#42;b#42; &lt;br&gt;x \u{fdd0} end")),
+        "*b* <br>x \u{fdd0} end"
+    );
+    assert_eq!(plain_text("plain"), "plain");
+    assert_eq!(plain_text("x\u{fdd0}"), "x");
 }

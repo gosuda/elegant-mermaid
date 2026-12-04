@@ -23,10 +23,22 @@ func TestDecodeEntities(t *testing.T) {
 		{"ampersand before mermaid code", "&#quot; &#foo;", "&\" &#foo;"},
 		{"backslash stays", `\#quot; a\&amp; \\#35;`, `\" a\& \\#`},
 		{"plain text", "A & B #1 R&D;", "A & B #1 R&D;"},
+		{"decoded emphasis is marked", "#42;b#42; &#95;i&#95;", "\ufdd0*b\ufdd0* \ufdd0_i\ufdd0_"},
+		{"decoded math is marked", "#36;#36;x#36;#36;", "\ufdd0$\ufdd0$x\ufdd0$\ufdd0$"},
+		{"decoded break tag is marked", "&lt;br&gt;x &lt;br/>y #lt;BR />z", "\ufdd0<br>x \ufdd0<br/>y \ufdd0<BR />z"},
+		{"other decoded less-than is not marked", "&lt;b&gt; &lt;&lt;interface&gt;&gt; &lt;", "<b> <<interface>> <"},
+		{"decoded backslash is marked", `#92;*s* \*`, "\ufdd0\\*s* \\*"},
+		{"marks are marked", "a\ufdd0b #64976;", "a\ufdd0\ufdd0b \ufdd0\ufdd0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			require.Equal(t, c.want, DecodeEntities(c.in))
 		})
 	}
+}
+
+func TestPlainTextDropsMarks(t *testing.T) {
+	require.Equal(t, "*b* <br>x \ufdd0 end", PlainText(DecodeEntities("#42;b#42; &lt;br&gt;x \ufdd0 end")))
+	require.Equal(t, "plain", PlainText("plain"))
+	require.Equal(t, "x", PlainText("x\ufdd0"))
 }

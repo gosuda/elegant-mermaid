@@ -118,7 +118,7 @@ fn plain_labels_match_wrap_parity() -> Result<(), GeomError> {
         for (text, target) in cases {
             let plain = wrap(text, target, metric)?;
             let styled = styled_lines(text, target, metric)?;
-            let plain: Vec<_> = plain.iter().map(|l| (l.text, l.width)).collect();
+            let plain: Vec<_> = plain.iter().map(|l| (l.text.as_str(), l.width)).collect();
             let styled: Vec<_> = styled.iter().map(|l| (l.text.as_str(), l.width)).collect();
             assert_eq!(styled, plain, "plain parity for {text:?} at {target}");
         }

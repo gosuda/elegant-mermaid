@@ -1,16 +1,35 @@
 //! The label entity rule of `spec/preprocessing.md`: a Mermaid entity code `#name;` or
 //! `#digits;` and an HTML character reference `&name;`, `&#digits;`, or `&#xhex;` become
-//! their characters in one left-to-right pass, and a decoded character is never read again.
+//! their characters in one left-to-right pass, a decoded character is never read again,
+//! and [`LITERAL_MARK`] keeps a decoded character from acting as label syntax.
+
+/// Written before each decoded character that the styled-label reader could read as
+/// syntax; the reader shows the character after it as text and drops the mark.
+pub(crate) const LITERAL_MARK: char = '\u{FDD0}';
 
 pub(crate) fn decode_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut openers = Vec::new();
     let mut rest = text;
-    while let Some(at) = rest.find(['#', '&']) {
+    while let Some(at) = rest.find(['#', '&', LITERAL_MARK]) {
         let (plain, tail) = rest.split_at(at);
         out.push_str(plain);
+        if let Some(after) = tail.strip_prefix(LITERAL_MARK) {
+            out.push(LITERAL_MARK);
+            out.push(LITERAL_MARK);
+            rest = after;
+            continue;
+        }
         match reference(tail) {
             Some((size, value)) => {
-                out.push_str(&value);
+                for character in value.chars() {
+                    if character == '<' {
+                        openers.push(out.len());
+                    } else if marks_syntax(character) {
+                        out.push(LITERAL_MARK);
+                    }
+                    out.push(character);
+                }
                 rest = tail.get(size..).unwrap_or("");
             }
             None => {
@@ -20,6 +39,52 @@ pub(crate) fn decode_entities(text: &str) -> String {
         }
     }
     out.push_str(rest);
+    mark_break_tags(out, &openers)
+}
+
+fn marks_syntax(character: char) -> bool {
+    matches!(character, '*' | '_' | '$' | '\\' | LITERAL_MARK)
+}
+
+fn mark_break_tags(text: String, openers: &[usize]) -> String {
+    let breaks: Vec<usize> = openers
+        .iter()
+        .copied()
+        .filter(|&at| text.get(at..).is_some_and(starts_break_tag))
+        .collect();
+    if breaks.is_empty() {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + breaks.len() * LITERAL_MARK.len_utf8());
+    let mut last = 0;
+    for at in breaks {
+        out.push_str(text.get(last..at).unwrap_or(""));
+        out.push(LITERAL_MARK);
+        last = at;
+    }
+    out.push_str(text.get(last..).unwrap_or(""));
+    out
+}
+
+fn starts_break_tag(text: &str) -> bool {
+    ["<br>", "<br/>", "<br />"].iter().any(|tag| {
+        text.get(..tag.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(tag))
+    })
+}
+
+/// Drops each [`LITERAL_MARK`] and keeps the character after it, for text
+/// that is shown without the styled-label reader.
+pub(crate) fn plain_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        if character == LITERAL_MARK {
+            out.extend(characters.next());
+        } else {
+            out.push(character);
+        }
+    }
     out
 }
 

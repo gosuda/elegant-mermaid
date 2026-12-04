@@ -112,6 +112,24 @@ def styledControlSymbol (s : Array Char) (cursor : Nat) : Bool :=
     let n := c.toNat
     n ≥ 33 && n ≤ 126 && !isASCIIAlnum c
 
+/-- The mark that the entity decoder writes before a decoded character that this reader
+could read as syntax (preprocessing-181). -/
+def literalMark : Char := '\uFDD0'
+
+/-- End of a character shown as text at `cursor`, below `hi`: an escape, or the character
+after `literalMark`; a mark at `hi - 1` shows nothing. `cursor` when neither starts there. -/
+def styledLiteralEnd (s : Array Char) (cursor hi : Nat) : Nat :=
+  if styledEscape s cursor && cursor + 2 ≤ hi then
+    cursor + 2
+  else if cursor < hi && getChar s cursor == literalMark then
+    min (cursor + 2) hi
+  else
+    cursor
+
+/-- The text that a literal construct from `cursor` to `next` shows. -/
+def styledLiteralText (s : Array Char) (cursor next : Nat) : List Char :=
+  if next = cursor + 2 then [getChar s (cursor + 1)] else []
+
 /-- Underscore between two alphanumeric characters is intraword and literal. -/
 def styledIntraword (s : Array Char) (cursor : Nat) : Bool :=
   if cursor == 0 || cursor + 1 ≥ s.size then
@@ -167,6 +185,7 @@ where
     | 0, _ => none
     | fuel + 1, cursor =>
       if cursor ≥ s.size then none
+      else if getChar s cursor == literalMark then none
       else if styledControlSymbol s cursor then
         go fuel (cursor + 2)
       else if cursor + 1 < s.size && getChar s cursor == '$' && getChar s (cursor + 1) == '$' then
@@ -175,8 +194,8 @@ where
         go fuel (cursor + 1)
 
 def styledOpaqueEnd (s : Array Char) (cursor : Nat) : Nat :=
-  if styledEscape s cursor then
-    cursor + 2
+  if styledLiteralEnd s cursor s.size ≠ cursor then
+    styledLiteralEnd s cursor s.size
   else if !(cursor + 1 < s.size && getChar s cursor == '$' && getChar s (cursor + 1) == '$') then
     cursor
   else
@@ -231,15 +250,16 @@ where
           { text := slice s plain hi, bold := bold, italic := italic } :: runs
         else
           runs
-      else if styledEscape s cursor && cursor + 2 ≤ hi then
+      else if styledLiteralEnd s cursor hi ≠ cursor then
+        let next := styledLiteralEnd s cursor hi
         let runs1 :=
           if plain < cursor then
             { text := slice s plain cursor, bold := bold, italic := italic } :: runs
           else
             runs
-        let escChar := getChar s (cursor + 1)
-        let runs2 := { text := [escChar], bold := bold, italic := italic } :: runs1
-        go fuel (cursor + 2) (cursor + 2) runs2
+        let shown := styledLiteralText s cursor next
+        let runs2 := if shown.isEmpty then runs1 else { text := shown, bold := bold, italic := italic } :: runs1
+        go fuel next next runs2
       else if cursor + 1 < hi && getChar s cursor == '$' && getChar s (cursor + 1) == '$' then
         match styledMathEnd s (cursor + 2) with
         | some close =>
@@ -275,15 +295,16 @@ where
           else
             runs
         (finalRuns, regions)
-      else if styledEscape s cursor && cursor + 2 ≤ s.size then
+      else if styledLiteralEnd s cursor s.size ≠ cursor then
+        let next := styledLiteralEnd s cursor s.size
         let runs1 :=
           if plain < cursor then
             { text := slice s plain cursor, bold := false, italic := false } :: runs
           else
             runs
-        let escChar := getChar s (cursor + 1)
-        let runs2 := { text := [escChar], bold := false, italic := false } :: runs1
-        go fuel (cursor + 2) (cursor + 2) runs2 regions
+        let shown := styledLiteralText s cursor next
+        let runs2 := if shown.isEmpty then runs1 else { text := shown, bold := false, italic := false } :: runs1
+        go fuel next next runs2 regions
       else
         let brLen := styledBreakLen s cursor
         if brLen ≠ 0 && cursor + brLen ≤ s.size then
