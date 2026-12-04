@@ -225,6 +225,7 @@ _parity-one FILE:
     works layout --profile cell "$f" || exit 1
     works layout --stage model "$f" || exit 1
     works render -e svg "$f" || exit 1
+    works render -e svg --svg-text paths "$f" || exit 1
     works render -e text --charset unicode --color never "$f" || exit 1
     works render -e text --charset ascii --color never "$f" || exit 1
 

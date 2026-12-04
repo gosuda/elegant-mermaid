@@ -2,6 +2,7 @@ package raster
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/gosuda/elegant-mermaid/internal/geom"
@@ -12,6 +13,21 @@ import (
 type interval struct {
 	x0, x1 int64
 	empty  bool
+}
+
+func TestFallbackAlembicImpliedPointTruncates(t *testing.T) {
+	data, err := fonts.ReadFile(scenelink.SymbolsRegularFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ok := fallbackFace(scenelink.SymbolsRegularFile, data).GlyphByRune('⚗')
+	if !ok {
+		t.Fatal("U+2697 does not load from Noto Sans Symbols")
+	}
+	want := scenelink.Command{Op: scenelink.OpQuadTo, Points: [3][2]int32{{560, 727}, {610, 698}}}
+	if !slices.Contains(g.Commands, want) {
+		t.Fatalf("no quad to the truncated implied point %v in %v", want, g.Commands)
+	}
 }
 
 func TestFallbackMixedLabelHasInk(t *testing.T) {
