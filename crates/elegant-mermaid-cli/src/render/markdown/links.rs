@@ -5,6 +5,9 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+#[path = "simple_fold.rs"]
+mod simple_fold;
+
 pub(crate) fn alt_text(title: &str) -> String {
     if title.is_empty() {
         return "diagram".into();
@@ -70,13 +73,10 @@ fn relative_link(target: &Path, parent: &Path, fold_case: bool) -> io::Result<St
 /// resolved paths keep their spelling for filesystem operations. An
 /// ordinary drive prefix matches its verbatim form by drive letter;
 /// anything else must already be identical, except that the Windows rule
-/// folds normal-component case like Go's `filepath.Rel` (`sameWord` is
-/// `strings.EqualFold`). Two characters match when they are equal, when
-/// their single-character lowercase forms match, or when their
-/// single-character uppercase forms match; multi-character expansions
-/// never match, so `İ` still differs from `i`. Missing components keep
-/// their supplied spelling, so the fold decides whether `NEW` still
-/// names the `new` ancestor.
+/// folds normal components with Go's `strings.EqualFold`, which
+/// `filepath.Rel` uses as `sameWord`. Missing components keep their
+/// supplied spelling, so the fold decides whether `NEW` still names the
+/// `new` ancestor.
 fn same_component(left: &Component, right: &Component, fold_case: bool) -> bool {
     if left == right {
         return true;
@@ -86,56 +86,62 @@ fn same_component(left: &Component, right: &Component, fold_case: bool) -> bool 
             same_drive(left.kind(), right.kind())
         }
         (Component::Normal(left), Component::Normal(right)) if fold_case => {
-            fold_component_name(left, right)
+            equal_fold(left.as_encoded_bytes(), right.as_encoded_bytes())
         }
         _ => false,
     }
 }
 
-/// Fold a prospective component name the way Go's `strings.EqualFold`
-/// folds a path element: ASCII bytes compare without case, and valid
-/// UTF-8 compares character by character with single-character case
-/// mappings. Names that are not valid UTF-8 keep the ASCII rule only,
-/// so two distinct undecodable names never compare equal.
-fn fold_component_name(left: &OsStr, right: &OsStr) -> bool {
-    let left = left.as_encoded_bytes();
-    let right = right.as_encoded_bytes();
-    if left.eq_ignore_ascii_case(right) {
+/// Go's `strings.EqualFold` over encoded bytes. Both engines carry Windows
+/// names as WTF-8, so a lone surrogate reaches both as the same ill-formed
+/// bytes.
+fn equal_fold(left: &[u8], right: &[u8]) -> bool {
+    let mut left = go_runes(left);
+    let mut right = go_runes(right);
+    loop {
+        match (left.next(), right.next()) {
+            (None, None) => return true,
+            (Some(left), Some(right)) if same_orbit(left, right) => {}
+            _ => return false,
+        }
+    }
+}
+
+/// Decode like Go's `range` over a string: each well-formed sequence gives
+/// its scalar, and each byte of an ill-formed sequence gives U+FFFD.
+fn go_runes(bytes: &[u8]) -> impl Iterator<Item = char> + '_ {
+    bytes.utf8_chunks().flat_map(|chunk| {
+        chunk
+            .valid()
+            .chars()
+            .chain(chunk.invalid().iter().map(|_| char::REPLACEMENT_CHARACTER))
+    })
+}
+
+/// The per-rune test of Go's `strings.EqualFold`: equal scalars, or the
+/// larger one on the smaller one's `unicode.SimpleFold` orbit. The step
+/// climbs an orbit and wraps once at its top, so the walk from the smaller
+/// scalar meets the larger one before the wrap or never. Go's ASCII
+/// shortcuts give the same answers as the walk, so only the walk remains.
+fn same_orbit(left: char, right: char) -> bool {
+    if left == right {
         return true;
     }
-    let (Ok(left), Ok(right)) = (std::str::from_utf8(left), std::str::from_utf8(right)) else {
-        return false;
-    };
-    left.chars().count() == right.chars().count()
-        && left
-            .chars()
-            .zip(right.chars())
-            .all(|(a, b)| fold_char(a, b))
-}
-
-/// Whether two characters name the same letter under single-character
-/// case mappings. Expansions such as `İ` to `i̇` never match.
-fn fold_char(left: char, right: char) -> bool {
-    left == right
-        || single_fold(left, right, char::to_lowercase)
-        || single_fold(left, right, char::to_uppercase)
-}
-
-/// Whether one round of a case mapping sends both characters to the
-/// same single character.
-fn single_fold<F, I>(left: char, right: char, fold: F) -> bool
-where
-    F: Fn(char) -> I,
-    I: Iterator<Item = char>,
-{
-    let mut left = fold(left);
-    let mut right = fold(right);
-    match (left.next(), right.next()) {
-        (Some(first), Some(second)) => {
-            first == second && left.next().is_none() && right.next().is_none()
-        }
-        _ => false,
+    let (low, high) = (left.min(right), left.max(right));
+    let mut next = simple_fold(low);
+    while next != low && next < high {
+        next = simple_fold(next);
     }
+    next == high
+}
+
+/// Go's `unicode.SimpleFold`: the next scalar on the case-fold orbit, or
+/// the scalar itself when nothing folds with it. The table is generated
+/// from the Go toolchain, so both engines fold with the same Unicode data.
+fn simple_fold(scalar: char) -> char {
+    simple_fold::SIMPLE_FOLD
+        .binary_search_by_key(&scalar, |&(from, _)| from)
+        .map_or(scalar, |at| simple_fold::SIMPLE_FOLD[at].1)
 }
 
 /// Whether two Windows prefixes name the same drive by letter.
@@ -372,49 +378,77 @@ mod tests {
 
     #[test]
     fn missing_ancestors_fold_case_like_go_windows_rel() -> std::io::Result<()> {
-        let directory = TestDir::new()?;
-        let host = probe_path(&directory.0, &["new", "out.md"]);
-        let artifact = probe_path(&directory.0, &["NEW", "assets", "out-1.svg"]);
-        assert!(!directory.0.join("new").exists());
-        assert!(!directory.0.join("NEW").exists());
-        let target = super::resolved_target(&artifact)?;
-        let parent =
-            super::resolved_directory(host.parent().ok_or(std::io::ErrorKind::IsADirectory)?)?;
-        assert_eq!(
-            super::relative_link(&target, &parent, true)?,
-            "assets/out-1.svg"
-        );
-        assert_eq!(
-            super::relative_link(&target, &parent, false)?,
-            "../NEW/assets/out-1.svg"
-        );
+        for (host_ancestor, asset_ancestor, literal) in [
+            ("new", "NEW", "../NEW/assets/out-1.svg"),
+            ("\u{3f4}", "\u{3d1}", "../%CF%91/assets/out-1.svg"),
+        ] {
+            let directory = TestDir::new()?;
+            let host = probe_path(&directory.0, &[host_ancestor, "out.md"]);
+            let artifact = probe_path(&directory.0, &[asset_ancestor, "assets", "out-1.svg"]);
+            assert!(!directory.0.join(host_ancestor).exists());
+            assert!(!directory.0.join(asset_ancestor).exists());
+            let target = super::resolved_target(&artifact)?;
+            let parent =
+                super::resolved_directory(host.parent().ok_or(std::io::ErrorKind::IsADirectory)?)?;
+            assert_eq!(
+                super::relative_link(&target, &parent, true)?,
+                "assets/out-1.svg"
+            );
+            assert_eq!(super::relative_link(&target, &parent, false)?, literal);
+        }
         Ok(())
     }
 
     #[test]
     fn windows_component_folding_matches_go_equal_fold() {
         use std::path::Component;
+        let same = |left: &str, right: &str, fold_case| {
+            let left = Component::Normal(std::ffi::OsStr::new(left));
+            let right = Component::Normal(std::ffi::OsStr::new(right));
+            super::same_component(&left, &right, fold_case)
+        };
         // Each expectation is cross-checked against Go's strings.EqualFold.
         for (left, right, expected) in [
             ("Ä", "ä", true),
-            ("K", "k", true),
+            ("\u{212a}", "k", true),
             ("ſ", "s", true),
             ("ſ", "S", true),
+            ("\u{390}", "\u{1fd3}", true),
+            ("\u{fb05}", "\u{fb06}", true),
+            ("ı", "I", false),
+            ("ı", "i", false),
             ("İ", "i", false),
+            ("İ", "I", false),
             ("new", "NEW", true),
             ("new", "NEW2", false),
         ] {
-            let left = Component::Normal(std::ffi::OsStr::new(left));
-            let right = Component::Normal(std::ffi::OsStr::new(right));
+            assert_eq!(same(left, right, true), expected, "{left:?} vs {right:?}");
+        }
+        let theta = ["\u{398}", "\u{3b8}", "\u{3d1}", "\u{3f4}"];
+        for left in theta {
+            for right in theta {
+                assert!(same(left, right, true), "{left:?} vs {right:?}");
+            }
+        }
+        assert!(!same("Ä", "ä", false));
+    }
+
+    #[test]
+    fn windows_folding_decodes_ill_formed_bytes_like_go() {
+        // Go decodes each ill-formed byte as U+FFFD before folding.
+        let cases: [(&[u8], &[u8], bool); 4] = [
+            (b"\xed\xa0\x80", b"\xed\xb0\x80", true),
+            (b"\xff", "\u{fffd}".as_bytes(), true),
+            (b"\xe2\x82", b"\xff\xff", true),
+            (b"\xe2\x82", "\u{fffd}".as_bytes(), false),
+        ];
+        for (left, right, expected) in cases {
             assert_eq!(
-                super::same_component(&left, &right, true),
+                super::equal_fold(left, right),
                 expected,
                 "{left:?} vs {right:?}"
             );
         }
-        let upper = Component::Normal(std::ffi::OsStr::new("Ä"));
-        let lower = Component::Normal(std::ffi::OsStr::new("ä"));
-        assert!(!super::same_component(&upper, &lower, false));
     }
 
     #[cfg(unix)]

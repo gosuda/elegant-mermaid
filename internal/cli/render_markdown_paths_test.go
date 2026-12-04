@@ -157,18 +157,26 @@ func TestRenderMarkdownMissingPrefixStillRejectsLaterFile(t *testing.T) {
 }
 
 func TestRenderMarkdownMissingAncestorsDifferingOnlyByCase(t *testing.T) {
-	t.Chdir(writeLintFiles(t, map[string]string{
-		"input.md": "```mermaid\n" + markdownFirst + "```\n",
-	}))
-	requireMarkdownSuccess(t, "render", "input.md", "-o", "new/out.md", "-a", "NEW/assets")
-	// Windows filepath.Rel folds component case, so the missing NEW ancestor
-	// still names the new directory; other platforms keep both spellings.
-	want := "![diagram](../NEW/assets/out-1.svg)\n"
-	if runtime.GOOS == "windows" {
-		want = "![diagram](assets/out-1.svg)\n"
-	}
-	requireMarkdownText(t, "new/out.md", want)
-	if !strings.HasPrefix(readText(t, "NEW/assets/out-1.svg"), "<svg") {
-		t.Fatal("asset was not written through the supplied spelling")
+	for _, tc := range []struct{ host, asset, literal string }{
+		{"new", "NEW", "../NEW/assets/out-1.svg"},
+		{"\u03f4", "\u03d1", "../%CF%91/assets/out-1.svg"},
+	} {
+		t.Run(tc.asset, func(t *testing.T) {
+			t.Chdir(writeLintFiles(t, map[string]string{
+				"input.md": "```mermaid\n" + markdownFirst + "```\n",
+			}))
+			requireMarkdownSuccess(t, "render", "input.md", "-o", tc.host+"/out.md", "-a", tc.asset+"/assets")
+			// Windows filepath.Rel folds components with strings.EqualFold, so
+			// the missing asset ancestor still names the host directory; other
+			// platforms keep both spellings.
+			want := "![diagram](" + tc.literal + ")\n"
+			if runtime.GOOS == "windows" {
+				want = "![diagram](assets/out-1.svg)\n"
+			}
+			requireMarkdownText(t, tc.host+"/out.md", want)
+			if !strings.HasPrefix(readText(t, tc.asset+"/assets/out-1.svg"), "<svg") {
+				t.Fatal("asset was not written through the supplied spelling")
+			}
+		})
 	}
 }

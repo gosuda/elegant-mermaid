@@ -30,7 +30,11 @@ func buildExtras(in *inputs) ([]outFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := []outFile{tokens, palette}
+	fold, err := simpleFoldOutput()
+	if err != nil {
+		return nil, err
+	}
+	files := []outFile{tokens, palette, fold}
 	if readme != nil {
 		files = append(files, outFile{path: "README.md", content: readme})
 	}
