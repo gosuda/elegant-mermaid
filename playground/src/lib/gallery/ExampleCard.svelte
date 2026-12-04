@@ -170,6 +170,13 @@ onMount(() => {
     max-width: none;
   }
 
+  .stage-scroll.compare[data-fit='true'] img {
+    width: 100%;
+    height: auto;
+    max-height: min(60vh, 520px);
+    object-fit: contain;
+  }
+
   figcaption {
     padding-top: var(--sp-2);
     color: var(--emd-muted);
