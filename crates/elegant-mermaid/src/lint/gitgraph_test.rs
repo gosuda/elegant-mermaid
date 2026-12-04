@@ -107,3 +107,24 @@ fn no_commits_trigger_and_non_trigger() {
         }
     }
 }
+
+#[test]
+fn checkout_before_branch() {
+    for (source, expected) in [
+        (
+            "gitGraph\n  commit\n  checkout dev\n  branch dev\n  merge dev2\n  branch dev2\n",
+            2,
+        ),
+        (
+            "gitGraph\n  commit\n  checkout zz\n  branch dev\n  checkout dev\n  checkout main\n",
+            0,
+        ),
+    ] {
+        let config = crate::LintConfig {
+            select: vec!["gitgraph/checkout-before-branch".to_owned()],
+            ..Default::default()
+        };
+        let got = crate::lint(&crate::parse(source), &config);
+        assert_eq!(got.len(), expected, "{source}: {got:?}");
+    }
+}

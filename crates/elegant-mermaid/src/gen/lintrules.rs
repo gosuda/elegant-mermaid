@@ -1492,6 +1492,18 @@ pub(crate) const LINT_RULES: &[LintRule] = &[
         reason: "",
     },
     LintRule {
+        code: "gitgraph/checkout-before-branch",
+        severity: "warning",
+        summary: "a checkout or merge names a branch before its branch line",
+        help: "Move the branch line above the first checkout or merge that names the branch.",
+        rationale: "Mermaid creates a branch at its branch line. A checkout or merge that names the branch earlier fails, although the diagram declares the branch.",
+        fix_safety: "none",
+        aliases: &[],
+        source: "own",
+        status: "adopted",
+        reason: "",
+    },
+    LintRule {
         code: "eventmodeling/undefined-frame",
         severity: "error",
         summary: "a relation names a frame id that no frame declares",

@@ -1,0 +1,11 @@
+checkout-before-branch.mmd:3:14: warning[gitgraph/checkout-before-branch]: branch develop is used before its branch line
+  |
+3 |     checkout develop
+  |              ^~~~~~~
+  = help: Move the branch line above the first checkout or merge that names the branch.
+  = note: branch created here at checkout-before-branch.mmd:5:12
+
+checkout-before-branch.mmd:3:14: error[gitgraph/unknown-branch]: branch develop does not exist
+  |
+3 |     checkout develop
+  |              ^~~~~~~

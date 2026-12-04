@@ -239,6 +239,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "gitgraph/checkout-before-branch" if block.kind == Some("gitgraph") => {
+            if let Some(crate::model::Resolved::Gitgraph(m)) = model {
+                super::gitgraph::checkout_before_branch(block, m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let mindmap_diagnostics = |row: &LintRule| match row.code {
