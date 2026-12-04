@@ -307,13 +307,11 @@ fn slot_span(
     prefix: &[i64],
     i: usize,
     width: usize,
-    x0: i64,
 ) -> Result<i64, GeomError> {
-    let x1 = add(
-        ctx.start,
-        scaled(prefix[i + width], ctx.size, ctx.inter.upem)?,
-    )?;
-    x1.checked_sub(x0).ok_or(GeomError::Overflow)
+    let consumed = prefix[i + width]
+        .checked_sub(prefix[i])
+        .ok_or(GeomError::Overflow)?;
+    scaled(consumed, ctx.size, ctx.inter.upem)
 }
 
 fn sequence_plan<'a>(ctx: &RunContext<'a>, scalars: &[u32], i: usize) -> Option<GlyphPlan<'a>> {
@@ -392,13 +390,13 @@ fn place_glyph(
     match plan_glyph(ctx, scalars, i) {
         GlyphPlan::Slot { width, loaded } => {
             let x0 = origin(ctx, prefix, i)?;
-            let slot = slot_span(ctx, prefix, i, width, x0)?;
+            let slot = slot_span(ctx, prefix, i, width)?;
             fallback::place_into(out, &loaded, ctx.size, x0, slot, ctx.baseline, ctx.italic)?;
             Ok(width)
         }
         GlyphPlan::Centered { commands } => {
             let x0 = origin(ctx, prefix, i)?;
-            let slot = slot_span(ctx, prefix, i, 2, x0)?;
+            let slot = slot_span(ctx, prefix, i, 2)?;
             let natural = scaled(
                 advance_units(ctx.weight, scalars[i]),
                 ctx.size,

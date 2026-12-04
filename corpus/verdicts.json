@@ -10754,6 +10754,11 @@
     "kind": "ishikawa",
     "message": ""
   },
+  "corpus/journey/maid/valid/fallback-slot-after-fractional-prefix.mmd": {
+    "accept": true,
+    "kind": "journey",
+    "message": ""
+  },
   "corpus/journey/mermaid-rs-renderer/benches~fixtures~expanded~journey_onboarding.mmd": {
     "accept": true,
     "kind": "journey",
