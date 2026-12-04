@@ -198,20 +198,32 @@ async function update(block: Block): Promise<void> {
   }
 }
 
+function wrap(outer: Element, host: HTMLElement): void {
+  outer.replaceWith(host);
+  host.append(outer);
+}
+
 function hostOf(outer: Element): HTMLElement {
   if (outer instanceof HTMLElement && SHADOW_HOSTS.has(outer.localName) && outer.shadowRoot === null) {
     return outer;
   }
   const host = document.createElement('div');
   host.className = 'emd-diagram';
-  outer.replaceWith(host);
-  host.append(outer);
+  wrap(outer, host);
   return host;
+}
+
+/** Whether the page took the block out of the `div` that wraps it. */
+function outOfHost(block: Block): boolean {
+  return block.host !== block.outer && block.outer.parentNode !== block.host;
 }
 
 function adopt(element: Element): void {
   const known = blocks.get(element);
   if (known !== undefined) {
+    if (outOfHost(known)) {
+      wrap(known.outer, known.host);
+    }
     live.add(known);
     void update(known);
     return;
@@ -242,9 +254,15 @@ export function run(root: ParentNode = document): void {
   }
 }
 
-/** Forgets the blocks that left the document, so a page that replaces its diagrams does not keep the old ones. */
+/**
+ * Forgets the blocks that left the document and removes the wrapper of a block taken out of it, so a page that
+ * replaces its diagrams does not keep the old ones.
+ */
 function prune(): void {
   for (const block of live) {
+    if (outOfHost(block)) {
+      block.host.remove();
+    }
     if (!block.host.isConnected) {
       live.delete(block);
     }
