@@ -493,15 +493,9 @@ fn rule_diagnostics(
         }
         _ => Vec::new(),
     };
-    let gantt_diagnostics = |row: &LintRule| match row.code {
-        "gantt/duplicate-task-id" | "gantt/undefined-dependency" | "gantt/empty-section"
-            if block.kind == Some("gantt") =>
-        {
-            if let Some(crate::model::Resolved::Gantt(m)) = model {
-                super::gantt::run(m, row)
-            } else {
-                Vec::new()
-            }
+    let gantt_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Gantt(m)) if block.kind == Some("gantt") => {
+            super::gantt::run(m, block.header, row)
         }
         _ => Vec::new(),
     };
