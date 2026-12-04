@@ -194,6 +194,34 @@ const svg = await renderSvg("flowchart LR\n  A --> B\n");
 
 The library surface is described in [`spec/library-surface.md`](spec/library-surface.md).
 
+## Use it in a web page
+
+The browser package in [`web/`](web) runs the Rust engine as WebAssembly in the browser. Add one script tag, and it renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` block of the page as SVG. mermaid.js renders the same blocks, so a page that uses mermaid.js can switch by changing its script tag:
+
+```html
+<script type="module" src="https://gosuda.github.io/elegant-mermaid/web/auto.js"></script>
+
+<pre class="mermaid">
+flowchart LR
+  A[Write] --> B[Render]
+</pre>
+```
+
+The script also renders blocks that the page adds later, and renders a block again when its text changes. A block with an error shows its diagnostics in place of the diagram. The default theme follows the light or dark setting of the reader. Set options on a block, or on the script tag for every block, with `data-emd-theme`, `data-emd-format="text"`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width`. With `data-emd-worker="false"` on the script tag, the engine runs on the main thread instead of in a Web Worker. The [live example](https://gosuda.github.io/elegant-mermaid/live) shows each case.
+
+To call the engine from your own code, import the ES module from the same folder:
+
+```js
+import { init, render, fix } from "https://gosuda.github.io/elegant-mermaid/web/index.js";
+
+await init(); // a Web Worker; init({ worker: false }) runs on the main thread and answers synchronously
+const { ok, svg, diagnostics } = await render("flowchart LR\n  A --> B\n");
+const { text } = await render("flowchart LR\n  A --> B\n", { format: "text", charset: "ascii" });
+const { source, applied } = await fix("flowchart LR\n  A -> B\n");
+```
+
+The output is byte for byte the output of `emd render`, `emd check`, `emd lint`, and `emd lint --fix`. The copy on GitHub Pages follows the main branch. To pin a version, run `just web-package` and host `web/dist` yourself. The package is not on npm yet; [`web/README.md`](web/README.md) lists the options and results.
+
 ## Diagram kinds
 
 The registry in [`spec/data/kinds.json`](spec/data/kinds.json) defines these kind IDs:

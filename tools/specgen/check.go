@@ -19,6 +19,7 @@ var allowedRecipes = []string{
 	"oracle", "parity", "kernel-diff", "validate", "lean-parity", "quality",
 	"theme-check", "d3-check", "fuzz-smoke", "playground-check",
 	"playground-e2e", "wasm-parity", "markdown-parity", "markdown-paths",
+	"web-check", "web-e2e",
 }
 
 var upstreamDetectorIDs = []string{

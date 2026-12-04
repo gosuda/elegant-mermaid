@@ -1,0 +1,40 @@
+{
+  "name": "elegant-mermaid-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Render, check, lint, and fix Mermaid diagrams in the browser with the elegant-mermaid WebAssembly engine.",
+  "license": "Apache-2.0 AND OFL-1.1 AND Unicode-3.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gosuda/elegant-mermaid.git",
+    "directory": "web"
+  },
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "default": "./dist/auto.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/auto.js"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3"
+  }
+}

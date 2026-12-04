@@ -86,9 +86,11 @@ playground-check:
     pnpm --dir playground check
     pnpm --dir playground exec vitest run
 
-# Prerender the browser application, including its worker assets
-playground-build: build playground-wasm
+# Prerender the browser application, including its worker assets and the browser package for the live example
+playground-build: build playground-wasm web-package
     node playground/scripts/initial-text.mjs
+    rm -rf playground/static/web
+    cp -R web/dist playground/static/web
     pnpm --dir playground build
 
 # Playground end-to-end tests in Playwright against the built site
@@ -96,6 +98,27 @@ playground-e2e: playground-build
     pnpm --dir playground install --frozen-lockfile
     pnpm --dir playground exec playwright test
     PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'
+
+# Build the browser package into web/dist: the TypeScript modules, the Rust WebAssembly engine, the Inter fonts, and the notices
+web-package:
+    pnpm --dir web install --frozen-lockfile
+    cargo build --locked --release --target wasm32-unknown-unknown -p elegant-mermaid-wasm
+    rm -rf web/dist
+    pnpm --dir web exec tsc -p tsconfig.build.json
+    wasm-bindgen --target web --no-typescript --out-dir web/dist/wasm --out-name elegant_mermaid_wasm "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/elegant_mermaid_wasm.wasm"
+    mkdir -p web/dist/fonts
+    cp spec/data/fonts/Inter-Regular.woff2 spec/data/fonts/Inter-SemiBold.woff2 spec/data/fonts/LICENSE.txt web/dist/fonts/
+    cp LICENSE NOTICE THIRD_PARTY_NOTICES.md web/dist/
+
+# Browser package checks: Biome and the TypeScript types of the package and its tests
+web-check:
+    pnpm --dir web install --frozen-lockfile
+    pnpm --dir web exec biome check .
+    pnpm --dir web check
+
+# Browser package tests in Playwright: the ESM API against the native CLI, and the drop-in script on fixture pages
+web-e2e: build web-package
+    pnpm --dir web exec playwright test
 
 # Lean build with warnings as errors, then the proof hygiene audit
 proofs: proofs-build proofs-audit
@@ -369,6 +392,8 @@ verify:
     just wasm-parity
     just playground-check
     just playground-e2e
+    just web-check
+    just web-e2e
     just layered-random-check
     just kernel-diff
     just validate
