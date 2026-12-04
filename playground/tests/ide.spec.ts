@@ -15,6 +15,26 @@ async function setSource(page: Page, text: string): Promise<void> {
   await page.keyboard.insertText(text);
 }
 
+async function faultRustLint(page: Page, mode: 'invalid' | 'different'): Promise<void> {
+  await page.route(/elegant_mermaid_wasm\.js(?:\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const script = await response.text();
+    const declaration = 'export function emdCall(';
+    expect(script).toContain(declaration);
+    const body = `${script.replace(declaration, 'function nativeEmdCall(')}
+export function emdCall(op, source, optionsJson) {
+  if (op === 'lint' && ${mode === 'invalid' ? 'true' : 'false'}) return 'invalid-json';
+  if (op === 'lint' && ${mode === 'different' ? 'true' : 'false'}) {
+    const answer = JSON.parse(nativeEmdCall(op, source, optionsJson));
+    for (const diagnostic of answer.diagnostics) diagnostic.message += ' Rust difference';
+    return JSON.stringify(answer);
+  }
+  return nativeEmdCall(op, source, optionsJson);
+}`;
+    await route.fulfill({ response, body });
+  });
+}
+
 test('broken source gets exact inline and gutter diagnostics with rich hover explanations', async ({ page }) => {
   await openPlayground(page);
   await setSource(page, BROKEN_SOURCE);
@@ -31,6 +51,26 @@ test('broken source gets exact inline and gutter diagnostics with rich hover exp
   await expect(tooltip).toContainText('Add the closing bracket');
   await expect(tooltip).toContainText('rationale:');
   await expect(page.getByTestId('diagnostics-parity')).toHaveCount(0);
+});
+
+test('an unreadable lint response reports failure instead of a clean source', async ({ page }) => {
+  await faultRustLint(page, 'invalid');
+  await openPlayground(page);
+
+  await expect(page.getByTestId('diagnostics-error')).toContainText(
+    'The Rust engine could not check this source: unreadable response.',
+  );
+  await expect(page.getByText('Diagnostics unavailable.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No problems found.', { exact: true })).toHaveCount(0);
+});
+
+test('different current lint diagnostics show a parity warning', async ({ page }) => {
+  await faultRustLint(page, 'different');
+  await openPlayground(page);
+  await setSource(page, SAFE_FIX_SOURCE);
+
+  await expect(page.getByTestId('diagnostics-parity')).toContainText('Engine diagnostic parity warning');
+  await expect(page.locator('.problem[data-code="flowchart/arrow-invalid"]')).toHaveCount(2);
 });
 
 test('ControlOrMeta+. applies only the selected diagnostic safe fix', async ({ page }) => {
@@ -84,7 +124,9 @@ test('F8 and Shift+F8 navigate next and previous problems', async ({ page }) => 
 test('ControlOrMeta+Enter renders immediately and the status bar reports both engines', async ({ page }) => {
   await openPlayground(page);
   await setSource(page, 'flowchart LR\n Immediate --> Render');
+  await expect(page.locator('.cm-line')).toHaveCount(2);
   await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.locator('.cm-line')).toHaveCount(2);
 
   const status = page.getByRole('contentinfo', { name: 'Playground status' });
   await expect(status.locator('[data-engine="go"]')).toContainText('Go ready');

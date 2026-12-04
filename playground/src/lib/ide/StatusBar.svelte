@@ -63,13 +63,8 @@ function duration(milliseconds: number | null): string {
     font-variant-numeric: tabular-nums;
   }
 
-  .engine-status[data-state='error'] strong,
-  [data-severity='error'] {
+  .engine-status[data-state='error'] strong {
     color: var(--emd-error);
-  }
-
-  [data-severity='warning'] {
-    color: var(--emd-warning);
   }
 
   .engine-status[data-state='ready'] strong {

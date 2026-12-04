@@ -101,7 +101,7 @@ const theme = EditorView.theme({
   '.cm-lintPoint-info:after': { borderBottomColor: 'var(--emd-accent)' },
 });
 
-const ideKeys = Prec.high(
+const ideKeys = Prec.highest(
   keymap.of([
     {
       key: 'Mod-s',

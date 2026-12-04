@@ -7,8 +7,8 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 - wasm-interface-01: Both engines MUST expose one entry `emdCall(op, source, optionsJson) -> responseJson`, so the page never branches on the engine. [just wasm-parity]
 - wasm-interface-02: The Go engine MUST define `emdCall` as a global function through `syscall/js` in `cmd/emd-wasm/main.go`, and it MUST then block with `select {}`. [just wasm-parity]
 - wasm-interface-03: The Rust crate `elegant-mermaid-wasm` MUST export `emdCall` with `#[wasm_bindgen(js_name = emdCall)]`. [just wasm-parity]
-- wasm-interface-04: `op` MUST be one of `check`, `lint`, `fix`, `render_svg`, `render_text`, `layout`, `version`. [just wasm-parity]
-- wasm-interface-05: `source` MUST be the Mermaid text, passed unchanged. [just wasm-parity]
+- wasm-interface-04: `op` MUST be one of `check`, `lint`, `fix`, `explain`, `render_svg`, `render_text`, `layout`, `version`. [just wasm-parity]
+- wasm-interface-05: `source` MUST be the Mermaid text, passed unchanged, except for `explain`, where it MUST be the diagnostic code. [just wasm-parity]
 
 ## Options
 
@@ -39,24 +39,25 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 
 - wasm-interface-13: `output` MUST equal the stdout of the CLI command of this section for the same input, byte for byte. [just wasm-parity]
 - wasm-interface-14: Wasm-parity MUST compare `output` with the native binaries. [just wasm-parity]
-- wasm-interface-15: Each command MUST read `source` from stdin with `INPUT` omitted, except `check` and `lint`, which MUST take `-`, and the command MUST match its row of this table: [just wasm-parity]
+- wasm-interface-15: Each command MUST read `source` from stdin with `INPUT` omitted, except `check` and `lint`, which MUST take `-`; `explain` MUST instead pass `source` as CODE. The command MUST match its row of this table: [just wasm-parity]
 
   |Op|CLI command|
   |---|---|
   |`check`|`emd check --output-format json -`, where stdin is reported with the path `<stdin>`|
   |`lint`|`emd lint --output-format json -`, with an `emd.json` holding `{"lint": OPTIONS.lint}` in the working directory|
   |`fix`|`emd lint --fix -`, plus `--unsafe-fixes` when `max` is `unsafe`, with the same `emd.json`; its stdout is the fixed source|
+  |`explain`|`emd explain CODE`, where CODE is `source`|
   |`render_svg`|`emd render -e svg -t THEME`, plus `-b BACKGROUND` when `background` is not `null` and `--width N` when `max_width` is not `null`|
   |`render_text`|`emd render -e text --charset CHARSET --color never -t THEME`, plus `--width N` when `max_width` is not `null`|
   |`layout`|`emd layout --profile PROFILE --stage STAGE`|
   |`version`|`emd --version`|
 
 - wasm-interface-16: Wasm-parity MUST run each command in an empty temporary directory, so that no ambient `emd.json` applies. [just wasm-parity]
-- wasm-interface-17: `ok` MUST be `true` when no diagnostic has severity `error` for `check` and `lint`, MUST be always `true` for `fix` and `version`, and MUST be `true` when the CLI command exits 0 for `render_svg`, `render_text`, and `layout`. [just wasm-parity]
+- wasm-interface-17: `ok` MUST be `true` when no diagnostic has severity `error` for `check` and `lint`, MUST be always `true` for `fix` and `version`, MUST be `true` when CODE is known for `explain`, and MUST be `true` when the CLI command exits 0 for `render_svg`, `render_text`, and `layout`. [just wasm-parity]
 - wasm-interface-18: `output` for `check` and `lint` MUST be the stdout even when `ok` is `false`, because their stdout is the diagnostics. [just wasm-parity]
 - wasm-interface-19: `output` for `fix` MUST always be the fixed source. [just wasm-parity]
-- wasm-interface-20: `output` for `render_svg`, `render_text`, and `layout` MUST be `""` when `ok` is `false`. [just wasm-parity]
-- wasm-interface-21: `diagnostics` MUST be `files[0].diagnostics` from `emd check --output-format json -` on the same source for `check`, `render_svg`, `render_text`, and `layout`; from `emd lint --output-format json -` for `lint`; and from `emd lint --output-format json -` run on the fixed source for `fix`; and it MUST be `[]` for `version`. [just wasm-parity]
+- wasm-interface-20: `output` for `explain`, `render_svg`, `render_text`, and `layout` MUST be `""` when `ok` is `false`. [just wasm-parity]
+- wasm-interface-21: `diagnostics` MUST be `files[0].diagnostics` from `emd check --output-format json -` on the same source for `check`, `render_svg`, `render_text`, and `layout`; from `emd lint --output-format json -` for `lint`; and from `emd lint --output-format json -` run on the fixed source for `fix`; and it MUST be `[]` for `explain` and `version`. [just wasm-parity]
 
 ## Worker protocol
 
@@ -69,5 +70,5 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 - wasm-interface-28: A call message MUST carry `{id, revision, op, source, optionsJson}`, and the reply MUST carry the same `id` and `revision` and the response string. [just playground-check]
 - wasm-interface-29: Requests MUST be debounced by 150 ms. [just playground-check]
 - wasm-interface-30: The page MUST keep a revision counter and MUST drop a response that is older than the newest request, so the displayed revision never goes backwards. [just playground-check]
-- wasm-interface-31: The wasm-parity script `playground/scripts/wasm-parity.mjs` MUST load both `.wasm` files, Go through `wasm_exec.js` and Rust through the generated module initialised from bytes, MUST run `check`, `render_text`, and `layout` on every tenth corpus file in sorted order, and MUST compare four ways: Go wasm with `bin/emd-go`, Rust wasm with `bin/emd-rs`, and the two wasm engines with each other. [just wasm-parity]
-- wasm-interface-32: Those four outputs MUST be byte-identical for every compared file. [just wasm-parity]
+- wasm-interface-31: The wasm-parity script `playground/scripts/wasm-parity.mjs` MUST load both `.wasm` files, Go through `wasm_exec.js` and Rust through the generated module initialised from bytes, MUST run `check`, `lint`, `render_text`, and `layout` on every tenth corpus file in sorted order, MUST compare `explain` for a registry fixture, and MUST compare four ways: Go wasm with `bin/emd-go`, Rust wasm with `bin/emd-rs`, and the two wasm engines with each other. [just wasm-parity]
+- wasm-interface-32: Those four outputs MUST be byte-identical for every compared file and fixture. [just wasm-parity]

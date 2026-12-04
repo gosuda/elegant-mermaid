@@ -80,6 +80,7 @@ let svgUrls = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 let editor: ReturnType<typeof Editor> | undefined = $state();
 let activeProblem = $state(-1);
 let renderTimes = $state<Record<EngineId, number | null>>({ go: null, rust: null });
+let diagnosticErrors = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 const explanations = new Map<string, Promise<string>>();
 const tabButtons: (HTMLButtonElement | undefined)[] = [];
 
@@ -104,6 +105,18 @@ const merged = $derived.by<MergedDiagnostic[]>(() => {
   );
 });
 
+const diagnosticsError = $derived.by(() => {
+  for (const id of selected) {
+    const failure = diagnosticErrors[id];
+    if (failure !== null) {
+      return failure;
+    }
+    if (snapshots[id].state === 'error') {
+      return `The ${ENGINE_NAME[id]} engine could not check this source: ${snapshots[id].message}.`;
+    }
+  }
+  return null;
+});
 const diagnosticsChecking = $derived.by(() => {
   const job = issued;
   if (issuedEmpty || job === null || job.source !== source) {
@@ -112,6 +125,7 @@ const diagnosticsChecking = $derived.by(() => {
   return selected.some(
     (id) =>
       snapshots[id].state !== 'error' &&
+      diagnosticErrors[id] === null &&
       (views[id].diagnostics === null || views[id].diagnostics.source !== job.source),
   );
 });
@@ -119,6 +133,7 @@ const diagnosticsParityWarning = $derived(
   engineChoice === 'both' &&
     snapshots.go.state === 'ready' &&
     snapshots.rust.state === 'ready' &&
+    diagnosticsError === null &&
     !diagnosticsChecking &&
     !issuedEmpty &&
     !diagnosticsMatch(views.go.diagnostics, views.rust.diagnostics),
@@ -175,12 +190,18 @@ function accept(id: EngineId, job: Job, op: AnswerOp, raw: string): void {
   }
 }
 
-function acceptLint(id: EngineId, job: Job, raw: string): void {
+function acceptLint(id: EngineId, job: Job, raw: string, failureMessage = 'unreadable response'): void {
   if (!guard.accept(job.revision)) {
     return;
   }
   const response = parseResponse(raw);
-  views[id].diagnostics = { diagnostics: response?.diagnostics ?? [], source: job.source };
+  if (response === null) {
+    diagnosticErrors[id] = `The ${ENGINE_NAME[id]} engine could not check this source: ${failureMessage}.`;
+    views[id].diagnostics = null;
+    return;
+  }
+  diagnosticErrors[id] = null;
+  views[id].diagnostics = { diagnostics: response.diagnostics, source: job.source };
 }
 
 async function dispatch(id: EngineId, job: Job): Promise<void> {
@@ -202,9 +223,9 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
   const lint = (async () => {
     try {
       acceptLint(id, job, await client.call('lint', job.source, '{}', job.revision));
-    } catch {
+    } catch (error) {
       if (snapshots[id].state === 'ready') {
-        acceptLint(id, job, '');
+        acceptLint(id, job, '', error instanceof Error ? error.message : String(error));
       }
     }
   })();
@@ -224,8 +245,10 @@ function issueRevision(): void {
   activeProblem = -1;
   for (const id of ENGINE_IDS) {
     renderTimes[id] = null;
+    diagnosticErrors[id] = null;
     views[id].revision = revision;
     views[id].answers = {};
+    views[id].diagnostics = null;
   }
   if (job.source === '') {
     return;
@@ -576,6 +599,7 @@ onMount(() => {
         activeIndex={activeProblem}
         checking={diagnosticsChecking}
         parityWarning={diagnosticsParityWarning}
+        error={diagnosticsError}
         {fixDisabled}
         onselect={selectDiagnostic}
         onnavigate={navigateProblem}

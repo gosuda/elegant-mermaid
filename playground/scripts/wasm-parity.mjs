@@ -13,6 +13,7 @@ const binaries = { 'emd-go': join(root, 'bin', 'emd-go'), 'emd-rs': join(root, '
 
 const OPS = [
   { name: 'check', args: ['check', '--output-format', 'json', '-'] },
+  { name: 'lint', args: ['lint', '--output-format', 'json', '-'] },
   {
     name: 'render_text',
     args: ['render', '-e', 'text', '--charset', 'unicode', '--color', 'never', '-t', 'elegant-light'],

@@ -6,6 +6,7 @@ interface Props {
   activeIndex: number;
   checking: boolean;
   parityWarning: boolean;
+  error: string | null;
   fixDisabled: boolean;
   onselect: (index: number) => void;
   onnavigate: (direction: -1 | 1) => void;
@@ -13,8 +14,18 @@ interface Props {
   onfixall: () => void;
 }
 
-let { items, activeIndex, checking, parityWarning, fixDisabled, onselect, onnavigate, onquickfix, onfixall }: Props =
-  $props();
+let {
+  items,
+  activeIndex,
+  checking,
+  parityWarning,
+  error,
+  fixDisabled,
+  onselect,
+  onnavigate,
+  onquickfix,
+  onfixall,
+}: Props = $props();
 
 const errors = $derived(items.filter((item) => item.diagnostic.severity === 'error').length);
 const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'warning').length);
@@ -39,8 +50,14 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
     </p>
   {/if}
 
+  {#if error !== null}
+    <p class="parity engine-error" role="alert" data-testid="diagnostics-error">{error}</p>
+  {/if}
+
   {#if checking}
     <p class="quiet" aria-busy="true">Checking the current source…</p>
+  {:else if error !== null && items.length === 0}
+    <p class="quiet">Diagnostics unavailable.</p>
   {:else if items.length === 0}
     <p class="quiet">No problems found.</p>
   {:else}
@@ -160,17 +177,10 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
   }
 
   .severity {
+    color: var(--emd-fg);
     font-size: 14px;
     font-weight: 600;
     text-transform: capitalize;
-  }
-
-  [data-severity='error'] .severity {
-    color: var(--emd-error);
-  }
-
-  [data-severity='warning'] .severity {
-    color: var(--emd-warning);
   }
 
   code {
@@ -201,6 +211,10 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
     padding: var(--sp-2);
     border-left: var(--sp-1) solid var(--emd-warning);
     background: var(--emd-surface);
+  }
+
+  .engine-error {
+    border-left-color: var(--emd-error);
   }
 
   @media (min-width: 640px) {

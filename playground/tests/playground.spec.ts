@@ -546,7 +546,7 @@ test.describe('contrast', () => {
           `${element.tagName.toLowerCase()}.${element.className} "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const problems: string[] = [];
         const textSelector =
-          'h1, h2, h3, p, legend, label, button, select, [role=tab], pre, code, dt, dd, .cm-line, .cm-gutterElement';
+          'h1, h2, h3, p, legend, label, button, select, [role=tab], pre, code, dt, dd, .cm-line, .cm-gutterElement, .severity, .counts span, .engine-status > span';
         for (const element of document.querySelectorAll(textSelector)) {
           const hasText = [...element.childNodes].some(
             (child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '',
