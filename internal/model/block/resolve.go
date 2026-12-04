@@ -222,7 +222,7 @@ func (r *resolver) composite(parent *Block, st *syn.BlockStatement, reference in
 		block.ID, block.Label, block.Span, block.SizeSpan, block.IDSpan = named.ID, named.Label, named.Span, named.SizeSpan, named.IDSpan
 		r.checkWidth(block, reference)
 	} else {
-		block.ID = r.generate("block", r.anonymous)
+		block.ID, block.IDSpan = r.generate("block", r.anonymous), st.Keyword.Span
 		r.anonymous++
 	}
 	if r.database[block.ID] == nil {

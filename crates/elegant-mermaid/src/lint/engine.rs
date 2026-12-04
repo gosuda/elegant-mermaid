@@ -290,6 +290,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "block/columns-overflow" if block.kind == Some("block") => {
+            if let Some(crate::model::Resolved::Block(m)) = model {
+                super::block::columns_overflow(block.source, m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let eventmodeling_diagnostics = |row: &LintRule| match row.code {

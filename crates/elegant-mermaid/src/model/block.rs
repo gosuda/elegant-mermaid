@@ -486,6 +486,7 @@ impl Resolver {
             self.check_width(&block, reference);
         } else {
             block.id = self.generate("block", self.anonymous);
+            block.id_span = st.keyword.span;
             self.anonymous += 1;
         }
         let id = block.id.clone();

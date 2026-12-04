@@ -1228,6 +1228,18 @@ pub(crate) const LINT_RULES: &[LintRule] = &[
         reason: "",
     },
     LintRule {
+        code: "block/columns-overflow",
+        severity: "warning",
+        summary: "the blocks on one line need more columns than columns allows",
+        help: "Raise columns, or put each row of blocks on its own line.",
+        rationale: "A block diagram fills each row with as many blocks as columns allows and wraps the rest onto the next row, whatever their source lines. A line whose blocks need more columns renders as more than one row, which rarely matches the source.",
+        fix_safety: "none",
+        aliases: &[],
+        source: "own",
+        status: "adopted",
+        reason: "",
+    },
+    LintRule {
         code: "architecture/no-elements",
         severity: "warning",
         summary: "architecture diagram declares no services, groups, or junctions",
