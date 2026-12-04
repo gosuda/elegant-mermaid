@@ -1,0 +1,10 @@
+label-double-in-double.mmd:2:27: warning[er/label-double-in-double]: A double-quoted name or label contains another double quote
+  |
+2 |   CUSTOMER ||--o{ ORDER : "places "many""
+  |                           ^~~~~~~~~~~~~~~
+  = help: Write an inner double quote as #quot;, for example A ||--o{ B : "has #quot;many#quot;".
+
+label-double-in-double.mmd:2:36: error[er/unknown-statement]: unknown statement many
+  |
+2 |   CUSTOMER ||--o{ ORDER : "places "many""
+  |                                    ^~~~~~

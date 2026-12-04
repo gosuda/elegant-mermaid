@@ -11,10 +11,6 @@ use super::common::Block;
 /// The nonblank lines whose first nonblank byte the preprocessor keeps, as
 /// `(start, end)` without the line ending: frontmatter, directives, and
 /// comment lines are left out.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn code_lines(b: &Block<'_>) -> Vec<(usize, usize)> {
     let bytes = b.source.as_bytes();
     super::suppression::lines(b.source)
@@ -27,10 +23,6 @@ pub(crate) fn code_lines(b: &Block<'_>) -> Vec<(usize, usize)> {
 }
 
 /// Whether the byte lies in the frontmatter, a directive, or a comment line.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn removed_at(b: &Block<'_>, pos: usize) -> bool {
     b.removed
         .iter()
@@ -39,10 +31,6 @@ pub(crate) fn removed_at(b: &Block<'_>, pos: usize) -> bool {
 
 /// The start of the first error-severity syntax diagnostic whose span
 /// starts in `from..to`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn error_start_in(b: &Block<'_>, from: usize, to: usize) -> Option<usize> {
     b.syntax
         .iter()
@@ -235,10 +223,6 @@ pub(crate) fn nonstandard_space(c: char) -> Option<&'static str> {
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn safe_fix(title: &str, edits: Vec<Edit>) -> Fix {
     Fix {
         title: title.to_owned(),
@@ -247,10 +231,6 @@ pub(crate) fn safe_fix(title: &str, edits: Vec<Edit>) -> Fix {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the text rules of the lint lanes call it")
-)]
 pub(crate) fn replace_edit(start: usize, end: usize, text: &str) -> Edit {
     Edit {
         span: Span { start, end },

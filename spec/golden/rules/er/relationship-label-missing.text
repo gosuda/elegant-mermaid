@@ -1,0 +1,10 @@
+relationship-label-missing.mmd:2:3: warning[er/relationship-label-missing]: A relationship has no label
+  |
+2 |   CUSTOMER ||--o{ ORDER
+  |   ^~~~~~~~~~~~~~~~~~~~~
+  = help: End the relationship with a colon and a label, for example A ||--o{ B : places, or write : "" for an empty label.
+
+relationship-label-missing.mmd:2:24: error[er/unexpected-token]: unexpected �, expected one of: COLON
+  |
+2 |   CUSTOMER ||--o{ ORDER
+  |                        ^

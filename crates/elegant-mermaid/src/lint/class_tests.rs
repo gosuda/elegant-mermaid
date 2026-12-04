@@ -52,3 +52,56 @@ fn no_duplicate_methods() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn text_rules() {
+    const TYPO: &str = "class/relation-arrow-typo";
+    const GENERICS: &str = "class/angle-generics";
+    const UNDEFINED: &str = "class/undefined-class";
+    crate::lint::sequence::check_text_cases(&[
+        (
+            TYPO,
+            "classDiagram\nA <|-- B\nA --> B\nA -- B\nmy-class ..|> other.name\n",
+            0,
+            "",
+        ),
+        (TYPO, "classDiagram\nA -o B\n", 1, "classDiagram\nA --o B\n"),
+        (
+            TYPO,
+            "classDiagram\nA \"1\" *- \"many\" B\n",
+            1,
+            "classDiagram\nA \"1\" *-- \"many\" B\n",
+        ),
+        (
+            TYPO,
+            "classDiagram\nA <| -- B\nA -- * C\n",
+            2,
+            "classDiagram\nA <|-- B\nA --* C\n",
+        ),
+        (TYPO, "classDiagram\nA -- > B\nnote for A \"x <- y\n", 1, ""),
+        (
+            GENERICS,
+            "classDiagram\nclass A<<interface>>\nclass B~T~\nclass C<D<E>>\n",
+            0,
+            "",
+        ),
+        (
+            GENERICS,
+            "classDiagram\nclass Map<K, V>\n",
+            1,
+            "classDiagram\nclass Map~K, V~\n",
+        ),
+        (
+            UNDEFINED,
+            "classDiagram\nclass A:::x\nclass B:::default\nclass C:::z\nclassDef x fill:#f00\nclassDef y,z fill:#0f0\n",
+            0,
+            "",
+        ),
+        (
+            UNDEFINED,
+            "classDiagram\nclass A\ncssClass \"A\" missing\n",
+            1,
+            "",
+        ),
+    ]);
+}

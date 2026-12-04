@@ -1,0 +1,5 @@
+undefined-class.mmd:6:13: warning[state/undefined-class]: A style class is applied but no classDef defines it
+  |
+6 |   class Busy cold
+  |             ^~~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.

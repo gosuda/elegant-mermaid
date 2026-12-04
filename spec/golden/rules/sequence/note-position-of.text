@@ -1,0 +1,11 @@
+note-position-of.mmd:3:8: warning[sequence/note-position-of]: A note position left or right has no of
+  |
+3 |   note right A: hi
+  |        ^~~~~
+  = help: Write note left of A or note right of A.
+  = fix: Replace right with right of
+
+note-position-of.mmd:3:8: error[sequence/unexpected-token]: unexpected right A, expected one of: left_of, over, right_of
+  |
+3 |   note right A: hi
+  |        ^~~~~~~

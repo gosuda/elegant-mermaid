@@ -3,6 +3,9 @@ package lint
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/gosuda/elegant-mermaid/internal/diag"
 	model "github.com/gosuda/elegant-mermaid/internal/model/sequence"
 	syntax "github.com/gosuda/elegant-mermaid/internal/syntax/sequence"
 )
@@ -74,4 +77,43 @@ func TestSequenceDuplicateParticipant(t *testing.T) {
 			}
 		}
 	}
+}
+
+type umlTextCase struct {
+	code, source string
+	want         int
+	fixed        string
+}
+
+func checkUMLTextCases(t *testing.T, cases []umlTextCase) {
+	t.Helper()
+	for _, tc := range cases {
+		got := withCode(LintSource([]byte(tc.source), Config{}).Diagnostics, tc.code)
+		require.Len(t, got, tc.want, "%s: %q", tc.code, tc.source)
+		want := tc.fixed
+		if want == "" {
+			want = tc.source
+		}
+		after, _ := ApplyFixes([]byte(tc.source), Config{}, diag.FixSafe)
+		require.Equal(t, want, string(after), "%s: %q", tc.code, tc.source)
+	}
+}
+
+func TestSequenceTextRules(t *testing.T) {
+	const colon, unclosed, noteOf = "sequence/message-colon-missing", "sequence/block-unclosed", "sequence/note-position-of"
+	checkUMLTextCases(t, []umlTextCase{
+		{colon, "sequenceDiagram\nA->>B: hi\n", 0, ""},
+		{colon, "sequenceDiagram\nloop A->>B\nA->>B: x\nend\n", 0, ""},
+		{colon, "sequenceDiagram\nNote over A: x->>y\n", 0, ""},
+		{colon, "sequenceDiagram\nA->>B hi\n", 1, ""},
+		{colon, "sequenceDiagram\nparticipant Bob Smith\nA->>Bob Smith\n", 1, ""},
+		{colon, "sequenceDiagram\nA->>B: x\nA-)+B ping\n", 1, "sequenceDiagram\nA->>B: x\nA-)+B: ping\n"},
+		{colon, "sequenceDiagram\nmy-service->>B", 1, "sequenceDiagram\nmy-service->>B:"},
+		{unclosed, "sequenceDiagram\nloop a\nA->>B: x\nend\n", 0, ""},
+		{unclosed, "sequenceDiagram\nloop a\nA->>B: x", 1, "sequenceDiagram\nloop a\nA->>B: x\nend"},
+		{unclosed, "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n", 1, "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n\tend\r\n"},
+		{unclosed, "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n", 1, "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\nend\n"},
+		{noteOf, "sequenceDiagram\nnote right of A: x\nnote over A: y\n", 0, ""},
+		{noteOf, "sequenceDiagram\nNOTE Left A: x\n", 1, "sequenceDiagram\nNOTE Left of A: x\n"},
+	})
 }

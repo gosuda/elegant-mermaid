@@ -1,0 +1,11 @@
+message-colon-missing.no-text.mmd:2:11: warning[sequence/message-colon-missing]: A message has no colon before its text
+  |
+2 |   Alice->>Bob
+  |           ^~~
+  = help: Put a colon after the target participant, for example A->>B: text, or end the line with A->>B: for a message with no text.
+  = fix: Insert : after Bob
+
+message-colon-missing.no-text.mmd:2:14: error[sequence/unexpected-token]: unexpected �, expected one of: TXT
+  |
+2 |   Alice->>Bob
+  |              ^

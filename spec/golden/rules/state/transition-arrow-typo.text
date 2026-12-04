@@ -1,0 +1,11 @@
+transition-arrow-typo.mmd:3:8: warning[state/transition-arrow-typo]: A transition uses the single arrow ->
+  |
+3 |   Idle -> Running : start
+  |        ^~
+  = help: Write the transition arrow as -->, for example A --> B.
+  = fix: Replace -> with -->
+
+transition-arrow-typo.mmd:3:8: error[state/unexpected-token]: unexpected -, expected one of: NL, STRUCT_STOP
+  |
+3 |   Idle -> Running : start
+  |        ^

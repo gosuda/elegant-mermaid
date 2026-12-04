@@ -31,5 +31,49 @@
     "aliases": [],
     "source": "mermaid-lint:er-standalone-entity",
     "status": "adopted"
+  },
+  {
+    "code": "er/label-double-in-double",
+    "severity": "warning",
+    "summary": "A double-quoted name or label contains another double quote",
+    "help": "Write an inner double quote as #quot;, for example A ||--o{ B : \"has #quot;many#quot;\".",
+    "rationale": "The first inner quote ends the quoted text, so the rest of the line is a syntax error.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "er/relationship-typo",
+    "severity": "warning",
+    "summary": "A relationship has a single line character between its cardinalities",
+    "help": "Write the line as -- for an identifying or .. for a non-identifying relationship, for example A ||--o{ B : has.",
+    "rationale": "A single - or . between two cardinality markers is a syntax error, so the relationship is not drawn; doubling the typed character is the only reading.",
+    "fix_safety": "safe",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "er/relationship-label-missing",
+    "severity": "warning",
+    "summary": "A relationship has no label",
+    "help": "End the relationship with a colon and a label, for example A ||--o{ B : places, or write : \"\" for an empty label.",
+    "rationale": "The relationship grammar requires a label after a colon, so a relationship without one is a syntax error and is not drawn.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "er/attribute-name-space",
+    "severity": "warning",
+    "summary": "An attribute name contains a space",
+    "help": "Join the words of the attribute name with underscores, for example string first_name.",
+    "rationale": "An attribute is a type followed by one name, so a second word is read as the start of another attribute and the entity block fails to parse.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
   }
 ]
