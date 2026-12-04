@@ -1,0 +1,155 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { cli } from './cli.js';
+
+/** The element that holds the shadow root of a block: the block itself, or the `div` that wraps a `pre`. */
+function host(page: Page, id: string): Locator {
+  return page.locator(`#${id}[data-emd-state], [data-emd-state]:has(> #${id})`);
+}
+
+async function svgStyle(block: Locator): Promise<string> {
+  return block.locator('svg style').evaluate((style) => style.textContent ?? '');
+}
+
+test.describe('the drop-in script', () => {
+  test('renders every mermaid.js block and the Markdown fence on the page', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    const titles = {
+      'pre-block': 'Mermaid flowchart diagram',
+      'div-block': 'Mermaid sequence diagram',
+      fence: 'Mermaid pie diagram',
+      themed: 'Mermaid flowchart diagram',
+    };
+    for (const [id, title] of Object.entries(titles)) {
+      const block = host(page, id);
+      await expect(block).toHaveAttribute('data-emd-state', 'rendered');
+      await expect(block.locator('svg')).toHaveCount(1);
+      await expect(block.locator('svg title')).toHaveText(title);
+      await expect(block).not.toHaveAttribute('aria-busy', 'true');
+    }
+    await expect(host(page, 'pre-block').getByRole('document')).toHaveAccessibleName('Mermaid flowchart diagram');
+    expect(await svgStyle(host(page, 'themed'))).toContain('.emd-bg{fill:#0d1117}');
+    const fill = (id: string) =>
+      host(page, id)
+        .locator('svg rect.emd-bg')
+        .evaluate((rect) => getComputedStyle(rect).fill);
+    expect(await fill('pre-block')).toBe('rgb(252, 252, 253)');
+    expect(await fill('themed')).toBe('rgb(13, 17, 23)');
+    const text = host(page, 'text-block');
+    await expect(text).toHaveAttribute('data-emd-state', 'rendered');
+    expect(await text.locator('pre[part=diagram]').evaluate((pre) => pre.textContent)).toBe(
+      cli(
+        ['render', '-e', 'text', '--charset', 'ascii', '--color', 'never', '-t', 'elegant-light'],
+        'flowchart LR\n  A --> B\n',
+      ),
+    );
+    expect(await page.locator('#pre-block').evaluate((pre) => pre.textContent)).toBe(
+      'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done]\n',
+    );
+    await expect(page.locator('#pre-block')).toBeHidden();
+  });
+
+  test('shows the diagnostics of a broken block inline', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    const broken = host(page, 'broken');
+    await expect(broken).toHaveAttribute('data-emd-state', 'error');
+    const problem = broken.getByRole('region', { name: 'This diagram did not render: 1 error.' });
+    await expect(problem).toBeVisible();
+    await expect(problem.getByRole('listitem')).toHaveCount(1);
+    await expect(problem.locator('[part=heading]')).toHaveText(
+      'Error flowchart/unclosed-node-bracket at line 2, column 4',
+    );
+    await expect(problem.locator('[part=message]')).toHaveText('node bracket [ is never closed');
+    await expect(problem.locator('[part=excerpt]')).toHaveText('2 |   A[Start --> B');
+    await expect(problem.locator('mark')).toHaveText('[Start --> B');
+    await expect(problem.locator('[part=help]')).toHaveText(
+      'Help: Add the closing bracket that matches the opening bracket.',
+    );
+    await expect(host(page, 'bad-option')).toHaveAttribute('data-emd-state', 'error');
+    await expect(host(page, 'bad-option').getByRole('region')).toHaveAccessibleName(
+      'data-emd-format must be svg or text, not "png".',
+    );
+  });
+
+  test('renders blocks added later and follows edits to a rendered block', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    await expect(host(page, 'div-block')).toHaveAttribute('data-emd-state', 'rendered');
+    const events = page.evaluate(
+      () =>
+        new Promise<{ ok: boolean; codes: string[] }>((resolve) => {
+          document.addEventListener('emd-render', (event) => {
+            if (event instanceof CustomEvent && event.target instanceof Element && event.target.id === 'late') {
+              resolve({
+                ok: event.detail.ok,
+                codes: event.detail.diagnostics.map(({ code }: { code: string }) => code),
+              });
+            }
+          });
+        }),
+    );
+    await page.evaluate(() => {
+      const late = document.createElement('div');
+      late.className = 'mermaid';
+      late.id = 'late';
+      late.textContent = 'flowchart TD\n  Late --> Arrival\n';
+      document.querySelector('main')?.append(late);
+    });
+    expect(await events).toEqual({ ok: true, codes: [] });
+    await expect(host(page, 'late').locator('svg')).toContainText('Arrival');
+    await page.evaluate(() => {
+      const block = document.getElementById('div-block');
+      if (block !== null) {
+        block.textContent = 'flowchart LR\n  Edited --> Again\n';
+      }
+    });
+    await expect(host(page, 'div-block').locator('svg')).toContainText('Edited');
+    await expect(host(page, 'div-block').locator('svg title')).toHaveText('Mermaid flowchart diagram');
+    await page.evaluate(() => document.getElementById('div-block')?.setAttribute('data-emd-format', 'text'));
+    await expect(host(page, 'div-block').locator('pre[part=diagram]')).toContainText('Edited');
+  });
+
+  test('follows the light or dark colour scheme unless a theme is set', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('tests/fixtures/drop-in.html');
+    const auto = host(page, 'pre-block');
+    await expect(auto).toHaveAttribute('data-emd-state', 'rendered');
+    expect(await svgStyle(auto)).toContain('.emd-bg{fill:#fcfcfd}');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => svgStyle(auto)).toContain('.emd-bg{fill:#111113}');
+    expect(await svgStyle(host(page, 'themed'))).toContain('.emd-bg{fill:#0d1117}');
+    const nord = /\.emd-bg\{fill:#[0-9a-f]+\}/.exec(
+      cli(['render', '-e', 'svg', '-t', 'nord'], 'flowchart LR\n  A --> B\n'),
+    );
+    expect(nord?.[0]).toMatch(/^\.emd-bg/);
+    await page.evaluate(() => document.querySelector('script[src$="auto.js"]')?.setAttribute('data-emd-theme', 'nord'));
+    await expect.poll(() => svgStyle(auto)).toContain(nord?.[0] ?? '');
+    expect(await svgStyle(host(page, 'themed'))).toContain('.emd-bg{fill:#0d1117}');
+  });
+
+  test('loads from another origin and reads options from its script tag', async ({ page }) => {
+    await page.goto('tests/fixtures/cross-origin.html');
+    const block = host(page, 'pre-block');
+    await expect(block).toHaveAttribute('data-emd-state', 'rendered');
+    expect(await svgStyle(block)).toContain('.emd-bg{fill:#0d1117}');
+  });
+
+  test('renders on the main thread when the script tag asks for it', async ({ page }) => {
+    let workers = 0;
+    page.on('worker', () => {
+      workers += 1;
+    });
+    await page.goto('tests/fixtures/main-thread.html');
+    await expect(host(page, 'div-block')).toHaveAttribute('data-emd-state', 'rendered');
+    await expect(host(page, 'div-block').locator('svg')).toHaveCount(1);
+    expect(workers).toBe(0);
+  });
+
+  test('shows an inline message when the engine cannot load', async ({ page }) => {
+    await page.context().route('**/elegant_mermaid_wasm_bg.wasm', (route) => route.abort());
+    await page.goto('tests/fixtures/drop-in.html');
+    const block = host(page, 'pre-block');
+    await expect(block).toHaveAttribute('data-emd-state', 'error');
+    await expect(block.getByRole('region')).toHaveAccessibleName(
+      /^elegant-mermaid could not load its WebAssembly engine: /,
+    );
+  });
+});

@@ -395,7 +395,9 @@ jobs:
         with:
           node-version: "26.13.1"
           cache: "pnpm"
-          cache-dependency-path: "playground/pnpm-lock.yaml"
+          cache-dependency-path: |
+            playground/pnpm-lock.yaml
+            web/pnpm-lock.yaml
       - name: "Install playground packages"
         id: "packages"
         run: "pnpm --dir playground install --frozen-lockfile"
@@ -408,6 +410,9 @@ jobs:
       - name: "Run browser unit tests"
         if: "!cancelled() && steps.packages.outcome == 'success'"
         run: "pnpm --dir playground exec vitest run"
+      - name: "Check the web package"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "just web-check"
       - name: "Download the native engines"
         id: "engines-download"
         if: "!cancelled() && needs.build.result == 'success' && steps.packages.outcome == 'success'"
@@ -434,6 +439,7 @@ jobs:
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
           just playground-wasm
+          just web-package
           just --no-deps playground-build
       - name: "Check native and WebAssembly parity"
         if: "!cancelled() && steps.build.outcome == 'success'"
@@ -462,12 +468,17 @@ jobs:
       - name: "Test the development worker"
         if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
         run: "PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'"
+      - name: "Test the web package"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
+        run: "just --no-deps web-e2e"
       - name: "Upload browser failure traces"
         if: "failure()"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
           name: "playground-traces"
-          path: "playground/test-results"
+          path: |
+            playground/test-results
+            web/test-results
           if-no-files-found: "ignore"
           retention-days: 7
 

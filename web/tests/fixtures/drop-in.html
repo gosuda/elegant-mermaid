@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>elegant-mermaid drop-in fixture</title>
+    <script type="module" src="../../dist/auto.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>elegant-mermaid drop-in fixture</h1>
+      <pre class="mermaid" id="pre-block">flowchart LR
+  A[Start] --&gt; B{Choice}
+  B --&gt;|yes| C[Done]
+</pre>
+      <div class="mermaid" id="div-block">
+        sequenceDiagram
+          Alice-&gt;&gt;Bob: Hello
+      </div>
+      <pre id="fence"><code class="language-mermaid">pie
+  "Go" : 2
+  "Rust" : 3
+</code></pre>
+      <pre class="mermaid" id="text-block" data-emd-format="text" data-emd-charset="ascii">flowchart LR
+  A --&gt; B
+</pre>
+      <div class="mermaid" id="themed" data-emd-theme="github-dark">flowchart LR
+  A --&gt; B</div>
+      <pre class="mermaid" id="broken">flowchart LR
+  A[Start --&gt; B
+</pre>
+      <pre class="mermaid" id="bad-option" data-emd-format="png">flowchart LR
+  A --&gt; B
+</pre>
+    </main>
+  </body>
+</html>

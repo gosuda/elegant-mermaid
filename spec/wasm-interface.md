@@ -1,6 +1,6 @@
 # WebAssembly interface
 
-This file fixes the single entry point that both WebAssembly engines expose, the shape of its request and response, and the worker protocol that the playground uses to call it.
+This file fixes the single entry point that both WebAssembly engines expose, the shape of its request and response, the worker protocol that the playground uses to call it, and the browser package that web pages use.
 
 ## Entry point
 
@@ -71,3 +71,22 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 - wasm-interface-30: The page MUST keep a revision counter and MUST drop a response that is older than the newest request, so the displayed revision never goes backwards. [just playground-check]
 - wasm-interface-31: The wasm-parity script `playground/scripts/wasm-parity.mjs` MUST load both `.wasm` files, Go through `wasm_exec.js` and Rust through the generated module initialised from bytes, MUST run `check`, `render_text`, and `layout` on every tenth corpus file in sorted order, and MUST compare four ways: Go wasm with `bin/emd-go`, Rust wasm with `bin/emd-rs`, and the two wasm engines with each other. [just wasm-parity]
 - wasm-interface-32: Those four outputs MUST be byte-identical for every compared file. [just wasm-parity]
+
+## Browser package
+
+- wasm-interface-33: The browser package in `web/` MUST load the Rust engine from `wasm/elegant_mermaid_wasm.js` and `wasm/elegant_mermaid_wasm_bg.wasm` below its folder, and `just web-package` MUST build the package into `web/dist`. [just web-e2e]
+- wasm-interface-34: The module `index.js` MUST export `init`, `render`, `check`, `lint`, `fix`, and `version`, and it MUST declare their types in `index.d.ts`. [just web-check]
+- wasm-interface-35: `render`, `check`, `lint`, and `fix` MUST call `emdCall` with the ops `render_svg` or `render_text`, `check`, `lint`, and `fix`, so that their output and diagnostics are the bytes of wasm-interface-13 to wasm-interface-21. [just web-e2e]
+- wasm-interface-36: By default, `init` MUST run the engine in a module Web Worker. A worker module from another origin MUST start through a same-origin `blob:` module that imports it. [just web-e2e]
+- wasm-interface-37: With `worker: false`, `init` MUST run the engine on the main thread and MUST give an engine whose methods return their results synchronously. [just web-e2e]
+- wasm-interface-38: A response with the output `invalid option: KEY` MUST reject the call with the error message `elegant-mermaid: invalid option: KEY`. [just web-e2e]
+
+## Drop-in script
+
+- wasm-interface-39: The script `auto.js` MUST render each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` element of the document, and each such element that the document gets later. [just web-e2e]
+- wasm-interface-40: The script MUST put the output of a block in an open shadow root, so that the styles and identifiers of one SVG do not apply to other diagrams or to the page. [just web-e2e]
+- wasm-interface-41: The script MUST keep the source text of a block in the document. [just web-e2e]
+- wasm-interface-42: When a block does not render, the script MUST show a summary in place of the diagram, and each diagnostic with its severity, code, line, column, message, source line, and help. [just web-e2e]
+- wasm-interface-43: The script MUST read the attributes `data-emd-format`, `data-emd-theme`, `data-emd-light-theme`, `data-emd-dark-theme`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width` from the block, then from a `pre` that holds the block, then from the script tag. [just web-e2e]
+- wasm-interface-44: A change to the text of a block or to one of these attributes MUST render the block again. [just web-e2e]
+- wasm-interface-45: The theme `auto`, which is the default, MUST select `elegant-light`, or `elegant-dark` when `prefers-color-scheme` is `dark`, and a change of the colour scheme MUST render the block again. [just web-e2e]
