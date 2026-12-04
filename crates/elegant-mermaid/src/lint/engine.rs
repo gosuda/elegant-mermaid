@@ -517,6 +517,9 @@ fn rule_diagnostics(
         _ => Vec::new(),
     };
     let quadrant_diagnostics = |row: &LintRule| match row.code {
+        "quadrant/coordinate-format" if block.kind == Some("quadrant") => {
+            super::quadrant::coordinate_format(block, row)
+        }
         "quadrant/duplicate-point"
         | "quadrant/no-points"
         | "quadrant/missing-x-axis"

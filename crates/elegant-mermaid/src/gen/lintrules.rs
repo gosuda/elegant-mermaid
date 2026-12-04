@@ -1828,6 +1828,18 @@ pub(crate) const LINT_RULES: &[LintRule] = &[
         reason: "",
     },
     LintRule {
+        code: "quadrant/coordinate-format",
+        severity: "warning",
+        summary: "a point coordinate is written in a form that Mermaid does not read",
+        help: "Write each coordinate as 0, 1, or 0 followed by a decimal fraction, such as 0.25.",
+        rationale: "The quadrant lexer reads only 0, 1, and 0.ddd. It rejects equal values such as 1.0, .5, and +0.3 with an unexpected token at the second character.",
+        fix_safety: "safe",
+        aliases: &[],
+        source: "own",
+        status: "adopted",
+        reason: "",
+    },
+    LintRule {
         code: "treemap/zero-value",
         severity: "warning",
         summary: "treemap leaf has a value of 0",
