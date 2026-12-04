@@ -173,7 +173,7 @@ pub(crate) fn spaced_arrows(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
 }
 
 fn spaced_arrow_at(src: &[u8], at: usize, end: usize) -> Option<(Span, Option<String>)> {
-    let (mut strokes, mut split, mut mixed) = (0usize, false, false);
+    let (mut strokes, mut runs, mut split, mut mixed) = (0usize, 0usize, false, false);
     let mut i = at;
     loop {
         while i < end && matches!(src[i], b'-' | b'=') {
@@ -187,7 +187,7 @@ fn spaced_arrow_at(src: &[u8], at: usize, end: usize) -> Option<(Span, Option<St
             if strokes < 2 || !split && !mixed {
                 return None;
             }
-            let joined = (!mixed).then(|| {
+            let joined = (!mixed && (strokes == 2 || runs == 0)).then(|| {
                 let mut text = char::from(src[at]).to_string().repeat(strokes);
                 text.push('>');
                 text
@@ -204,6 +204,7 @@ fn spaced_arrow_at(src: &[u8], at: usize, end: usize) -> Option<(Span, Option<St
             return None;
         }
         i = next;
+        runs += 1;
     }
 }
 

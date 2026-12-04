@@ -109,8 +109,8 @@ func spacedArrows(b *Block, row Row) []diag.Diagnostic {
 }
 
 func spacedArrowAt(src []byte, at, end int) (source.Span, string, bool) {
-	strokes, split, mixed := 0, false, false
-	for i := at; ; {
+	strokes, runs, split, mixed := 0, 0, false, false
+	for i := at; ; runs++ {
 		for ; i < end && (src[i] == '-' || src[i] == '='); i++ {
 			strokes++
 			mixed = mixed || src[i] != src[at]
@@ -123,7 +123,7 @@ func spacedArrowAt(src []byte, at, end int) (source.Span, string, bool) {
 				return source.Span{}, "", false
 			}
 			joined := ""
-			if !mixed {
+			if !mixed && (strokes == 2 || runs == 0) {
 				joined = strings.Repeat(string(src[at]), strokes) + ">"
 			}
 			return source.Span{Start: at, End: next + 1}, joined, true
