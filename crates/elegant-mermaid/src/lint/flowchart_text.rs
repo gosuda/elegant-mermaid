@@ -277,7 +277,10 @@ fn quoted_labels(
             continue;
         }
         let mut diagnostic = plain(row, label);
-        if !src[label.start..label.end].contains(&b'"') {
+        if !src[label.start..label.end]
+            .iter()
+            .any(|&c| c == b'"' || c == b'\\')
+        {
             diagnostic.fixes = quote_fix(title, b.source, label);
         }
         out.push(diagnostic);

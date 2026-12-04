@@ -1,3 +1,9 @@
+backslash-escape.breaks.mmd:2:5: warning[flowchart/label-needs-quotes]: An unquoted node label contains a bracket or a pipe
+  |
+2 |   A[a \| b] --> B
+  |     ^~~~~~
+  = help: Put the label in double quotes, as in A["a (b) c"].
+
 backslash-escape.breaks.mmd:2:7: warning[common/backslash-escape]: backslash before | does not escape it
   |
 2 |   A[a \| b] --> B

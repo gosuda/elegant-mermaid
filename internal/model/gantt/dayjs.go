@@ -442,6 +442,26 @@ func hasLocalized(format string) bool {
 	return false
 }
 
+var clockTokens = map[string]bool{
+	"A": true, "a": true, "H": true, "HH": true, "h": true, "hh": true,
+	"m": true, "mm": true, "s": true, "ss": true, "S": true, "SS": true, "SSS": true,
+}
+
+// readsClock reports whether the format can read a time of day; timestamp
+// and localized formats count, because their dates are not limited to
+// midnight.
+func readsClock(format string) bool {
+	if format == "x" || format == "X" || hasLocalized(format) {
+		return true
+	}
+	for _, token := range formatTokens(toU16(format)) {
+		if clockTokens[token.name] {
+			return true
+		}
+	}
+	return false
+}
+
 func innerBracket(f u16, at int) int {
 	if f[at] != '[' {
 		return -1

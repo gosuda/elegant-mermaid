@@ -17,6 +17,7 @@ type Model struct {
 	Groups               []Flow
 	Declarations         []Declaration
 	ClassDefs            []ClassDefinition
+	ClassRefs            []ClassRef
 	Links                []Interaction
 	Direction            string
 	AuthoredDirection    string
@@ -93,6 +94,11 @@ type ClassDefinition struct {
 	ID     string
 	Styles []string
 	Span   source.Span
+}
+
+type ClassRef struct {
+	Name string
+	Span source.Span
 }
 
 type Interaction struct {
@@ -179,6 +185,7 @@ func (m *Model) directive(statement *synagentflow.Statement) {
 		m.ClassDefs = append(m.ClassDefs, ClassDefinition{ID: idText(value.ID), Styles: stylesList(&value.Styles), Span: value.Span})
 	case statement.Kind.Class != nil:
 		value := statement.Kind.Class
+		m.ClassRefs = append(m.ClassRefs, ClassRef{Name: idText(value.Class), Span: value.Class.Span})
 		for _, id := range strings.Split(idText(value.Targets), ",") {
 			if appearance := m.appearance(strings.TrimSpace(id)); appearance != nil {
 				appearance.Classes = append(appearance.Classes, idText(value.Class))
@@ -495,6 +502,9 @@ func propertyEntries(property *[2]synagentflow.Token) []syn.ConfigEntry {
 
 func (m *Model) endpoint(styled *synagentflow.StyledVertex, sc scope) (string, bool) {
 	id := idText(styled.Vertex.ID)
+	if styled.Class != nil {
+		m.ClassRefs = append(m.ClassRefs, ClassRef{Name: idText(*styled.Class), Span: styled.Class.Span})
+	}
 	if id == "" {
 		return "", false
 	}

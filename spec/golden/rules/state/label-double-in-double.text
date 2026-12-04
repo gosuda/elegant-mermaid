@@ -4,7 +4,19 @@ label-double-in-double.mmd:2:9: warning[state/label-double-in-double]: A double-
   |         ^~~~~~~~~~~~~~~~~~~
   = help: Write an inner double quote as #quot;, for example state "say #quot;hi#quot;" as S.
 
+label-double-in-double.mmd:2:18: warning[common/backslash-escape]: backslash before " does not escape it
+  |
+2 |   state "Waiting \"input\"" as W
+  |                  ^~
+  = help: Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.
+
 label-double-in-double.mmd:2:20: error[state/unexpected-token]: unexpected input\"", expected one of: AS
   |
 2 |   state "Waiting \"input\"" as W
   |                    ^~~~~~~~
+
+label-double-in-double.mmd:2:25: warning[common/backslash-escape]: backslash before " does not escape it
+  |
+2 |   state "Waiting \"input\"" as W
+  |                         ^~
+  = help: Use an entity code such as #quot;, #40;, #41;, #91;, #93;, #123;, #125;, #124;, #35;, or #59;, or quote the label.

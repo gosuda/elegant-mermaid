@@ -1,10 +1,13 @@
 //! Semantic resolution of the gantt model (`spec/grammar/gantt.md`, resolution).
 
+mod checks;
 mod compile;
 mod dayjs;
 mod duration;
 mod fallback;
 mod tasks;
+
+pub use checks::duration_unit;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -185,6 +188,7 @@ pub struct Callback {
 #[derive(Debug, Clone)]
 pub struct Click {
     pub ids: String,
+    pub ids_span: Span,
     pub callback: Option<Callback>,
     pub href: Option<String>,
     pub href_span: Span,
@@ -210,8 +214,12 @@ pub struct Model {
     pub weekday: String,
     pub weekday_set: bool,
     pub weekend: String,
+    pub weekend_set: bool,
+    pub weekend_span: Span,
     pub includes: Vec<String>,
     pub excludes: Vec<String>,
+    pub include_entries: Vec<Operand>,
+    pub exclude_entries: Vec<Operand>,
     pub sections: Vec<Section>,
     pub tasks: Vec<Task>,
     pub rows: Vec<Row>,
@@ -239,8 +247,12 @@ impl Model {
             weekday: DEFAULT_WEEKDAY.into(),
             weekday_set: false,
             weekend: DEFAULT_WEEKEND.into(),
+            weekend_set: false,
+            weekend_span: NO_SPAN,
             includes: Vec::new(),
             excludes: Vec::new(),
+            include_entries: Vec::new(),
+            exclude_entries: Vec::new(),
             sections: Vec::new(),
             tasks: Vec::new(),
             rows: Vec::new(),
@@ -365,14 +377,49 @@ fn description(text: &str) -> String {
     out
 }
 
+fn calendar_separator(c: char) -> bool {
+    c == ',' || is_space(c)
+}
+
 fn merge_tokens(existing: &mut Vec<String>, text: &str) {
     let lowered = text.to_ascii_lowercase();
     for token in lowered
-        .split(|c: char| c == ',' || is_space(c))
+        .split(calendar_separator)
         .filter(|token| !token.is_empty())
     {
         if !existing.iter().any(|known| known == token) {
             existing.push(token.to_owned());
+        }
+    }
+}
+
+/// Appends every token of an excludes or includes statement as written,
+/// lowercased, with its own span when the value maps byte for byte onto the
+/// source, else with the span of the whole value.
+fn append_entries(entries: &mut Vec<Operand>, token: &Token) {
+    let lowered = token.value.to_ascii_lowercase();
+    let exact = token.payload.end - token.payload.start == lowered.len();
+    let mut from = None;
+    let ends = lowered.char_indices().chain([(lowered.len(), ',')]);
+    for (at, c) in ends {
+        match (from, calendar_separator(c)) {
+            (None, false) => from = Some(at),
+            (Some(start), true) => {
+                from = None;
+                let span = if exact {
+                    Span {
+                        start: token.payload.start + start,
+                        end: token.payload.start + at,
+                    }
+                } else {
+                    token.payload
+                };
+                entries.push(Operand {
+                    text: lowered.get(start..at).unwrap_or_default().to_owned(),
+                    span,
+                });
+            }
+            _ => {}
         }
     }
 }
@@ -413,8 +460,14 @@ impl Resolver {
                 self.model.tick_interval_span = t.payload;
                 self.model.has_tick_interval = true;
             }
-            StatementKind::Excludes(t) => merge_tokens(&mut self.model.excludes, &t.value),
-            StatementKind::Includes(t) => merge_tokens(&mut self.model.includes, &t.value),
+            StatementKind::Excludes(t) => {
+                merge_tokens(&mut self.model.excludes, &t.value);
+                append_entries(&mut self.model.exclude_entries, t);
+            }
+            StatementKind::Includes(t) => {
+                merge_tokens(&mut self.model.includes, &t.value);
+                append_entries(&mut self.model.include_entries, t);
+            }
             StatementKind::TodayMarker(t) => {
                 self.model.today_marker.clone_from(&t.value);
                 self.model.has_today_marker = true;
@@ -424,7 +477,11 @@ impl Resolver {
                 self.model.weekday = n.name.into();
                 self.model.weekday_set = true;
             }
-            StatementKind::Weekend(n) => self.model.weekend = n.name.into(),
+            StatementKind::Weekend(n) => {
+                self.model.weekend = n.name.into();
+                self.model.weekend_set = true;
+                self.model.weekend_span = span;
+            }
             StatementKind::Title(t) => {
                 self.model.title.clone_from(&t.value);
                 self.model.title_label = label(trim(&t.value));
@@ -483,6 +540,7 @@ impl Resolver {
     fn click(&mut self, node: &ClickStatement, span: Span) {
         let mut click = Click {
             ids: node.click.value.clone(),
+            ids_span: node.click.payload,
             callback: None,
             href: None,
             href_span: Span { start: 0, end: 0 },

@@ -1,0 +1,35 @@
+coordinate-format.mmd:1:1: warning[quadrant/no-points]: quadrant chart has labels but no data points
+  |
+1 | quadrantChart
+  | ^~~~~~~~~~~~~
+  = help: Add at least one point line.
+
+coordinate-format.mmd:5:24: warning[quadrant/coordinate-format]: coordinate 1.0 must be written as 1
+  |
+5 |     point Campaign A: [1.0, .5]
+  |                        ^~~
+  = help: Write each coordinate as 0, 1, or 0 followed by a decimal fraction, such as 0.25.
+  = fix: Rewrite the coordinates as 0, 1, or 0.ddd
+
+coordinate-format.mmd:5:25: error[quadrant/unexpected-token]: unexpected ., expected one of: point_y
+  |
+5 |     point Campaign A: [1.0, .5]
+  |                         ^
+
+coordinate-format.mmd:5:29: warning[quadrant/coordinate-format]: coordinate .5 must be written as 0.5
+  |
+5 |     point Campaign A: [1.0, .5]
+  |                             ^~
+  = help: Write each coordinate as 0, 1, or 0 followed by a decimal fraction, such as 0.25.
+
+coordinate-format.mmd:6:30: warning[quadrant/coordinate-format]: coordinate +0.3 must be written as 0.3
+  |
+6 |     point Campaign B: [0.45, +0.3]
+  |                              ^~~~
+  = help: Write each coordinate as 0, 1, or 0 followed by a decimal fraction, such as 0.25.
+  = fix: Rewrite the coordinates as 0, 1, or 0.ddd
+
+coordinate-format.mmd:6:30: error[quadrant/unexpected-token]: unexpected +, expected one of: point_y
+  |
+6 |     point Campaign B: [0.45, +0.3]
+  |                              ^

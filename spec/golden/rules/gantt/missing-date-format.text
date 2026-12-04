@@ -1,0 +1,5 @@
+missing-date-format.mmd:1:1: warning[gantt/missing-date-format]: gantt has dates but no dateFormat statement
+  |
+1 | gantt
+  | ^~~~~
+  = help: Add dateFormat YYYY-MM-DD, or the pattern of your dates, after the gantt line.

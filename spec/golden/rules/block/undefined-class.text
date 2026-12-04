@@ -1,0 +1,11 @@
+undefined-class.mmd:1:1: warning[common/no-experimental]: block-beta is a beta diagram type
+  |
+1 | block-beta
+  | ^~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.
+
+undefined-class.mmd:4:13: warning[block/undefined-class]: A style class is applied but no classDef defines it
+  |
+4 |   class api warn
+  |             ^~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.

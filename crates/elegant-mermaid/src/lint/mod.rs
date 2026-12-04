@@ -2,6 +2,7 @@
 //! comments, `emd.json` configuration, fix application, and the four output
 //! formats of `spec/lint.md` and `spec/diagnostics.md`.
 
+mod agentflow;
 mod architecture;
 mod block;
 mod c4;
@@ -53,6 +54,7 @@ mod timeline;
 mod timeline_test;
 mod treemap;
 mod treeview;
+mod usecase;
 mod venn;
 mod wardley;
 mod xychart;

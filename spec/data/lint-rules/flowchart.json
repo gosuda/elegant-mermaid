@@ -513,7 +513,7 @@
     "severity": "warning",
     "summary": "An unquoted node label contains a bracket or a pipe",
     "help": "Put the label in double quotes, as in A[\"a (b) c\"].",
-    "rationale": "Mermaid reads the bracket or pipe as the end of the node shape, so the label breaks the statement.",
+    "rationale": "Mermaid reads the bracket or pipe as the end of the node shape, so the label breaks the statement. The fix is withheld when the label holds a double quote or a backslash, because quoting would keep the backslash as literal text.",
     "fix_safety": "safe",
     "aliases": [],
     "source": "own",

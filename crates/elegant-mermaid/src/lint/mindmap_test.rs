@@ -78,3 +78,39 @@ fn deep_nesting_trigger_and_non_trigger() {
         }
     }
 }
+
+#[test]
+fn inconsistent_indent_and_label_quotes() {
+    for (code, source, expected) in [
+        (
+            "mindmap/inconsistent-indent",
+            "mindmap\n  root\n    a\n   b\n",
+            1,
+        ),
+        (
+            "mindmap/inconsistent-indent",
+            "mindmap\n  root\n    a\n    b\n      c\n",
+            0,
+        ),
+        (
+            "mindmap/label-needs-quotes",
+            "mindmap\n  root\n    a[x (y)]\n    b((x [y] z))\n",
+            2,
+        ),
+        (
+            "mindmap/label-needs-quotes",
+            "mindmap\n  root\n    a[\"x (y)\"]\n    b(x [y])z\n    c[x ) y]\n    ::icon(fa (x))\n",
+            0,
+        ),
+    ] {
+        let config = crate::LintConfig {
+            select: vec![code.to_owned()],
+            ..Default::default()
+        };
+        let got = crate::lint(&crate::parse(source), &config)
+            .iter()
+            .filter(|d| d.code == code)
+            .count();
+        assert_eq!(got, expected, "{code}: {source}");
+    }
+}

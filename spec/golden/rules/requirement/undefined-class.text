@@ -1,0 +1,11 @@
+undefined-class.mmd:3:21: warning[requirement/undefined-class]: A style class is applied but no classDef defines it
+  |
+3 | requirement login:::critical {
+  |                     ^~~~~~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.
+
+undefined-class.mmd:16:14: warning[requirement/undefined-class]: A style class is applied but no classDef defines it
+   |
+16 | class portal review
+   |              ^~~~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.

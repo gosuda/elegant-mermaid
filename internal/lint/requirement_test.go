@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"slices"
 	"testing"
 
 	model "github.com/gosuda/elegant-mermaid/internal/model/requirement"
@@ -43,6 +44,20 @@ func checkRequirementRuleCase(t *testing.T, code, text string, want int, row Row
 	for _, d := range got {
 		if d.Span.End <= d.Span.Start {
 			t.Fatalf("bad diagnostic: %+v", d)
+		}
+	}
+}
+
+func TestRequirementUndefinedClass(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   []string
+	}{
+		{"requirementDiagram\nrequirement A:::warn {\nid: 1\n}\nelement B {\ntype: \"t\"\n}\nclass A,B late\nclassDef ok fill:#fff\n", []string{"warn", "late"}},
+		{"requirementDiagram\nrequirement A:::ok {\nid: 1\n}\nclass A default\nclassDef ok fill:#fff\nclassDef default fill:#eee\n", nil},
+	} {
+		if got := lintedTexts(tc.source, "requirement/undefined-class"); !slices.Equal(got, tc.want) {
+			t.Fatalf("%q: got %q, want %q", tc.source, got, tc.want)
 		}
 	}
 }

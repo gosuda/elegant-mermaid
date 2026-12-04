@@ -239,6 +239,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "gitgraph/checkout-before-branch" if block.kind == Some("gitgraph") => {
+            if let Some(crate::model::Resolved::Gitgraph(m)) = model {
+                super::gitgraph::checkout_before_branch(block, m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let mindmap_diagnostics = |row: &LintRule| match row.code {
@@ -263,12 +270,36 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "mindmap/inconsistent-indent" if block.kind == Some("mindmap") => {
+            if let Some(crate::model::Resolved::Mindmap(m)) = model {
+                super::mindmap::inconsistent_indent(m, row)
+            } else {
+                Vec::new()
+            }
+        }
+        "mindmap/label-needs-quotes" if block.kind == Some("mindmap") => {
+            super::mindmap::label_needs_quotes(block, row)
+        }
         _ => Vec::new(),
     };
     let block_diagnostics = |row: &LintRule| match row.code {
         "block/no-blocks" if block.kind == Some("block") => {
             if let Some(crate::model::Resolved::Block(m)) = model {
                 super::block::no_blocks(m, row)
+            } else {
+                Vec::new()
+            }
+        }
+        "block/columns-overflow" if block.kind == Some("block") => {
+            if let Some(crate::model::Resolved::Block(m)) = model {
+                super::block::columns_overflow(block.source, m, row)
+            } else {
+                Vec::new()
+            }
+        }
+        "block/undefined-class" if block.kind == Some("block") => {
+            if let Some(crate::model::Resolved::Block(m)) = model {
+                super::block::undefined_class(m, row)
             } else {
                 Vec::new()
             }
@@ -379,6 +410,13 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "requirement/undefined-class" if block.kind == Some("requirement") => {
+            if let Some(crate::model::Resolved::Requirement(m)) = model {
+                super::requirement::undefined_class(block.source, m, row)
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     let c4_diagnostics = |row: &LintRule| match row.code {
@@ -393,6 +431,18 @@ fn rule_diagnostics(
             } else {
                 Vec::new()
             }
+        }
+        _ => Vec::new(),
+    };
+    let usecase_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Usecase(m)) if block.kind == Some("usecase") => {
+            super::usecase::run(m, row)
+        }
+        _ => Vec::new(),
+    };
+    let agentflow_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Agentflow(m)) if block.kind == Some("agentflow") => {
+            super::agentflow::run(m, row)
         }
         _ => Vec::new(),
     };
@@ -515,6 +565,7 @@ fn rule_diagnostics(
         _ => Vec::new(),
     };
     let sankey_diagnostics = |row: &LintRule| match row.code {
+        "sankey/csv-quote" if block.kind == Some("sankey") => super::sankey::csv_quote(block, row),
         "sankey/non-positive-value" | "sankey/duplicate-link" | "sankey/self-loop"
             if block.kind == Some("sankey") =>
         {
@@ -526,19 +577,16 @@ fn rule_diagnostics(
         }
         _ => Vec::new(),
     };
-    let gantt_diagnostics = |row: &LintRule| match row.code {
-        "gantt/duplicate-task-id" | "gantt/undefined-dependency" | "gantt/empty-section"
-            if block.kind == Some("gantt") =>
-        {
-            if let Some(crate::model::Resolved::Gantt(m)) = model {
-                super::gantt::run(m, row)
-            } else {
-                Vec::new()
-            }
+    let gantt_diagnostics = |row: &LintRule| match model {
+        Some(crate::model::Resolved::Gantt(m)) if block.kind == Some("gantt") => {
+            super::gantt::run(m, block.header, row)
         }
         _ => Vec::new(),
     };
     let quadrant_diagnostics = |row: &LintRule| match row.code {
+        "quadrant/coordinate-format" if block.kind == Some("quadrant") => {
+            super::quadrant::coordinate_format(block, row)
+        }
         "quadrant/duplicate-point"
         | "quadrant/no-points"
         | "quadrant/missing-x-axis"
@@ -606,6 +654,9 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "journey/task-colons-missing" if block.kind == Some("journey") => {
+            super::journey::task_colons_missing(block, row)
+        }
         _ => Vec::new(),
     };
     for row in LINT_RULES {
@@ -630,6 +681,8 @@ fn rule_diagnostics(
                 Some("er") => er_diagnostics(row),
                 Some("requirement") => requirement_diagnostics(row),
                 Some("c4") => c4_diagnostics(row),
+                Some("usecase") => usecase_diagnostics(row),
+                Some("agentflow") => agentflow_diagnostics(row),
                 Some("treeview") => treeview_diagnostics(row),
                 Some("ishikawa") => ishikawa_diagnostics(row),
                 Some("kanban") => kanban_diagnostics(row),

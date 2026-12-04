@@ -187,7 +187,7 @@ func quotedLabels(b *Block, row Row, title string, anchors []diag.Diagnostic, fi
 		}
 		seen[label.Start] = true
 		d := diagnostic(row, row.Summary, label)
-		if !bytes.ContainsRune(b.Source[label.Start:label.End], '"') {
+		if !bytes.ContainsAny(b.Source[label.Start:label.End], `"\`) {
 			d.Fixes = quoteFix(title, b.Source, label)
 		}
 		out = append(out, d)

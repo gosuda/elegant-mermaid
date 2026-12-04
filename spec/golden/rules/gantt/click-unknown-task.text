@@ -1,0 +1,17 @@
+click-unknown-task.mmd:3:11: warning[gantt/click-unknown-task]: click refers to task d1 before the task is declared
+  |
+3 |     click d1,r1 href "https://example.com/plan"
+  |           ^~
+  = help: Declare the task before the click line, and refer to it by its id.
+
+click-unknown-task.mmd:3:14: warning[gantt/click-unknown-task]: click refers to unknown task id r1
+  |
+3 |     click d1,r1 href "https://example.com/plan"
+  |              ^~
+  = help: Declare the task before the click line, and refer to it by its id.
+
+click-unknown-task.mmd:6:14: warning[gantt/click-unknown-task]: click refers to unknown task id zz
+  |
+6 |     click d1,zz href "https://example.com/design"
+  |              ^~
+  = help: Declare the task before the click line, and refer to it by its id.
