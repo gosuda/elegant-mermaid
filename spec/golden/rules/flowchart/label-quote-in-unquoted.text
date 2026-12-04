@@ -1,0 +1,20 @@
+label-quote-in-unquoted.mmd:2:7: error[flowchart/label-quote-in-unquoted]: A double quote appears inside an unquoted label
+  |
+2 |   A[a "b" c] --> B
+  |       ^
+  = help: Wrap the whole label in double quotes and write inner quotes as #quot;.
+  = fix: Wrap the label in quotes
+
+label-quote-in-unquoted.mmd:2:7: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   A[a "b" c] --> B
+  |       ^~~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes
+
+label-quote-in-unquoted.mmd:2:7: error[flowchart/node-mixed-brackets]: The opening and closing brackets of a node shape do not match
+  |
+2 |   A[a "b" c] --> B
+  |       ^~~
+  = help: Close with the bracket that matches the opener, for example ) for (.
+  = fix: Close with the matching bracket
