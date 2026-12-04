@@ -202,8 +202,8 @@ fn fallback_slot_rounds_the_consumed_advance_after_a_fractional_prefix()
 }
 
 #[test]
-fn fallback_slot_rounds_the_consumed_advance_after_a_semibold_prefix()
--> Result<(), Box<dyn Error>> {
+fn fallback_slot_rounds_the_consumed_advance_after_a_semibold_prefix() -> Result<(), Box<dyn Error>>
+{
     use crate::measure::{round_half_up, upem};
     let size = 14;
     let em = upem(Weight::Semibold);
