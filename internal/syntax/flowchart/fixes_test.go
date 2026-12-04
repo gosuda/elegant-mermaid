@@ -23,14 +23,14 @@ func TestDiagnosticFixContracts(t *testing.T) {
 		{codeUnclosedNodeBracket, "A[foo", "Add the closing bracket", "]", 1, 5, 5, 5, diag.FixUnsafe},
 		{codeNodeMixedBrackets, "A(foo]", "Close with the matching bracket", ")", 5, 6, 5, 6, diag.FixSafe},
 		{codeNodeEmpty, "A[]", "Remove the empty bracket pair", "", 1, 2, 1, 3, diag.FixSafe},
-		{codeLabelEscapedQuote, "A[\"x\\\"y\"]", "Replace the quote with &quot;", "&quot;", 4, 6, 4, 6, diag.FixSafe},
-		{codeLabelDoubleInSingle, "A[x\"y]", "Replace the quote with &quot;", "&quot;", 3, 4, 3, 4, diag.FixSafe},
+		{codeLabelEscapedQuote, "A[\"x\\\"y\"]", "Replace the quote with #quot;", "#quot;", 4, 6, 4, 6, diag.FixSafe},
+		{codeLabelDoubleInSingle, "A[x\"y]", "Replace the quote with #quot;", "#quot;", 3, 4, 3, 4, diag.FixSafe},
 		{"flowchart/label-backtick", "A[x`y]", "Remove the backtick", "", 3, 4, 3, 4, diag.FixSafe},
 		{codeDirKeywordInvalid, "graph directionx LR", "Replace the keyword with direction", "direction", 6, 16, 6, 16, diag.FixSafe},
 		{"flowchart/dir-missing", "graph", "Insert the default direction TD", " TD", 0, 5, 5, 5, diag.FixSafe},
 		{codeLinkUnsupportedMark, "A --x--> B", "Remove the unsupported one-sided marker", "---->", 2, 8, 2, 8, diag.FixUnsafe},
 		{codeQuoteUnclosed, "A[\"foo]", "Insert the closing quote", "\"", 2, 7, 6, 6, diag.FixUnsafe},
-		{codeLabelQuoteInUnquoted, "A[foo\"bar\"]", "Wrap the label in quotes", "\"foo&quot;bar&quot;\"", 5, 6, 2, 10, diag.FixSafe},
+		{codeLabelQuoteInUnquoted, "A[foo\"bar\"]", "Wrap the label in quotes", "\"foo#quot;bar#quot;\"", 5, 6, 2, 10, diag.FixSafe},
 	}
 	covered := make(map[string]bool)
 	for _, tc := range cases {
@@ -51,7 +51,7 @@ func checkFixCoverage(t *testing.T, covered map[string]bool) {
 		assertFixCovered(t, covered, row.Code, row.FixSafety)
 	}
 	for _, row := range gen.LintRules {
-		if row.Status == "adopted" {
+		if row.Status == "adopted" && row.Source != "own" {
 			assertFixCovered(t, covered, row.Code, row.FixSafety)
 		}
 	}

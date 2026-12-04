@@ -1,0 +1,17 @@
+no-empty-labels.mmd:2:3: warning[flowchart/no-empty-labels]: A node label is empty, such as A[]; it renders as a blank shape
+  |
+2 |   A[""] --> B[" "] --> C[x] --> D( )
+  |   ^
+  = help: Write text inside the brackets, or drop the brackets and use the bare node id.
+
+no-empty-labels.mmd:2:13: warning[flowchart/no-empty-labels]: A node label is empty, such as A[]; it renders as a blank shape
+  |
+2 |   A[""] --> B[" "] --> C[x] --> D( )
+  |             ^
+  = help: Write text inside the brackets, or drop the brackets and use the bare node id.
+
+no-empty-labels.mmd:2:33: warning[flowchart/no-empty-labels]: A node label is empty, such as A[]; it renders as a blank shape
+  |
+2 |   A[""] --> B[" "] --> C[x] --> D( )
+  |                                 ^
+  = help: Write text inside the brackets, or drop the brackets and use the bare node id.

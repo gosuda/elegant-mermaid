@@ -1,0 +1,11 @@
+undefined-class.mmd:3:7: warning[flowchart/undefined-class]: A class name has no classDef
+  |
+3 |   C:::missing
+  |       ^~~~~~~
+  = help: Add a classDef with this name, or correct the class name.
+
+undefined-class.mmd:4:11: warning[flowchart/undefined-class]: A class name has no classDef
+  |
+4 |   class A other
+  |           ^~~~~
+  = help: Add a classDef with this name, or correct the class name.

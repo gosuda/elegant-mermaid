@@ -69,6 +69,24 @@ pub struct Model {
     /// The id-token spans of node occurrences named like an enclosing subgraph.
     pub subgraph_collisions: Vec<Span>,
     pub unquoted_at_spans: Vec<Span>,
+    /// The `o` or `x` end marker of a link that touches the next node id.
+    pub glued_markers: Vec<Span>,
+    /// The text after the closing quote of a quoted label.
+    pub trailing_texts: Vec<Span>,
+    /// The id-token spans of nodes whose label holds only blanks.
+    pub empty_labels: Vec<Span>,
+    /// The style lists of `style`, `classDef`, and `linkStyle` statements.
+    pub style_lists: Vec<Span>,
+    /// The node ids that `style` statements name.
+    pub style_refs: Vec<Ref>,
+    /// The class names that `class` statements and `:::` suffixes name.
+    pub class_refs: Vec<Ref>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ref {
+    pub name: String,
+    pub span: Span,
 }
 
 impl Default for Node {
@@ -120,6 +138,12 @@ impl Default for Model {
             subgraph_count: 0,
             subgraph_collisions: Vec::new(),
             unquoted_at_spans: Vec::new(),
+            glued_markers: Vec::new(),
+            trailing_texts: Vec::new(),
+            empty_labels: Vec::new(),
+            style_lists: Vec::new(),
+            style_refs: Vec::new(),
+            class_refs: Vec::new(),
         }
     }
 }
@@ -177,10 +201,18 @@ fn walk(source: &str, lines: &[Line], model: &mut Model, parent: &str) {
         match &line.kind {
             Statement::Vertex(value) => vertices(source, value, model, parent),
             Statement::Subgraph(value) => subgraph(source, value, model, parent),
-            Statement::Style(value) => apply_style(value, model),
+            Statement::Style(value) => apply_style(source, value, model),
             Statement::Class(value) => apply_class(value, model),
-            Statement::ClassDef(value) => model.class_defs.push(value.clone()),
-            Statement::LinkStyle(value) => model.link_styles.push(value.clone()),
+            Statement::ClassDef(value) => {
+                style_list(model, &value.styles);
+                model.class_defs.push(value.clone());
+            }
+            Statement::LinkStyle(value) => {
+                if let Some(styles) = &value.styles {
+                    style_list(model, styles);
+                }
+                model.link_styles.push(value.clone());
+            }
             Statement::Click(value) => model.clicks.push(value.clone()),
             Statement::AccTitle(value) => model.acc_title = value.text.trim().into(),
             Statement::AccDescr(value) => model.acc_descr = value.text.trim().into(),
@@ -200,13 +232,14 @@ fn walk(source: &str, lines: &[Line], model: &mut Model, parent: &str) {
     }
 }
 
-fn node_index(model: &mut Model, id: &str, span: Span, label: Option<&str>) -> usize {
-    let decl = Decl {
-        span,
-        label: label.map(str::to_owned),
-    };
+fn style_list(model: &mut Model, styles: &StylesOpt) {
+    if !styles.styles.is_empty() {
+        model.style_lists.push(styles.span);
+    }
+}
+
+fn node_index(model: &mut Model, id: &str, span: Span) -> usize {
     if let Some(index) = model.nodes.iter().position(|node| node.id == id) {
-        model.nodes[index].decls.push(decl);
         return index;
     }
     model.nodes.push(Node {
@@ -214,7 +247,6 @@ fn node_index(model: &mut Model, id: &str, span: Span, label: Option<&str>) -> u
         shape: "squareRect".into(),
         first: span,
         span,
-        decls: vec![decl],
         ..Node::default()
     });
     model.nodes.len() - 1
@@ -229,23 +261,24 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
             if let Some(span) = unquoted_at(source, vertex) {
                 model.unquoted_at_spans.push(span);
             }
+            if let Some(label) = &vertex.label {
+                label_text(source, vertex.id.span, &label.text, model);
+            }
             if subgraph_scoped(model, parent, &vertex.id.text) {
                 model.subgraph_collisions.push(vertex.id.span);
             }
             if reference_data(model, styled) {
                 return vertex.id.text.clone();
             }
-            let index = node_index(
-                model,
-                &vertex.id.text,
-                vertex.id.span,
-                vertex
+            let index = node_index(model, &vertex.id.text, vertex.id.span);
+            let node = &mut model.nodes[index];
+            node.decls.push(Decl {
+                span: vertex.id.span,
+                label: vertex
                     .label
                     .as_ref()
-                    .map(|label| resolve_label(&label.text.text))
-                    .as_deref(),
-            );
-            let node = &mut model.nodes[index];
+                    .map(|label| resolve_label(&label.text.text)),
+            });
             node.span = styled.span;
             if let Some(label) = &vertex.label {
                 node.label = resolve_label(&label.text.text);
@@ -254,6 +287,10 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
             }
             if let Some(class) = &styled.class {
                 node.classes.push(class.text.clone());
+                model.class_refs.push(Ref {
+                    name: class.text.clone(),
+                    span: class.span,
+                });
             }
             if let Some(data) = &styled.shape_data {
                 model.diagnostics.extend(apply_shape_data(node, data));
@@ -262,6 +299,69 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
             vertex.id.text.clone()
         })
         .collect()
+}
+
+fn label_text(source: &str, id: Span, text: &Text, model: &mut Model) {
+    trailing_text(source, text, model);
+    if !text.tokens.is_empty() && resolve_label(&text.text).trim().is_empty() {
+        model.empty_labels.push(id);
+    }
+}
+
+fn trailing_text(source: &str, text: &Text, model: &mut Model) {
+    let (Some(quoted), Some(after), Some(last)) =
+        (text.tokens.first(), text.tokens.get(1), text.tokens.last())
+    else {
+        return;
+    };
+    if !matches!(quoted.kind, TokenKind::Str | TokenKind::MdStr) {
+        return;
+    }
+    if let Some(span) = trim_blanks(source, after.span.start, last.span.end) {
+        model.trailing_texts.push(span);
+    }
+}
+
+fn trim_blanks(source: &str, mut start: usize, mut end: usize) -> Option<Span> {
+    let bytes = source.as_bytes();
+    while start < end && matches!(bytes[start], b' ' | b'\t') {
+        start += 1;
+    }
+    while end > start && matches!(bytes[end - 1], b' ' | b'\t') {
+        end -= 1;
+    }
+    (start < end).then_some(Span { start, end })
+}
+
+fn refs(source: &str, span: Span) -> Vec<Ref> {
+    let mut out = Vec::new();
+    let mut start = span.start;
+    for at in span.start..=span.end {
+        if at < span.end && source.as_bytes()[at] != b',' {
+            continue;
+        }
+        if let Some(piece) = trim_blanks(source, start, at) {
+            out.push(Ref {
+                name: source[piece.start..piece.end].to_owned(),
+                span: piece,
+            });
+        }
+        start = at + 1;
+    }
+    out
+}
+
+fn glued_marker(source: &str, link: &Link, next: &NodeGroup) -> Option<Span> {
+    let end = link.statement.end;
+    let first = next.nodes.first()?;
+    if end.end <= end.start || first.vertex.id.span.start != end.end {
+        return None;
+    }
+    let at = end.end - 1;
+    matches!(source.as_bytes()[at], b'o' | b'x').then_some(Span {
+        start: at,
+        end: end.end,
+    })
 }
 
 fn unquoted_at(source: &str, vertex: &Vertex) -> Option<Span> {
@@ -327,6 +427,12 @@ fn join_group(model: &mut Model, id: &str, parent: &str) {
 fn vertices(source: &str, value: &VertexStatement, model: &mut Model, parent: &str) {
     let mut previous = group_nodes(source, &value.first, model, parent);
     for (link, group) in &value.rest {
+        if let Some(span) = glued_marker(source, link, group) {
+            model.glued_markers.push(span);
+        }
+        if let Some(text) = &link.arrow_text {
+            trailing_text(source, &text.text, model);
+        }
         let next = group_nodes(source, group, model, parent);
         if let (Some(from), Some(to)) = (previous.last(), next.first()) {
             model.edges.push(edge(source, link, from, to, value.span));
@@ -507,17 +613,25 @@ fn finish_group(model: &mut Model, id: &str) {
         true
     });
 }
-fn apply_style(value: &StyleStatement, model: &mut Model) {
+fn apply_style(source: &str, value: &StyleStatement, model: &mut Model) {
+    style_list(model, &value.styles);
+    model.style_refs.extend(refs(source, value.target.span));
     for id in value.target.text.split(',').map(str::trim) {
-        let index = node_index(model, id, value.target.span, None);
+        let index = node_index(model, id, value.target.span);
         model.nodes[index]
             .styles
             .extend(value.styles.styles.iter().cloned());
     }
 }
 fn apply_class(value: &ClassStatement, model: &mut Model) {
+    if value.class_name.span.end > value.class_name.span.start {
+        model.class_refs.push(Ref {
+            name: value.class_name.text.clone(),
+            span: value.class_name.span,
+        });
+    }
     for id in value.targets.text.split(',').map(str::trim) {
-        let index = node_index(model, id, value.targets.span, None);
+        let index = node_index(model, id, value.targets.span);
         model.nodes[index]
             .classes
             .push(value.class_name.text.clone());

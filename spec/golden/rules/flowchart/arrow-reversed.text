@@ -1,0 +1,11 @@
+arrow-reversed.mmd:4:5: warning[flowchart/arrow-reversed]: An arrow points to the left, which Mermaid does not support
+  |
+4 |   A <-- B
+  |     ^~~
+  = help: Swap the two nodes and point the arrow to the right, as in B --> A.
+
+arrow-reversed.mmd:5:1: error[flowchart/unexpected-token]: unexpected , expected one of: LINK
+  |
+5 | 
+  | ^
+  = help: Remove the token, or replace it with one of the listed tokens.

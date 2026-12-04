@@ -1,0 +1,19 @@
+label-needs-quotes.rhombus.mmd:2:5: warning[flowchart/label-needs-quotes]: An unquoted node label contains a bracket or a pipe
+  |
+2 |   A{a (b) c} --> B
+  |     ^~~~~~~
+  = help: Put the label in double quotes, as in A["a (b) c"].
+  = fix: Quote the node label
+
+label-needs-quotes.rhombus.mmd:2:7: error[flowchart/node-mixed-brackets]: The opening and closing brackets of a node shape do not match
+  |
+2 |   A{a (b) c} --> B
+  |       ^
+  = help: Close with the bracket that matches the opener, for example ) for (.
+  = fix: Close with the matching bracket
+
+label-needs-quotes.rhombus.mmd:2:7: error[flowchart/unexpected-token]: unexpected (, expected one of: AMP, EOF, LINK, NEWLINE, SEMI, SHAPE_DATA, START_LINK, STYLE_SEPARATOR
+  |
+2 |   A{a (b) c} --> B
+  |       ^
+  = help: Remove the token, or replace it with one of the listed tokens.

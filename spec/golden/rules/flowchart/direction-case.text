@@ -1,0 +1,12 @@
+direction-case.mmd:1:11: error[flowchart/dir-invalid]: The direction token after the header is not one of TD, TB, BT, RL, LR
+  |
+1 | flowchart lr
+  |           ^~
+  = help: Use one of TD, TB, BT, RL, or LR.
+
+direction-case.mmd:1:11: warning[flowchart/direction-case]: A direction is not written in uppercase
+  |
+1 | flowchart lr
+  |           ^~
+  = help: Write the direction in uppercase: TB, TD, BT, RL, or LR.
+  = fix: Write the direction in uppercase

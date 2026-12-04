@@ -129,6 +129,17 @@ type Model struct {
 
 	SubgraphCollisions []source.Span
 	UnquotedAtSpans    []source.Span
+	GluedMarkers       []source.Span
+	TrailingTexts      []source.Span
+	EmptyLabels        []source.Span
+	StyleLists         []source.Span
+	StyleRefs          []Ref
+	ClassRefs          []Ref
+}
+
+type Ref struct {
+	Name string
+	Span source.Span
 }
 
 type TypedShape struct {
