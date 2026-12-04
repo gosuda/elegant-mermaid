@@ -2,7 +2,8 @@ use crate::options::{Op, Options};
 use crate::report::{self, Report};
 use crate::response::Response;
 use elegant_mermaid::{
-    Document, FixSafety, LayoutOptions, Profile, Scene, cells, layout, model, scene, svg,
+    DiagramKind, Document, FixSafety, LayoutOptions, Profile, Scene, cells, layout, model, scene,
+    svg,
 };
 
 pub fn run(op: Op, source: &str, options: &Options) -> Response {
@@ -11,6 +12,7 @@ pub fn run(op: Op, source: &str, options: &Options) -> Response {
         Op::Check => check(source),
         Op::Lint => lint(source, options),
         Op::Fix => fix(source, options),
+        Op::Explain => explain(source),
         Op::RenderSvg => rendered(source, |document| svg_output(document, options)),
         Op::RenderText => rendered(source, |document| text_output(document, options)),
         Op::Layout => rendered(source, |document| layout_output(document, options)),
@@ -50,6 +52,46 @@ fn fix(source: &str, options: &Options) -> Response {
         output: outcome.text,
         diagnostics: report.diagnostics,
         applied: outcome.applied,
+    }
+}
+
+fn explain(code: &str) -> Response {
+    let Some(row) = elegant_mermaid::lint::describe(code) else {
+        return Response {
+            ok: false,
+            output: String::new(),
+            diagnostics: "[]".to_owned(),
+            applied: 0,
+        };
+    };
+    let prefix = row
+        .code
+        .split_once('/')
+        .map_or(row.code, |(prefix, _)| prefix);
+    let kind = DiagramKind::from_id(prefix).map_or("common", |kind| kind.id());
+    let suppression = format!("%% emd-disable-next-line {}: reason", row.code);
+    let fields = [
+        ("code", row.code),
+        ("kind", kind),
+        ("severity", row.severity),
+        ("fix_safety", row.fix_safety),
+        ("summary", row.summary),
+        ("help", row.help),
+        ("rationale", row.rationale),
+        ("suppression", suppression.as_str()),
+    ];
+    let mut output = String::new();
+    for (key, value) in fields {
+        output.push_str(key);
+        output.push_str(": ");
+        output.push_str(value);
+        output.push('\n');
+    }
+    Response {
+        ok: true,
+        output,
+        diagnostics: "[]".to_owned(),
+        applied: 0,
     }
 }
 

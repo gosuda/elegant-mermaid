@@ -213,6 +213,12 @@ async function main() {
   const fixtures = [
     ...files.map((file) => ({ file, text: new TextDecoder().decode(readFileSync(join(root, file))), ops: OPS })),
     ...CONFIG_FIXTURES,
+    {
+      file: 'explain/duplicate-ids',
+      text: 'flowchart/duplicate-ids',
+      ops: [{ name: 'explain', args: ['explain', 'flowchart/duplicate-ids'] }],
+      accepted: true,
+    },
   ];
   const scratch = mkdtempSync(join(tmpdir(), 'emd-wasm-parity-'));
   let differences = 0;
