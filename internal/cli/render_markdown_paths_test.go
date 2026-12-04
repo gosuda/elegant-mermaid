@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -153,4 +154,21 @@ func TestRenderMarkdownMissingPrefixStillRejectsLaterFile(t *testing.T) {
 	}
 	requireMarkdownText(t, "out.md", "existing host")
 	requireMarkdownAbsent(t, "missing")
+}
+
+func TestRenderMarkdownMissingAncestorsDifferingOnlyByCase(t *testing.T) {
+	t.Chdir(writeLintFiles(t, map[string]string{
+		"input.md": "```mermaid\n" + markdownFirst + "```\n",
+	}))
+	requireMarkdownSuccess(t, "render", "input.md", "-o", "new/out.md", "-a", "NEW/assets")
+	// Windows filepath.Rel folds component case, so the missing NEW ancestor
+	// still names the new directory; other platforms keep both spellings.
+	want := "![diagram](../NEW/assets/out-1.svg)\n"
+	if runtime.GOOS == "windows" {
+		want = "![diagram](assets/out-1.svg)\n"
+	}
+	requireMarkdownText(t, "new/out.md", want)
+	if !strings.HasPrefix(readText(t, "NEW/assets/out-1.svg"), "<svg") {
+		t.Fatal("asset was not written through the supplied spelling")
+	}
 }

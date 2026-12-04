@@ -33,12 +33,19 @@ pub(crate) fn relative_url(target: &Path, host: &Path) -> io::Result<String> {
         .unwrap_or(Path::new("."));
     let parent = resolved_directory(parent)?;
     let target = resolved_target(target)?;
+    relative_link(&target, &parent, cfg!(windows))
+}
+
+/// Render a relative URL between two resolved paths. The flag selects the
+/// component rule for the target platform; split out so Linux hosts can
+/// exercise the Windows rule in tests.
+fn relative_link(target: &Path, parent: &Path, fold_case: bool) -> io::Result<String> {
     let target: Vec<_> = target.components().collect();
     let parent: Vec<_> = parent.components().collect();
     let common = target
         .iter()
         .zip(&parent)
-        .take_while(|(left, right)| same_volume(left, right))
+        .take_while(|(left, right)| same_component(left, right, fold_case))
         .count();
     if common == 0 {
         return Err(io::Error::new(
@@ -59,11 +66,15 @@ pub(crate) fn relative_url(target: &Path, host: &Path) -> io::Result<String> {
     Ok(url)
 }
 
-/// Whether two leading components name the same volume. Comparison only:
+/// Whether two leading components name the same entry. Comparison only:
 /// resolved paths keep their spelling for filesystem operations. An
 /// ordinary drive prefix matches its verbatim form by drive letter;
-/// anything else must already be identical.
-fn same_volume(left: &Component, right: &Component) -> bool {
+/// anything else must already be identical, except that the Windows rule
+/// folds normal-component case like Go's `filepath.Rel` (`sameWord` is
+/// `strings.EqualFold`; ASCII range here, matching the drive-letter rule
+/// below). Missing components keep their supplied spelling, so the fold
+/// decides whether `NEW` still names the `new` ancestor.
+fn same_component(left: &Component, right: &Component, fold_case: bool) -> bool {
     if left == right {
         return true;
     }
@@ -71,6 +82,9 @@ fn same_volume(left: &Component, right: &Component) -> bool {
         (Component::Prefix(left), Component::Prefix(right)) => {
             same_drive(left.kind(), right.kind())
         }
+        (Component::Normal(left), Component::Normal(right)) if fold_case => left
+            .as_encoded_bytes()
+            .eq_ignore_ascii_case(right.as_encoded_bytes()),
         _ => false,
     }
 }
@@ -303,6 +317,27 @@ mod tests {
         assert_eq!(
             relative_url(Path::new("image.svg"), Path::new("out.md"))?,
             "image.svg"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn missing_ancestors_fold_case_like_go_windows_rel() -> std::io::Result<()> {
+        let directory = TestDir::new()?;
+        let host = probe_path(&directory.0, &["new", "out.md"]);
+        let artifact = probe_path(&directory.0, &["NEW", "assets", "out-1.svg"]);
+        assert!(!directory.0.join("new").exists());
+        assert!(!directory.0.join("NEW").exists());
+        let target = super::resolved_target(&artifact)?;
+        let parent =
+            super::resolved_directory(host.parent().ok_or(std::io::ErrorKind::IsADirectory)?)?;
+        assert_eq!(
+            super::relative_link(&target, &parent, true)?,
+            "assets/out-1.svg"
+        );
+        assert_eq!(
+            super::relative_link(&target, &parent, false)?,
+            "../NEW/assets/out-1.svg"
         );
         Ok(())
     }
