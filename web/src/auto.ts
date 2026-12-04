@@ -213,6 +213,7 @@ function adopt(element: Element): void {
   const known = blocks.get(element);
   if (known !== undefined) {
     live.add(known);
+    void update(known);
     return;
   }
   if (element.parentElement?.closest(selector) != null) {

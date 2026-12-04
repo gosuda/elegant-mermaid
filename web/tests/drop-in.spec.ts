@@ -107,6 +107,30 @@ test.describe('the drop-in script', () => {
     await expect(host(page, 'div-block').locator('pre[part=diagram]')).toContainText('Edited');
   });
 
+  test('renders a block again when it returns with a source edited while it was out of the page', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    const block = host(page, 'div-block');
+    await expect(block.locator('svg title')).toHaveText('Mermaid sequence diagram');
+    const detached = await page.evaluateHandle(() => {
+      const element = document.getElementById('div-block');
+      element?.remove();
+      return element;
+    });
+    await detached.evaluate((element) => {
+      if (element !== null) {
+        element.textContent = 'flowchart LR\n  Away --> Back\n';
+      }
+    });
+    await detached.evaluate((element) => {
+      if (element !== null) {
+        document.querySelector('main')?.append(element);
+      }
+    });
+    await expect(block.locator('svg')).toContainText('Back');
+    await expect(block.locator('svg title')).toHaveText('Mermaid flowchart diagram');
+    await expect(block).toHaveAttribute('data-emd-state', 'rendered');
+  });
+
   test('follows the light or dark colour scheme unless a theme is set', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('tests/fixtures/drop-in.html');
