@@ -42,51 +42,82 @@ func addExampleOutputs(root string, files []outFile) ([]outFile, error) {
 	seen := make(map[string]struct{}, len(examples))
 	rendered := make(map[string][2][]byte, len(examples))
 	for _, item := range examples {
-		if !exampleSlugPattern.MatchString(item.Slug) || item.Title == "" || item.Kind == "" || item.Description == "" {
-			return nil, fmt.Errorf("docs/examples/catalog.json: invalid entry %q", item.Slug)
-		}
-		if _, exists := seen[item.Slug]; exists {
-			return nil, fmt.Errorf("docs/examples/catalog.json: duplicate slug %q", item.Slug)
-		}
-		seen[item.Slug] = struct{}{}
-		source := "docs/examples/" + item.Slug + ".mmd"
-		svg, err := renderExample(root, "bin/emd-go", source, "svg", "paths")
+		var err error
+		files, err = renderCatalogExample(root, item, seen, files, rendered)
 		if err != nil {
 			return nil, err
 		}
-		text, err := renderExample(root, "bin/emd-go", source, "text", "")
-		if err != nil {
-			return nil, err
-		}
-		rustText, err := renderExample(root, "bin/emd-rs", source, "text", "")
-		if err != nil {
-			return nil, err
-		}
-		if !bytes.Equal(text, rustText) {
-			return nil, fmt.Errorf("%s: Go and Rust text output differs", source)
-		}
-		goFontSVG, err := renderExample(root, "bin/emd-go", source, "svg", "font")
-		if err != nil {
-			return nil, err
-		}
-		rustFontSVG, err := renderExample(root, "bin/emd-rs", source, "svg", "font")
-		if err != nil {
-			return nil, err
-		}
-		if !bytes.Equal(goFontSVG, rustFontSVG) {
-			return nil, fmt.Errorf("%s: Go and Rust font-mode SVG output differs", source)
-		}
-		files = append(files,
-			outFile{path: "docs/examples/" + item.Slug + ".svg", content: svg},
-			outFile{path: "docs/examples/" + item.Slug + ".txt", content: text},
-		)
-		rendered[item.Slug] = [2][]byte{svg, text}
 	}
 	files, err = replaceExamplesREADME(root, files, examples, rendered)
 	if err != nil {
 		return nil, err
 	}
 	return replaceComparisonREADME(root, files, examples)
+}
+
+func renderCatalogExample(root string, item example, seen map[string]struct{}, files []outFile, rendered map[string][2][]byte) ([]outFile, error) {
+	if err := checkCatalogExample(item, seen); err != nil {
+		return nil, err
+	}
+	source := "docs/examples/" + item.Slug + ".mmd"
+	svg, err := renderExample(root, "bin/emd-go", source, "svg", "paths")
+	if err != nil {
+		return nil, err
+	}
+	text, err := renderCatalogText(root, source)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCatalogFontParity(root, source); err != nil {
+		return nil, err
+	}
+	files = append(files,
+		outFile{path: "docs/examples/" + item.Slug + ".svg", content: svg},
+		outFile{path: "docs/examples/" + item.Slug + ".txt", content: text},
+	)
+	rendered[item.Slug] = [2][]byte{svg, text}
+	return files, nil
+}
+
+func checkCatalogExample(item example, seen map[string]struct{}) error {
+	if !exampleSlugPattern.MatchString(item.Slug) || item.Title == "" || item.Kind == "" || item.Description == "" {
+		return fmt.Errorf("docs/examples/catalog.json: invalid entry %q", item.Slug)
+	}
+	if _, exists := seen[item.Slug]; exists {
+		return fmt.Errorf("docs/examples/catalog.json: duplicate slug %q", item.Slug)
+	}
+	seen[item.Slug] = struct{}{}
+	return nil
+}
+
+func renderCatalogText(root, source string) ([]byte, error) {
+	text, err := renderExample(root, "bin/emd-go", source, "text", "")
+	if err != nil {
+		return nil, err
+	}
+	rustText, err := renderExample(root, "bin/emd-rs", source, "text", "")
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(text, rustText) {
+		return nil, fmt.Errorf("%s: Go and Rust text output differs", source)
+	}
+	return text, nil
+}
+
+func checkCatalogFontParity(root, source string) error {
+	goFontSVG, err := renderExample(root, "bin/emd-go", source, "svg", "font")
+	if err != nil {
+		return err
+	}
+	rustFontSVG, err := renderExample(root, "bin/emd-rs", source, "svg", "font")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(goFontSVG, rustFontSVG) {
+		return fmt.Errorf("%s: Go and Rust font-mode SVG output differs", source)
+	}
+	return nil
 }
 
 func renderExample(root, engine, source, format, svgText string) ([]byte, error) {

@@ -83,36 +83,7 @@ func fail(err error) {
 }
 
 func compareAll(root string) error {
-	for _, tool := range []string{"npx", "hyperfine"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return fmt.Errorf("required tool %s is not installed", tool)
-		}
-	}
-	browser, err := browserExecutable()
-	if err != nil {
-		return err
-	}
-	version, err := output(runOptions{root: root, browser: browser}, "npx", "-y", mermaidPackage, "--version")
-	if err != nil {
-		return err
-	}
-	chromeVersion, err := output(runOptions{root: root}, browser, "--version")
-	if err != nil {
-		return err
-	}
-	nodeVersion, err := output(runOptions{root: root}, "node", "--version")
-	if err != nil {
-		return err
-	}
-	hyperfineVersion, err := output(runOptions{root: root}, "hyperfine", "--version")
-	if err != nil {
-		return err
-	}
-	kernel, err := output(runOptions{root: root}, "uname", "-sr")
-	if err != nil {
-		return err
-	}
-	cpuModel, err := cpuModelName()
+	environment, err := probeComparisonEnvironment(root)
 	if err != nil {
 		return err
 	}
@@ -120,33 +91,15 @@ func compareAll(root string) error {
 	if err != nil {
 		return err
 	}
-	temporary, err := os.MkdirTemp("", "emd-versus")
+	temporary, config, err := stageComparisonWorkspace(root)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(temporary) }()
-	config := filepath.Join(temporary, "puppeteer.json")
-	if err := os.WriteFile(config, []byte("{\"args\":[\"--no-sandbox\"]}\n"), 0o600); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(root, "docs", "examples", "versus"), 0o755); err != nil {
-		return err
-	}
-	result := comparison{
-		MermaidPackage:   mermaidPackage,
-		MermaidVersion:   strings.TrimSpace(string(version)),
-		ChromeVersion:    strings.TrimSpace(string(chromeVersion)),
-		NodeVersion:      strings.TrimSpace(string(nodeVersion)),
-		HyperfineVersion: strings.TrimSpace(string(hyperfineVersion)),
-		Platform:         runtime.GOOS + "/" + runtime.GOARCH,
-		CPUModel:         cpuModel,
-		Kernel:           strings.TrimSpace(string(kernel)),
-		WarmupRuns:       warmupRuns,
-		MeasuredRuns:     measuredRuns,
-		Examples:         make([]measurement, 0, len(catalog)),
-	}
+	result := environment.report
+	result.Examples = make([]measurement, 0, len(catalog))
 	for _, entry := range catalog {
-		item, err := compareOne(root, temporary, config, browser, entry.Slug)
+		item, err := compareOne(root, temporary, config, environment.browser, entry.Slug)
 		if err != nil {
 			return fmt.Errorf("%s: %w", entry.Slug, err)
 		}
@@ -161,62 +114,151 @@ func compareAll(root string) error {
 	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
+type comparisonEnvironment struct {
+	browser string
+	report  comparison
+}
+
+func requireComparisonTools() error {
+	for _, tool := range []string{"npx", "hyperfine"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			return fmt.Errorf("required tool %s is not installed", tool)
+		}
+	}
+	return nil
+}
+
+func probeComparisonEnvironment(root string) (comparisonEnvironment, error) {
+	if err := requireComparisonTools(); err != nil {
+		return comparisonEnvironment{}, err
+	}
+	browser, err := browserExecutable()
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	version, err := output(runOptions{root: root, browser: browser}, "npx", "-y", mermaidPackage, "--version")
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	chromeVersion, err := output(runOptions{root: root}, browser, "--version")
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	nodeVersion, err := output(runOptions{root: root}, "node", "--version")
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	hyperfineVersion, err := output(runOptions{root: root}, "hyperfine", "--version")
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	kernel, err := output(runOptions{root: root}, "uname", "-sr")
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	cpuModel, err := cpuModelName()
+	if err != nil {
+		return comparisonEnvironment{}, err
+	}
+	return comparisonEnvironment{
+		browser: browser,
+		report: comparison{
+			MermaidPackage:   mermaidPackage,
+			MermaidVersion:   strings.TrimSpace(string(version)),
+			ChromeVersion:    strings.TrimSpace(string(chromeVersion)),
+			NodeVersion:      strings.TrimSpace(string(nodeVersion)),
+			HyperfineVersion: strings.TrimSpace(string(hyperfineVersion)),
+			Platform:         runtime.GOOS + "/" + runtime.GOARCH,
+			CPUModel:         cpuModel,
+			Kernel:           strings.TrimSpace(string(kernel)),
+			WarmupRuns:       warmupRuns,
+			MeasuredRuns:     measuredRuns,
+		},
+	}, nil
+}
+
+func stageComparisonWorkspace(root string) (string, string, error) {
+	temporary, err := os.MkdirTemp("", "emd-versus")
+	if err != nil {
+		return "", "", err
+	}
+	config := filepath.Join(temporary, "puppeteer.json")
+	if err := os.WriteFile(config, []byte("{\"args\":[\"--no-sandbox\"]}\n"), 0o600); err != nil {
+		_ = os.RemoveAll(temporary)
+		return "", "", err
+	}
+	if err := os.MkdirAll(filepath.Join(root, "docs", "examples", "versus"), 0o755); err != nil {
+		_ = os.RemoveAll(temporary)
+		return "", "", err
+	}
+	return temporary, config, nil
+}
+
 func compareOne(root, temporary, config, browser, slug string) (measurement, error) {
 	source := filepath.Join("docs", "examples", slug+".mmd")
-	emdPath := filepath.Join(root, "docs", "examples", slug+".svg")
-	mermaidPath := filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg")
-	mermaidArgs := []string{"-y", mermaidPackage, "-i", filepath.Join(root, source), "-o", mermaidPath, "--puppeteerConfigFile", config, "-b", "white"}
-	if _, err := output(runOptions{root: root, browser: browser}, "npx", mermaidArgs...); err != nil {
-		return measurement{}, err
-	}
-	mermaidRepeat := filepath.Join(temporary, slug+".mermaid-repeat.svg")
-	mermaidArgs[5] = mermaidRepeat
-	if _, err := output(runOptions{root: root, browser: browser}, "npx", mermaidArgs...); err != nil {
-		return measurement{}, err
-	}
-	mermaidSame, err := identicalFiles(mermaidPath, mermaidRepeat)
+	mermaid, err := benchmarkRenderer(root, temporary, rendererBenchmark{
+		name:     slug + ".mermaid",
+		first:    filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg"),
+		repeat:   filepath.Join(temporary, slug+".mermaid-repeat.svg"),
+		sizePath: filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg"),
+		command:  "npx -y " + mermaidPackage + " -i " + source + " -o OUTPUT --puppeteerConfigFile CONFIG -b white",
+		build: func(target string) (string, []string, runOptions) {
+			return "npx", []string{"-y", mermaidPackage, "-i", filepath.Join(root, source), "-o", target, "--puppeteerConfigFile", config, "-b", "white"}, runOptions{root: root, browser: browser}
+		},
+	})
 	if err != nil {
 		return measurement{}, err
 	}
-	mermaidCommand := "npx -y " + mermaidPackage + " -i " + source + " -o OUTPUT --puppeteerConfigFile CONFIG -b white"
-	mermaidTiming, err := measure(root, temporary, slug+".mermaid", append([]string{"npx"}, mermaidArgs...), runOptions{root: root, browser: browser})
+	emd, err := benchmarkRenderer(root, temporary, rendererBenchmark{
+		name:     slug + ".emd",
+		first:    filepath.Join(temporary, slug+".emd.svg"),
+		repeat:   filepath.Join(temporary, slug+".emd-repeat.svg"),
+		sizePath: filepath.Join(root, "docs", "examples", slug+".svg"),
+		command:  "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT " + source,
+		build: func(target string) (string, []string, runOptions) {
+			return filepath.Join(root, "bin", "emd-go"), []string{"render", "-e", "svg", "--svg-text", "paths", "-t", "elegant-light", "-o", target, filepath.Join(root, source)}, runOptions{root: root}
+		},
+	})
 	if err != nil {
 		return measurement{}, err
 	}
-	mermaidTiming.Command = mermaidCommand
-	mermaidTiming.Deterministic = mermaidSame
-	mermaidBytes, err := os.ReadFile(mermaidPath)
-	if err != nil {
-		return measurement{}, err
-	}
-	mermaidTiming.SVGBytes = len(mermaidBytes)
+	return measurement{Slug: slug, Emd: emd, Mermaid: mermaid}, nil
+}
 
-	emdOutput := filepath.Join(temporary, slug+".emd.svg")
-	emdArgs := []string{"render", "-e", "svg", "--svg-text", "paths", "-t", "elegant-light", "-o", emdOutput, filepath.Join(root, source)}
-	if _, err := output(runOptions{root: root}, filepath.Join(root, "bin", "emd-go"), emdArgs...); err != nil {
-		return measurement{}, err
+type rendererBenchmark struct {
+	name     string
+	first    string
+	repeat   string
+	sizePath string
+	command  string
+	build    func(target string) (string, []string, runOptions)
+}
+
+func benchmarkRenderer(root, temporary string, target rendererBenchmark) (renderer, error) {
+	name, args, options := target.build(target.first)
+	if _, err := output(options, name, args...); err != nil {
+		return renderer{}, err
 	}
-	emdRepeat := filepath.Join(temporary, slug+".emd-repeat.svg")
-	emdArgs[len(emdArgs)-2] = emdRepeat
-	if _, err := output(runOptions{root: root}, filepath.Join(root, "bin", "emd-go"), emdArgs...); err != nil {
-		return measurement{}, err
+	timedName, timedArgs, timedOptions := target.build(target.repeat)
+	if _, err := output(timedOptions, timedName, timedArgs...); err != nil {
+		return renderer{}, err
 	}
-	emdSame, err := identicalFiles(emdOutput, emdRepeat)
+	deterministic, err := identicalFiles(target.first, target.repeat)
 	if err != nil {
-		return measurement{}, err
+		return renderer{}, err
 	}
-	emdTiming, err := measure(root, temporary, slug+".emd", append([]string{filepath.Join(root, "bin", "emd-go")}, emdArgs...), runOptions{root: root})
+	timing, err := measure(root, temporary, target.name, append([]string{timedName}, timedArgs...), timedOptions)
 	if err != nil {
-		return measurement{}, err
+		return renderer{}, err
 	}
-	emdTiming.Command = "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT " + source
-	emdTiming.Deterministic = emdSame
-	emdBytes, err := os.ReadFile(emdPath)
+	timing.Command = target.command
+	timing.Deterministic = deterministic
+	sized, err := os.ReadFile(target.sizePath)
 	if err != nil {
-		return measurement{}, err
+		return renderer{}, err
 	}
-	emdTiming.SVGBytes = len(emdBytes)
-	return measurement{Slug: slug, Emd: emdTiming, Mermaid: mermaidTiming}, nil
+	timing.SVGBytes = len(sized)
+	return timing, nil
 }
 
 type runOptions struct {
