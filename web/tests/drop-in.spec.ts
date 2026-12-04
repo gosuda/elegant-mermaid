@@ -140,6 +140,35 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  for (const [id, replaced, before] of [
+    ['fence', '#fence > code', 'Mermaid pie diagram'],
+    ['pre-block', '#pre-block', 'Mermaid flowchart diagram'],
+  ] as const) {
+    test(`renders one block when the page replaces ${replaced} after it rendered`, async ({ page }) => {
+      await page.goto('tests/fixtures/drop-in.html');
+      const block = host(page, id);
+      await expect(block.locator('svg title')).toHaveText(before);
+      const hosts = page.locator('[data-emd-state]');
+      const count = await hosts.count();
+      await page.evaluate((selector) => {
+        const old = document.querySelector(selector);
+        if (old === null) {
+          return;
+        }
+        const fresh = document.createElement(old.localName);
+        for (const { name, value } of old.attributes) {
+          fresh.setAttribute(name, value);
+        }
+        fresh.textContent = 'sequenceDiagram\n  Old->>New: replaced\n';
+        old.replaceWith(fresh);
+      }, replaced);
+      await expect(block.locator('svg title')).toHaveText('Mermaid sequence diagram');
+      await expect(block.locator('svg')).toContainText('New');
+      await expect(hosts).toHaveCount(count);
+      await expect(page.locator('.emd-diagram .emd-diagram')).toHaveCount(0);
+    });
+  }
+
   test('follows the light or dark colour scheme unless a theme is set', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('tests/fixtures/drop-in.html');

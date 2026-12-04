@@ -178,7 +178,10 @@ async function refresh(block: Block): Promise<void> {
   }
   block.key = key;
   block.host.setAttribute('aria-busy', 'true');
-  present(block, source, await attempt(source, options));
+  const outcome = await attempt(source, options);
+  if (blocks.get(block.host) === block) {
+    present(block, source, outcome);
+  }
 }
 
 /** Renders the block, and once more after it if the block changed meanwhile. */
@@ -218,6 +221,28 @@ function outOfHost(block: Block): boolean {
   return block.host !== block.outer && block.outer.parentNode !== block.host;
 }
 
+/**
+ * The block that already owns the wrapper of `outer`: the block `outer` held before the page replaced its matched
+ * element, or the block the page took out of the `div` that `outer` now sits in.
+ */
+function ownerOfOuter(outer: Element): Block | undefined {
+  const held = blocks.get(outer);
+  if (held?.outer === outer) {
+    return held;
+  }
+  const parent = outer.parentElement;
+  const wrapping = parent === null ? undefined : blocks.get(parent);
+  return wrapping !== undefined && wrapping.host === parent && outOfHost(wrapping) ? wrapping : undefined;
+}
+
+/** Hands the block's wrapper to its successor: the block stops rendering and forgets its matched element. */
+function retire(block: Block): void {
+  live.delete(block);
+  if (blocks.get(block.element) === block) {
+    blocks.delete(block.element);
+  }
+}
+
 function adopt(element: Element): void {
   const known = blocks.get(element);
   if (known !== undefined) {
@@ -234,8 +259,15 @@ function adopt(element: Element): void {
   const parent = element.parentElement;
   const outer =
     element.localName === 'code' && parent?.localName === 'pre' && parent.children.length === 1 ? parent : element;
-  const host = hostOf(outer);
+  const previous = ownerOfOuter(outer);
+  if (previous !== undefined) {
+    retire(previous);
+  }
+  const host = previous?.host ?? hostOf(outer);
   const block: Block = { element, outer, host, key: '', busy: false, dirty: false };
+  if (outOfHost(block)) {
+    wrap(outer, host);
+  }
   for (const node of [element, outer, host]) {
     blocks.set(node, block);
   }
