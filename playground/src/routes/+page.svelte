@@ -584,6 +584,13 @@ onMount(() => {
     gap: var(--sp-1);
   }
 
+  header nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--sp-8);
+    color: var(--emd-fg);
+  }
+
   .skip {
     position: absolute;
     top: var(--sp-2);

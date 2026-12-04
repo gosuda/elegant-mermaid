@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onMount } from 'svelte';
 import type { GalleryExample } from './examples';
 
 interface Props {
@@ -8,6 +9,11 @@ interface Props {
 
 let { example, mermaidVersion }: Props = $props();
 let mode = $state<'svg' | 'versus' | 'text'>('svg');
+let hydrated = $state(false);
+
+onMount(() => {
+  hydrated = true;
+});
 </script>
 
 <article class="example" aria-labelledby="title-{example.slug}">
@@ -21,11 +27,11 @@ let mode = $state<'svg' | 'versus' | 'text'>('svg');
   </header>
 
   <div class="view-toggle" role="group" aria-label="{example.title} view">
-    <button type="button" aria-pressed={mode === 'svg'} onclick={() => (mode = 'svg')}>SVG</button>
+    <button type="button" disabled={!hydrated} aria-pressed={mode === 'svg'} onclick={() => (mode = 'svg')}>SVG</button>
     {#if example.mermaidSvg !== null}
-      <button type="button" aria-pressed={mode === 'versus'} onclick={() => (mode = 'versus')}>Versus</button>
+      <button type="button" disabled={!hydrated} aria-pressed={mode === 'versus'} onclick={() => (mode = 'versus')}>Versus</button>
     {/if}
-    <button type="button" aria-pressed={mode === 'text'} onclick={() => (mode = 'text')}>Text</button>
+    <button type="button" disabled={!hydrated} aria-pressed={mode === 'text'} onclick={() => (mode = 'text')}>Text</button>
   </div>
 
   <div class="render-stage" data-mode={mode}>

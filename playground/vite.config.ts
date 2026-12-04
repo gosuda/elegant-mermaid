@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     worker: { format: 'iife' },
+    server: { fs: { allow: ['..'] } },
     test: {
       include: ['src/**/*.test.ts'],
       environment: 'node',
