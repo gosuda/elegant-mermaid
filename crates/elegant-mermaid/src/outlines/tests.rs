@@ -274,31 +274,30 @@ mod inter {
     use crate::raster::inter_outlines;
 
     #[test]
-    fn embedded_fonts_outline_letters_but_not_spaces() {
+    fn embedded_fonts_outline_letters_and_keep_spaces_empty() {
         let outlines = inter_outlines();
         for weight in [Weight::Regular, Weight::Semibold] {
+            let glyphs = &outlines.font(weight).glyphs;
             for cp in u32::from('A')..=u32::from('z') {
-                assert!(outlines.has_outline(weight, cp), "{weight:?} U+{cp:04X}");
+                assert!(
+                    glyphs.get(&cp).is_some_and(|c| !c.is_empty()),
+                    "{weight:?} U+{cp:04X}"
+                );
             }
-            assert!(!outlines.has_outline(weight, SPACE));
+            assert_eq!(glyphs.get(&SPACE), Some(&Vec::new()), "{weight:?}");
         }
     }
 
     #[test]
-    fn embedded_fonts_outline_nearly_every_advance_row() {
+    fn embedded_fonts_hold_an_entry_for_every_advance_row() {
         let outlines = inter_outlines();
         for (weight, index) in [(Weight::Regular, 0u8), (Weight::Semibold, 1u8)] {
-            let rows = crate::r#gen::advances::ADVANCES
+            let missing: Vec<u32> = crate::r#gen::advances::ADVANCES
                 .iter()
-                .filter(|row| row.weight == index);
-            let total = rows.clone().count();
-            let outlined = rows
-                .filter(|row| outlines.has_outline(weight, row.cp))
-                .count();
-            assert!(
-                outlined * 100 >= total * 90,
-                "{weight:?}: {outlined} of {total} advance rows have an outline"
-            );
+                .filter(|row| row.weight == index && !outlines.has_outline(weight, row.cp))
+                .map(|row| row.cp)
+                .collect();
+            assert!(missing.is_empty(), "{weight:?}: no entry for {missing:X?}");
         }
     }
 
@@ -395,6 +394,18 @@ mod fallback {
     fn slot_for(weight: Weight, cps: &[u32]) -> i64 {
         let sum: i64 = cps.iter().copied().map(|cp| advance(weight, cp)).sum();
         round_half_up(sum * i64::from(SIZE) * 64, upem(weight))
+    }
+
+    #[test]
+    fn alembic_implied_point_truncates_like_sfnt() -> Result<(), Box<dyn Error>> {
+        let loaded = fallback::load_codepoint(noto().symbols_regular, 0x2697)
+            .ok_or("U+2697 does not load from Noto Sans Symbols")?;
+        assert!(
+            loaded.commands.contains(&Command::Quad(560, 727, 610, 698)),
+            "{:?}",
+            loaded.commands
+        );
+        Ok(())
     }
 
     fn expect_single(weight: Weight, cp: u32, text: &str) -> Result<Vec<Command>, Box<dyn Error>> {

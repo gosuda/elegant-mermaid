@@ -5,10 +5,7 @@ use crate::{
     scene::TextItem,
     theme::{TextChoice, Theme, Token},
 };
-use skrifa::{
-    DrawMemory, ScalerFont,
-    font::{Font, glyph::outline::PathSink},
-};
+use skrifa::{font::Font, raw::FontRef};
 use std::sync::LazyLock;
 use tiny_skia::{FillRule, PathBuilder, Pixmap, Transform};
 
@@ -34,70 +31,32 @@ static EMBEDDED: LazyLock<GlyphOutlines> = LazyLock::new(|| {
 
 /// The outlines of the embedded Inter fonts, built on first use.
 ///
-/// Implied on-curve points of a TrueType contour, which fall on half font units,
-/// round half up. A codepoint whose outline has any other fraction, such as a
-/// scaled composite component, or uses a cubic segment, has no outline; the
-/// embedded fonts have neither.
+/// The outlines follow the contour rule of `golang.org/x/image/font/sfnt`, so an
+/// implied on-curve point truncates its half font unit toward zero. Every
+/// codepoint of the advance tables has an entry, and a codepoint without
+/// contours, such as the space, has an empty one.
 pub fn inter_outlines() -> GlyphOutlines {
     EMBEDDED.clone()
 }
 
 fn load(weight: u8, data: &'static [u8]) -> (i64, Contours) {
-    let Some(scaler) = Font::new(data, 0).map(|font| ScalerFont::unhinted(font, None)) else {
+    let table = FontRef::new(data)
+        .ok()
+        .and_then(|raw| outlines::glyf::GlyphTable::new(&raw));
+    let (Some(font), Some(table)) = (Font::new(data, 0), table) else {
         return (0, Contours::new());
     };
-    let charmap = scaler.font().charmap();
+    let charmap = font.charmap();
     let mut glyphs = Contours::new();
     for row in ADVANCES.iter().filter(|row| row.weight == weight) {
-        let Some(outline) = char::from_u32(row.cp)
-            .and_then(|c| charmap.map_unicode(c))
-            .and_then(|id| scaler.outline(id))
-        else {
-            continue;
-        };
-        let mut sink = Collect::default();
-        if outline.draw(DrawMemory::Scratch, &mut sink).is_ok() && sink.keeps() {
-            glyphs.insert(row.cp, sink.commands);
+        if let Some(commands) = charmap
+            .map_unicode(row.cp)
+            .and_then(|id| table.commands(id))
+        {
+            glyphs.insert(row.cp, commands);
         }
     }
-    (i64::from(scaler.font().units_per_em()), glyphs)
-}
-
-#[derive(Default)]
-struct Collect {
-    commands: Vec<Command>,
-    unsupported: bool,
-}
-impl Collect {
-    fn keeps(&self) -> bool {
-        !self.unsupported && !self.commands.is_empty()
-    }
-    fn unit(&mut self, v: f32) -> i32 {
-        if (v * 2.0).fract() != 0.0 {
-            self.unsupported = true;
-        }
-        (v + 0.5).floor() as i32
-    }
-}
-impl PathSink for Collect {
-    fn move_to(&mut self, x: f32, y: f32) {
-        let command = Command::Move(self.unit(x), self.unit(y));
-        self.commands.push(command);
-    }
-    fn line_to(&mut self, x: f32, y: f32) {
-        let command = Command::Line(self.unit(x), self.unit(y));
-        self.commands.push(command);
-    }
-    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
-        let command = Command::Quad(self.unit(cx), self.unit(cy), self.unit(x), self.unit(y));
-        self.commands.push(command);
-    }
-    fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
-        self.unsupported = true;
-    }
-    fn close(&mut self) {
-        self.commands.push(Command::Close);
-    }
+    (i64::from(font.units_per_em()), glyphs)
 }
 
 pub(super) fn draw(

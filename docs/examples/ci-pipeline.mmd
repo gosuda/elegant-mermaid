@@ -1,0 +1,6 @@
+flowchart LR
+  commit[Push commit] --> test[Run tests]
+  test -->|pass| build[Build release]
+  test -->|fail| report[Report failure]
+  build --> scan[Scan artifacts]
+  scan --> deploy[Deploy to staging]

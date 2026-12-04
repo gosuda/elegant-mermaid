@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,6 +52,24 @@ func TestRenderSVGTextPaths(t *testing.T) {
 	ignored, err := mermaid.RenderSVGSource(ctx, []byte(demoSource), mermaid.SVGOptions{Outlines: InterOutlines()})
 	if err != nil || !bytes.Equal(ignored, font) {
 		t.Fatalf("outlines must be ignored in font mode: %v", err)
+	}
+}
+
+func TestRenderSVGTextPathsMatchSharedGolden(t *testing.T) {
+	src, err := os.ReadFile("../spec/golden/text-paths/fallback.mmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../spec/golden/text-paths/fallback.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := mermaid.RenderSVGSource(t.Context(), src, mermaid.SVGOptions{Text: mermaid.TextPaths, Outlines: InterOutlines()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("paths SVG differs from the golden that the Rust engine also renders\ngot:\n%s\nwant:\n%s", got, want)
 	}
 }
 

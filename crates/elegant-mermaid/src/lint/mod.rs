@@ -62,6 +62,6 @@ mod xychart;
 mod xychart_test;
 
 pub use config::{ConfigError, find_config, load_config, parse_config};
-pub use describe::{Described, describe, validate_codes};
+pub use describe::{Described, describe, explain_json, explain_text, validate_codes};
 pub use engine::{apply_fixes, lint, lint_document};
 pub use host::{HostReport, apply_host_fixes, lint_host};
