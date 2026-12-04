@@ -71,9 +71,12 @@ fn relative_link(target: &Path, parent: &Path, fold_case: bool) -> io::Result<St
 /// ordinary drive prefix matches its verbatim form by drive letter;
 /// anything else must already be identical, except that the Windows rule
 /// folds normal-component case like Go's `filepath.Rel` (`sameWord` is
-/// `strings.EqualFold`; ASCII range here, matching the drive-letter rule
-/// below). Missing components keep their supplied spelling, so the fold
-/// decides whether `NEW` still names the `new` ancestor.
+/// `strings.EqualFold`). Two characters match when they are equal, when
+/// their single-character lowercase forms match, or when their
+/// single-character uppercase forms match; multi-character expansions
+/// never match, so `İ` still differs from `i`. Missing components keep
+/// their supplied spelling, so the fold decides whether `NEW` still
+/// names the `new` ancestor.
 fn same_component(left: &Component, right: &Component, fold_case: bool) -> bool {
     if left == right {
         return true;
@@ -82,9 +85,55 @@ fn same_component(left: &Component, right: &Component, fold_case: bool) -> bool 
         (Component::Prefix(left), Component::Prefix(right)) => {
             same_drive(left.kind(), right.kind())
         }
-        (Component::Normal(left), Component::Normal(right)) if fold_case => left
-            .as_encoded_bytes()
-            .eq_ignore_ascii_case(right.as_encoded_bytes()),
+        (Component::Normal(left), Component::Normal(right)) if fold_case => {
+            fold_component_name(left, right)
+        }
+        _ => false,
+    }
+}
+
+/// Fold a prospective component name the way Go's `strings.EqualFold`
+/// folds a path element: ASCII bytes compare without case, and valid
+/// UTF-8 compares character by character with single-character case
+/// mappings. Names that are not valid UTF-8 keep the ASCII rule only,
+/// so two distinct undecodable names never compare equal.
+fn fold_component_name(left: &OsStr, right: &OsStr) -> bool {
+    let left = left.as_encoded_bytes();
+    let right = right.as_encoded_bytes();
+    if left.eq_ignore_ascii_case(right) {
+        return true;
+    }
+    let (Ok(left), Ok(right)) = (std::str::from_utf8(left), std::str::from_utf8(right)) else {
+        return false;
+    };
+    left.chars().count() == right.chars().count()
+        && left
+            .chars()
+            .zip(right.chars())
+            .all(|(a, b)| fold_char(a, b))
+}
+
+/// Whether two characters name the same letter under single-character
+/// case mappings. Expansions such as `İ` to `i̇` never match.
+fn fold_char(left: char, right: char) -> bool {
+    left == right
+        || single_fold(left, right, char::to_lowercase)
+        || single_fold(left, right, char::to_uppercase)
+}
+
+/// Whether one round of a case mapping sends both characters to the
+/// same single character.
+fn single_fold<F, I>(left: char, right: char, fold: F) -> bool
+where
+    F: Fn(char) -> I,
+    I: Iterator<Item = char>,
+{
+    let mut left = fold(left);
+    let mut right = fold(right);
+    match (left.next(), right.next()) {
+        (Some(first), Some(second)) => {
+            first == second && left.next().is_none() && right.next().is_none()
+        }
         _ => false,
     }
 }
@@ -340,6 +389,32 @@ mod tests {
             "../NEW/assets/out-1.svg"
         );
         Ok(())
+    }
+
+    #[test]
+    fn windows_component_folding_matches_go_equal_fold() {
+        use std::path::Component;
+        // Each expectation is cross-checked against Go's strings.EqualFold.
+        for (left, right, expected) in [
+            ("Ä", "ä", true),
+            ("K", "k", true),
+            ("ſ", "s", true),
+            ("ſ", "S", true),
+            ("İ", "i", false),
+            ("new", "NEW", true),
+            ("new", "NEW2", false),
+        ] {
+            let left = Component::Normal(std::ffi::OsStr::new(left));
+            let right = Component::Normal(std::ffi::OsStr::new(right));
+            assert_eq!(
+                super::same_component(&left, &right, true),
+                expected,
+                "{left:?} vs {right:?}"
+            );
+        }
+        let upper = Component::Normal(std::ffi::OsStr::new("Ä"));
+        let lower = Component::Normal(std::ffi::OsStr::new("ä"));
+        assert!(!super::same_component(&upper, &lower, false));
     }
 
     #[cfg(unix)]
