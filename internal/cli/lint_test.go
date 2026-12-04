@@ -495,6 +495,19 @@ func expectWasmCheckIgnoresLintOption(t *testing.T) {
 	}
 }
 
+func TestWasmExplain(t *testing.T) {
+	const code = "flowchart/duplicate-ids"
+	r := wasmReplyOf(t, "explain", code, "")
+	cli, _, _ := invoke(t, "", "explain", code)
+	if !r.OK || r.Output != cli || len(r.Diagnostics) != 0 || r.Applied != 0 {
+		t.Fatalf("explain: %+v; cli=%q", r, cli)
+	}
+	missing := wasmReplyOf(t, "explain", "nope/nope", "")
+	if missing.OK || missing.Output != "" || len(missing.Diagnostics) != 0 || missing.Applied != 0 {
+		t.Fatalf("unknown explain code: %+v", missing)
+	}
+}
+
 func TestWasmLint(t *testing.T) {
 	expectWasmLintMatchesCLI(t)
 	expectWasmVerdict(t, "ignored", wasmReplyOf(t, "lint", dupSource, `{"lint":{"ignore":["flowchart/duplicate-ids"]},"max":"unsafe"}`), true, 0)

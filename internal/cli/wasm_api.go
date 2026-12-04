@@ -45,6 +45,7 @@ var wasmOps = map[string]wasmOp{
 	"check":       wasmCheck,
 	"lint":        wasmLint,
 	"fix":         wasmFix,
+	"explain":     wasmExplain,
 	"render_svg":  wasmRenderSVG,
 	"render_text": wasmRenderText,
 	"layout":      wasmLayout,
@@ -152,6 +153,15 @@ func wasmLint(source string, o wasmOptions) wasmResponse {
 		return wasmResponse{Output: err.Error(), Diagnostics: json.RawMessage("[]")}
 	}
 	return wasmResponse{OK: !hasSeverity([]diag.FileDiagnostics{file}, diag.SeverityError), Output: string(out), Diagnostics: wasmDiagnostics(out)}
+}
+
+func wasmExplain(code string, _ wasmOptions) wasmResponse {
+	out, status := wasmRun([]string{"explain", code}, "")
+	r := wasmResponse{OK: status == 0, Diagnostics: json.RawMessage("[]")}
+	if r.OK {
+		r.Output = string(out)
+	}
+	return r
 }
 
 func wasmFix(source string, o wasmOptions) wasmResponse {

@@ -4,7 +4,7 @@ export const ENGINE_IDS: readonly EngineId[] = ['go', 'rust'];
 
 export const ENGINE_NAME: Record<EngineId, string> = { go: 'Go', rust: 'Rust' };
 
-export type Op = 'check' | 'lint' | 'fix' | 'render_svg' | 'render_text' | 'layout' | 'version';
+export type Op = 'check' | 'lint' | 'fix' | 'explain' | 'render_svg' | 'render_text' | 'layout' | 'version';
 
 export type AnswerOp = 'check' | 'render_svg' | 'render_text' | 'layout';
 

@@ -103,11 +103,11 @@ test.describe('engines and output', () => {
     await expect(page.locator('.cm-content')).toBeFocused();
   });
 
-  test('the Fix control applies safe fixes with the Go engine', async ({ page }) => {
+  test('the Fix all safe issues control applies safe fixes with the Go engine', async ({ page }) => {
     await openPlayground(page);
     await setSource(page, 'flowchart LR\n  A -> B\n');
     await expect(page.getByRole('button', { name: /^Go and Rust error / })).toBeVisible();
-    await page.getByRole('button', { name: 'Fix', exact: true }).click();
+    await page.getByRole('button', { name: 'Fix all safe issues', exact: true }).click();
     await expect(page.locator('.cm-content')).toContainText('A --> B');
   });
 
@@ -589,7 +589,7 @@ test.describe('contrast', () => {
           `${element.tagName.toLowerCase()}.${element.className} "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const problems: string[] = [];
         const textSelector =
-          'h1, h2, h3, p, legend, label, button, select, [role=tab], pre, code, dt, dd, .cm-line, .cm-gutterElement';
+          'h1, h2, h3, p, legend, label, button, select, [role=tab], pre, code, dt, dd, .cm-line, .cm-gutterElement, .severity, .counts span, .engine-status > span';
         for (const element of document.querySelectorAll(textSelector)) {
           const hasText = [...element.childNodes].some(
             (child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '',
