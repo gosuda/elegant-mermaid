@@ -499,6 +499,7 @@ fn rule_diagnostics(
         _ => Vec::new(),
     };
     let sankey_diagnostics = |row: &LintRule| match row.code {
+        "sankey/csv-quote" if block.kind == Some("sankey") => super::sankey::csv_quote(block, row),
         "sankey/non-positive-value" | "sankey/duplicate-link" | "sankey/self-loop"
             if block.kind == Some("sankey") =>
         {
