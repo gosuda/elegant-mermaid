@@ -1,0 +1,5 @@
+label-at-in-unquoted.mmd:2:9: warning[flowchart/label-at-in-unquoted]: An unquoted label contains an at sign
+  |
+2 |   A[npm @scope/pkg] --> B
+  |         ^
+  = help: Wrap the whole label in double quotes, for example B["@scope/package v1.0"].

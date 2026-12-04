@@ -1,0 +1,5 @@
+no-experimental.mmd:1:1: warning[common/no-experimental]: block-beta is a beta diagram type
+  |
+1 | block-beta
+  | ^~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.

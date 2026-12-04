@@ -24,7 +24,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-08: The common rules, their rows, and the engine MUST belong to `internal/lint/common.go`, `crates/elegant-mermaid/src/lint/common.rs`, and `spec/data/lint-rules/common.json`. [just gen-check]
 - lint-09: A row with `source` `maid:<CODE>` MUST be emitted by the parser of its kind under its code, a row with `source` `mermaid-lint:suppression-*` MUST be emitted by the suppression pass, and neither kind of row MUST have a rule function. [just gen-check]
 - lint-10: `tools/specgen` MUST write adopted rows only, in registry order, to `internal/gen/lintrules.go` and `crates/elegant-mermaid/src/gen/lintrules.rs`, where the registry order is the rows of `common.json`, then each kind file in the order of `spec/data/kinds.json`, rows in file order. [just gen-check]
-- lint-11: `gen-check` MUST fail when an adopted row whose `source` is `own` or `mermaid-lint:<rule>`, other than the three suppression rows, has no function; when a function has no row; when a code is duplicated; or when a row sits in the file of another kind. [just gen-check]
+- lint-11: An adopted row whose `source` is `own` or `mermaid-lint:<rule>`, other than the three suppression rows, MUST have a function, and every function MUST have a row; `gen-check` MUST fail when a code is duplicated or when a row sits in the file of another kind. [just gen-check; just go-check: TestEveryAdoptedRuleRuns]
 
 ## Engine pipeline
 
@@ -134,7 +134,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-54: Fixing MUST repeat until a pass applies no fix, with a limit of 10 passes. [just rust-check: apply_fixes]
 - lint-55: The engine MUST compare the multiset of `(code, span start)` over the error-severity diagnostics after a pass with the multiset before it; when the after-multiset holds an element the before-multiset does not hold, that pass MUST be discarded, fixing MUST stop, and the output MUST be the text before the pass. [just rust-check: apply_fixes]
 - lint-56: `applied` MUST count the fixes applied in accepted passes. [just rust-check: apply_fixes]
-- lint-57: For every registry row whose `fix_safety` is not `none`, at least one golden case MUST produce a fix, and applying that fix MUST remove the diagnostic. [just go-check: TestDiagnosticSpansAndFixes]
+- lint-57: For every registry row whose `fix_safety` is not `none`, at least one golden case or rule case MUST produce a fix, and applying that fix MUST remove the diagnostic. [just go-check: TestDiagnosticSpansAndFixes, TestRuleCases]
 
 ## Output formats
 
@@ -163,4 +163,11 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 
 ## Text rules and fix classes
 
+- lint-69: A safe fix MUST belong to one of two classes. In class S1 the source has no error-severity syntax diagnostic and the fixed source has the same model dump (`emd layout --stage model`). In class S2 an error-severity syntax diagnostic starts at the edited bytes or later on the same line, and the edit has one plausible reading. [just go-check: TestRuleCases]
 - lint-70: A text rule MUST read the block through the shared scanner, `internal/lint/scan.go` and `crates/elegant-mermaid/src/lint/scan.rs`, for the lines the preprocessor keeps, the syntax errors it anchors to, Mermaid entity codes (upstream `#\w+;`), HTML entities, look-alike characters, invisible characters, and space characters other than U+0020 and tab; the two scanners MUST give the same answers. [just go-check: TestCodeLinesSkipWhatThePreprocessorRemoves]
+
+## Rule cases
+
+- lint-71: A rule case MUST be `spec/golden/rules/<kind>/<rule>.mmd` or `spec/golden/rules/<kind>/<rule>.<variant>.mmd` for the registry code `<kind>/<rule>`, with `<case>.text` holding the exact output of `emd lint --no-config --color never --output-format text <case>.mmd` run inside its directory, and `<case>.fixed` holding the text after `emd lint --no-config --fix`, present only when that text differs from the source. [just go-check: TestRuleCases]
+- lint-72: The text of a rule case MUST show its own code; every adopted `own` row whose default severity is not `off` MUST have a rule case, and every such row with `fix_safety` `safe` MUST have a rule case whose own diagnostic carries a fix that the `.fixed` text applies. [just go-check: TestRuleCases]
+- lint-73: The Go test `TestRuleCases` and the Rust test `rule_cases` MUST compare their output with the same rule-case files byte for byte; `EMD_UPDATE_RULE_CASES=1 go test -run TestRuleCases ./internal/lint` MAY rewrite the expected files. [just rust-check: rule_cases]

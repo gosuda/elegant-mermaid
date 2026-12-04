@@ -32,6 +32,8 @@ mod radar;
 #[cfg(test)]
 mod radar_test;
 mod requirement;
+#[cfg(test)]
+mod rule_cases;
 mod sankey;
 mod scan;
 #[cfg(test)]
