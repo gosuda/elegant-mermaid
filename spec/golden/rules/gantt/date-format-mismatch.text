@@ -1,0 +1,17 @@
+date-format-mismatch.mmd:4:17: warning[gantt/date-format-mismatch]: date 2024-01-15 does not match dateFormat DD-MM-YYYY
+  |
+4 |     Design :d1, 2024-01-15, 3d
+  |                 ^~~~~~~~~~
+  = help: Write the date in the dateFormat pattern, or change dateFormat to match the dates.
+
+date-format-mismatch.mmd:5:27: warning[gantt/date-format-mismatch]: date 2024-01-25 does not match dateFormat DD-MM-YYYY
+  |
+5 |     Review :r1, after d1, 2024-01-25
+  |                           ^~~~~~~~~~
+  = help: Write the date in the dateFormat pattern, or change dateFormat to match the dates.
+
+date-format-mismatch.mmd:5:27: warning[gantt/invalid-end]: 2024-01-25 is neither a date nor a duration; task has zero duration
+  |
+5 |     Review :r1, after d1, 2024-01-25
+  |                           ^~~~~~~~~~
+  = help: Use a date or a duration such as 3d.

@@ -15,6 +15,8 @@ use crate::{
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 pub(crate) mod fallback;
+#[cfg(feature = "png")]
+pub(crate) mod glyf;
 
 const LINE_HEIGHT: i64 = 1280;
 const TITLE_LINE_HEIGHT: i64 = 1536;

@@ -63,3 +63,24 @@ func checkJourneyFinding(t *testing.T, d diag.Diagnostic, code, text string) {
 		t.Fatalf("wrong finding span: %+v", d)
 	}
 }
+
+func TestJourneyTaskColonsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   int
+	}{
+		{"journey\nsection A\nMake tea 5 Me\nWalk 3\nWork 1: Me, Cat\n", 3},
+		{"journey\nsection A\nMake tea: 5: Me\nStep 2 review 5 Me\nPlan 5 Me # later\nNo score here\n", 0},
+	} {
+		got := 0
+		for _, d := range Run(Analyze([]byte(tc.source)), Config{Select: []string{"journey/task-colons-missing"}}).Lint {
+			got++
+			if len(d.Fixes) != 1 {
+				t.Fatalf("%q: diagnostic without one fix: %+v", tc.source, d)
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%q: got %d diagnostics, want %d", tc.source, got, tc.want)
+		}
+	}
+}

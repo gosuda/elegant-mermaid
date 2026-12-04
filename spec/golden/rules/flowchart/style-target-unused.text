@@ -1,0 +1,5 @@
+style-target-unused.mmd:8:9: warning[flowchart/style-target-unused]: A style statement names a node that no other statement uses
+  |
+8 |   style Z fill:#00f
+  |         ^
+  = help: Correct the node id, or declare the node in a node or edge statement.

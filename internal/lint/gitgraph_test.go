@@ -52,3 +52,18 @@ func TestGitgraphNoCommits(t *testing.T) {
 		}
 	}
 }
+
+func TestGitgraphCheckoutBeforeBranch(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   int
+	}{
+		{"gitGraph\n  commit\n  checkout dev\n  branch dev\n  merge dev2\n  branch dev2\n", 2},
+		{"gitGraph\n  commit\n  checkout zz\n  branch dev\n  checkout dev\n  checkout main\n", 0},
+	} {
+		got := Run(Analyze([]byte(tc.source)), Config{Select: []string{"gitgraph/checkout-before-branch"}}).Lint
+		if len(got) != tc.want {
+			t.Fatalf("%q: got %v, want %d diagnostics", tc.source, got, tc.want)
+		}
+	}
+}

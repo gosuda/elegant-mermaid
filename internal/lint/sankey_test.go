@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
@@ -47,5 +48,29 @@ func checkSankeyFinding1(t *testing.T, d diag.Diagnostic, code string, text stri
 	t.Helper()
 	if d.Code != code || d.Message != "finding" || d.Help != "help" || d.Span.End > len("sankey-beta\n")+len(text) || d.Span.End <= d.Span.Start {
 		t.Fatalf("bad finding: %+v", d)
+	}
+}
+
+func TestSankeyCSVQuote(t *testing.T) {
+	fields := "the line has 4 fields, but a sankey link has 3"
+	blanks := "blanks outside the quotes of a field"
+	for _, tc := range []struct {
+		source string
+		want   []string
+	}{
+		{"sankey-beta\nCoal,Grid,1,500\n", []string{fields}},
+		{"sankey-beta\n\"Solar\" ,Grid,4\nC,D,1\n", []string{blanks}},
+		{"sankey-beta\nGrid, \"Homes\",12\n", []string{blanks}},
+		{"sankey-beta\nBio\"mass,Grid,5\n", []string{"the unquoted field Bio\"mass contains a quote"}},
+		{"sankey-beta\n\"Two\nlines, more\",B,1,9\n", []string{fields}},
+		{"sankey-beta\n\"Wind, offshore\",Grid,10\n\"A \"\"x\"\"\",B,2\nA ,B ,10\nC,D,\"1\"  ", nil},
+	} {
+		var got []string
+		for _, d := range Run(Analyze([]byte(tc.source)), Config{Select: []string{"sankey/csv-quote"}}).Lint {
+			got = append(got, d.Message)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("%q: got %q, want %q", tc.source, got, tc.want)
+		}
 	}
 }

@@ -16,6 +16,7 @@ pub struct Model {
     pub acc_title: String,
     pub acc_descr: String,
     pub definitions: Vec<(String, String)>,
+    pub css_references: Vec<CssReference>,
     interfaces: usize,
     note_ordinal: usize,
     taken: std::collections::BTreeSet<String>,
@@ -23,6 +24,11 @@ pub struct Model {
 #[derive(Debug, Clone)]
 pub struct Declaration {
     pub class: usize,
+    pub span: Span,
+}
+#[derive(Debug, Clone)]
+pub struct CssReference {
+    pub name: String,
     pub span: Span,
 }
 #[derive(Debug, Clone)]
@@ -220,13 +226,19 @@ impl Model {
             class: index,
             span: statement.name.span,
         });
+        if let Some(css) = &statement.css_class {
+            self.css_references.push(CssReference {
+                name: css.text.as_ref().into(),
+                span: css.span,
+            });
+        }
         let class = &mut self.classes[index];
         if let Some(label) = &statement.label {
             class.label = decode_entities(label.as_ref());
         }
         class.parent = parent.into();
         if let Some(css) = &statement.css_class {
-            class.css_classes.push(css.as_ref().into());
+            class.css_classes.push(css.text.as_ref().into());
         }
         if let Some(annotation) = &statement.annotation {
             class.annotations.push(annotation.clone());
@@ -351,23 +363,29 @@ impl Model {
                 }
             }
             Statement::CssClass { target, name } => {
+                self.css_references.push(CssReference {
+                    name: name.text.as_ref().into(),
+                    span: name.span,
+                });
                 for class in self
                     .classes
                     .iter_mut()
                     .filter(|class| target.split(',').any(|id| id.trim() == class.id))
                 {
-                    class.css_classes.push(name.as_ref().into());
+                    class.css_classes.push(name.text.as_ref().into());
                 }
             }
-            Statement::ClassDef { target, text } => {
-                self.definitions
-                    .push((target.clone(), text.as_ref().into()));
-                for class in self
-                    .classes
-                    .iter_mut()
-                    .filter(|class| class.css_classes.iter().any(|name| name.contains(target)))
-                {
-                    class.styles.push(text.as_ref().into());
+            Statement::ClassDef { targets, text } => {
+                for target in targets {
+                    self.definitions
+                        .push((target.clone(), text.as_ref().into()));
+                    for class in self
+                        .classes
+                        .iter_mut()
+                        .filter(|class| class.css_classes.iter().any(|name| name.contains(target)))
+                    {
+                        class.styles.push(text.as_ref().into());
+                    }
                 }
             }
             Statement::Click { target, values } => {

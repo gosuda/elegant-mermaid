@@ -1,0 +1,10 @@
+block-unclosed.mmd:5:5: warning[sequence/block-unclosed]: A block is still open at the end of the diagram
+  |
+5 |     loop retry
+  |     ^~~~
+  = help: Close each loop, alt, opt, par, critical, break, rect, or box block with end at the indentation of its opening line.
+
+block-unclosed.mmd:5:5: error[sequence/unterminated]: unterminated loop
+  |
+5 |     loop retry
+  |     ^~~~~~~~~~

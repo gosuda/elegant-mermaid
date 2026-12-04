@@ -119,31 +119,31 @@ func labelRow(code string) (rowSpec, bool) {
 		return rowSpec{
 			severity: diag.SeverityError,
 			template: "A double-quoted label contains another double quote",
-			help:     "Use &quot; for the inner quotes.",
+			help:     "Use #quot; for the inner quotes.",
 		}, true
 	case codeLabelDoubleInSingle:
 		return rowSpec{
 			severity: diag.SeverityError,
 			template: "A single-quoted label contains an unescaped double quote",
-			help:     "Replace the inner double quote with &quot;, or use a double-quoted label with &quot; inside.",
+			help:     "Replace the inner double quote with #quot;, or use a double-quoted label with #quot; inside.",
 		}, true
 	case codeLabelEscapedQuote:
 		return rowSpec{
 			severity: diag.SeverityError,
 			template: "A node label contains a backslash-escaped quote, which Mermaid does not support",
-			help:     "Use &quot; for the inner quotes instead of a backslash escape.",
+			help:     "Use #quot; for the inner quotes instead of a backslash escape.",
 		}, true
 	case codeLabelQuoteInUnquoted:
 		return rowSpec{
 			severity: diag.SeverityError,
 			template: "A double quote appears inside an unquoted label",
-			help:     "Wrap the whole label in double quotes and write inner quotes as &quot;.",
+			help:     "Wrap the whole label in double quotes and write inner quotes as #quot;.",
 		}, true
 	case codeLabelParensUnquoted:
 		return rowSpec{
 			severity: diag.SeverityError,
 			template: "An unquoted label contains an opening or closing parenthesis",
-			help:     "Wrap the label in double quotes, or replace ( and ) with &#40; and &#41;.",
+			help:     "Wrap the label in double quotes, or replace ( and ) with #40; and #41;.",
 		}, true
 	case codeQuoteUnclosed:
 		return rowSpec{

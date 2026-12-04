@@ -85,6 +85,7 @@ type Callback struct {
 
 type Click struct {
 	IDs      string
+	IDsSpan  source.Span
 	Callback *Callback
 	Href     string
 	HrefSpan source.Span
@@ -112,8 +113,12 @@ type Model struct {
 	Weekday          string
 	WeekdaySet       bool
 	Weekend          string
+	WeekendSet       bool
+	WeekendSpan      source.Span
 	Includes         []string
 	Excludes         []string
+	IncludeEntries   []Operand
+	ExcludeEntries   []Operand
 
 	Sections []Section
 	Tasks    []Task

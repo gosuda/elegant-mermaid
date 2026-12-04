@@ -1,0 +1,5 @@
+weekend-without-excludes.mmd:3:5: warning[gantt/weekend-without-excludes]: weekend has no effect without excludes weekends
+  |
+3 |     weekend friday
+  |     ^~~~~~~~~~~~~~
+  = help: Add excludes weekends, or remove the weekend line.

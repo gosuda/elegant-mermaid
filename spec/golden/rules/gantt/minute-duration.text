@@ -1,0 +1,5 @@
+minute-duration.mmd:4:29: warning[gantt/minute-duration]: duration 2m is in minutes
+  |
+4 |     Design :d1, 2024-01-15, 2m
+  |                             ^~
+  = help: m means minutes. Write M for months or d for days, or add a time of day such as HH:mm to dateFormat.

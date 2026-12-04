@@ -31,5 +31,16 @@
     "aliases": [],
     "source": "mermaid-lint:sankey-self-loop",
     "status": "adopted"
+  },
+  {
+    "code": "sankey/csv-quote",
+    "severity": "warning",
+    "summary": "a sankey line does not quote its fields the way CSV requires",
+    "help": "Wrap a field that holds a comma or a quote in double quotes, double each quote inside it, and put no blanks between the quotes and the commas, for example \"Wind, offshore\",Grid,10.",
+    "rationale": "Mermaid reads each sankey line as an RFC 4180 CSV record with three fields. A comma outside quotes starts a new field, a quote inside an unquoted field opens a quoted one, and a blank outside the quotes belongs to no field, so the parser rejects the line without saying how to quote it.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
   }
 ]

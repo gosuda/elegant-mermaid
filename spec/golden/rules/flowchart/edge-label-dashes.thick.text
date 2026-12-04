@@ -1,0 +1,18 @@
+edge-label-dashes.thick.mmd:2:8: warning[flowchart/edge-label-dashes]: An edge label between the two halves of a link contains -- or ==
+  |
+2 |   A == a == b ==> B
+  |        ^~~~~~
+  = help: Put the label in double quotes, as in A -- "a -- b" --> B.
+  = fix: Quote the edge label
+
+edge-label-dashes.thick.mmd:2:10: error[flowchart/unexpected-token]: unexpected =, expected one of: CYLINDERSTART, DIAMOND_START, DOUBLECIRCLESTART, EDGE_TEXT, ELLIPSE_START, INVTRAPSTART, LINK, PIPE, PS, SQS, STADIUMSTART, SUBROUTINESTART, TAGEND, TRAPSTART
+  |
+2 |   A == a == b ==> B
+  |          ^
+  = help: Remove the token, or replace it with one of the listed tokens.
+
+edge-label-dashes.thick.mmd:2:20: error[flowchart/unexpected-token]: unexpected �, expected one of: LINK
+  |
+2 |   A == a == b ==> B
+  |                    ^
+  = help: Remove the token, or replace it with one of the listed tokens.

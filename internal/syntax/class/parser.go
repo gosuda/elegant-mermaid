@@ -263,7 +263,8 @@ func (p *parser) class() (*ClassStatement, bool) {
 		return c, false
 	}
 	if p.accept(":::") {
-		c.CSS = p.take().Text
+		css := p.take()
+		c.CSS, c.CSSSpan = css.Text, css.Span
 	}
 	if p.accept("<<") {
 		c.Annotation = p.take().Text

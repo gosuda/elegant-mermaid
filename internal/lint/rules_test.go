@@ -62,7 +62,7 @@ func TestDuplicateIDsDeclarations(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var lines []string
-			for _, d := range lintResult(c.src, Config{}).Lint {
+			for _, d := range lintResult(c.src, Config{Select: []string{"flowchart/duplicate-ids"}}).Lint {
 				require.Equal(t, "flowchart/duplicate-ids", d.Code)
 				lines = append(lines, strconv.Itoa(lineOf(c.src, d)))
 			}

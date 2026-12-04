@@ -2,6 +2,7 @@
 //! comments, `emd.json` configuration, fix application, and the four output
 //! formats of `spec/lint.md` and `spec/diagnostics.md`.
 
+mod agentflow;
 mod architecture;
 mod block;
 mod c4;
@@ -17,6 +18,9 @@ mod eventmodeling;
 #[cfg(test)]
 mod eventmodeling_test;
 mod flowchart;
+#[cfg(test)]
+mod flowchart_tests;
+mod flowchart_text;
 pub mod format;
 mod gantt;
 mod gitgraph;
@@ -50,6 +54,7 @@ mod timeline;
 mod timeline_test;
 mod treemap;
 mod treeview;
+mod usecase;
 mod venn;
 mod wardley;
 mod xychart;
@@ -57,6 +62,6 @@ mod xychart;
 mod xychart_test;
 
 pub use config::{ConfigError, find_config, load_config, parse_config};
-pub use describe::{Described, describe, validate_codes};
+pub use describe::{Described, describe, explain_json, explain_text, validate_codes};
 pub use engine::{apply_fixes, lint, lint_document};
 pub use host::{HostReport, apply_host_fixes, lint_host};

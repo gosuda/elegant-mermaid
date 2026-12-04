@@ -85,6 +85,7 @@ pub(crate) fn has_presentation(cp: u32) -> bool {
         .is_some_and(|row| row.lo <= cp && row.value != 0)
 }
 
+#[cfg(test)]
 pub(crate) fn sequence_at(prefix: &[u32]) -> Option<u16> {
     if prefix.len() < 2 || prefix[0] == 0xFE0F {
         return None;
@@ -96,6 +97,7 @@ pub(crate) fn sequence_at(prefix: &[u32]) -> Option<u16> {
     }
     None
 }
+#[cfg(test)]
 fn matches_stripped(entry: &[u32], prefix: &[u32]) -> bool {
     let mut needed = entry.iter();
     let mut current = needed.next();
@@ -114,12 +116,36 @@ pub(crate) fn longest_sequence(scalars: &[u32]) -> Option<(usize, u16)> {
     if scalars.is_empty() || scalars[0] == 0xFE0F {
         return None;
     }
-    for k in (2..=scalars.len()).rev() {
-        if let Some(glyph) = sequence_at(&scalars[..k]) {
-            return Some((k, glyph));
+    let mut best: Option<(usize, u16)> = None;
+    for sequence in EMOJI_SEQUENCES {
+        if sequence.scalars.len() < 2 {
+            continue;
         }
+        let Some(end) = match_stripped_len(sequence.scalars, scalars) else {
+            continue;
+        };
+        if best.is_some_and(|(width, _)| end <= width) {
+            continue;
+        }
+        best = Some((end, sequence.glyph));
     }
-    None
+    best
+}
+fn match_stripped_len(entry: &[u32], scalars: &[u32]) -> Option<usize> {
+    let mut pos = 0;
+    for want in entry {
+        while scalars.get(pos) == Some(&0xFE0F) {
+            pos += 1;
+        }
+        if scalars.get(pos) != Some(want) {
+            return None;
+        }
+        pos += 1;
+    }
+    while scalars.get(pos) == Some(&0xFE0F) {
+        pos += 1;
+    }
+    Some(pos)
 }
 
 pub(crate) struct LoadedGlyph {
@@ -287,117 +313,32 @@ pub(crate) fn place_into(
 #[cfg(feature = "png")]
 mod load {
     use super::LoadedGlyph;
-    use crate::outlines::Command;
+    use crate::outlines::glyf::GlyphTable;
     use skrifa::{
-        DrawMemory, GlyphId, MetadataProvider, ScalerFont,
+        GlyphId,
         font::Font,
-        instance::{NormalizedCoord, Size},
-        raw::FontRef,
+        raw::{FontRef, TableProvider},
     };
-    #[derive(Default)]
-    struct Collect {
-        commands: Vec<Command>,
-        unsupported: bool,
-    }
 
-    impl Collect {
-        fn keeps(&self) -> bool {
-            !self.unsupported && !self.commands.is_empty()
-        }
-
-        fn unit(&mut self, value: f32) -> i32 {
-            if (value * 2.0).fract() != 0.0 {
-                self.unsupported = true;
-            }
-            (value + 0.5).floor() as i32
-        }
-    }
-
-    impl skrifa::font::glyph::outline::PathSink for Collect {
-        fn move_to(&mut self, x: f32, y: f32) {
-            let command = Command::Move(self.unit(x), self.unit(y));
-            self.commands.push(command);
-        }
-
-        fn line_to(&mut self, x: f32, y: f32) {
-            let command = Command::Line(self.unit(x), self.unit(y));
-            self.commands.push(command);
-        }
-
-        fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
-            let command = Command::Quad(self.unit(cx), self.unit(cy), self.unit(x), self.unit(y));
-            self.commands.push(command);
-        }
-
-        fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
-            self.unsupported = true;
-        }
-
-        fn close(&mut self) {
-            self.commands.push(Command::Close);
-        }
-    }
-
-    fn outline_commands(data: &'static [u8], id: GlyphId) -> Option<(i64, Vec<Command>)> {
-        let scaler = Font::new(data, 0).map(|font| ScalerFont::unhinted(font, None))?;
-        let outline = scaler.outline(id)?;
-        let mut sink = Collect::default();
-        if outline.draw(DrawMemory::Scratch, &mut sink).is_ok() && sink.keeps() {
-            Some((i64::from(scaler.font().units_per_em()), sink.commands))
-        } else {
-            None
-        }
-    }
-
-    fn advance_units(data: &'static [u8], id: GlyphId) -> Option<i64> {
+    fn load(data: &'static [u8], id: GlyphId) -> Option<LoadedGlyph> {
         let font = FontRef::new(data).ok()?;
-        let coords: &[NormalizedCoord] = &[];
-        let width = font
-            .glyph_metrics(Size::unscaled(), coords)
-            .advance_width(id)?;
-        if !width.is_finite() || width < 0.0 {
-            return None;
-        }
-        let rounded = width.round();
-        if rounded > i64::MAX as f32 {
-            return None;
-        }
-        Some(rounded as i64)
+        let upem = i64::from(font.head().ok()?.units_per_em());
+        let advance = i64::from(font.hmtx().ok()?.advance(id)?);
+        let commands = GlyphTable::new(&font)?.commands(id)?;
+        (upem > 0 && !commands.is_empty()).then_some(LoadedGlyph {
+            upem,
+            advance,
+            commands,
+        })
     }
 
     pub(super) fn load_by_id(data: &'static [u8], glyph: u16) -> Option<LoadedGlyph> {
-        if data.is_empty() {
-            return None;
-        }
-        let id = GlyphId::new(u32::from(glyph));
-        let (upem, commands) = outline_commands(data, id)?;
-        let advance = advance_units(data, id)?;
-        if upem <= 0 || advance < 0 {
-            return None;
-        }
-        Some(LoadedGlyph {
-            upem,
-            advance,
-            commands,
-        })
+        load(data, GlyphId::new(u32::from(glyph)))
     }
 
     pub(super) fn load_by_codepoint(data: &'static [u8], cp: u32) -> Option<LoadedGlyph> {
-        if data.is_empty() {
-            return None;
-        }
-        let scaler = Font::new(data, 0).map(|font| ScalerFont::unhinted(font, None))?;
-        let id = char::from_u32(cp).and_then(|c| scaler.font().charmap().map_unicode(c))?;
-        let (upem, commands) = outline_commands(data, id)?;
-        let advance = advance_units(data, id)?;
-        if upem <= 0 || advance < 0 {
-            return None;
-        }
-        Some(LoadedGlyph {
-            upem,
-            advance,
-            commands,
-        })
+        let id = Font::new(data, 0)?.charmap().map_unicode(cp)?;
+        load(data, id)
     }
 }
 

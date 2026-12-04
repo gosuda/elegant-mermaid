@@ -1,0 +1,17 @@
+classDiagram
+  class Invoice {
+    +int id
+    +Money total
+    +InvoiceStatus status
+    +issue() Receipt
+  }
+  class Payment {
+    +Money amount
+    +paidAt DateTime
+  }
+  class Customer {
+    +string email
+    +string name
+  }
+  Customer "1" --> "0..*" Invoice : receives
+  Invoice "1" --> "0..*" Payment : settled by

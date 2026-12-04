@@ -18,6 +18,7 @@ pub struct Model {
     pub relations: Vec<Relation>,
     pub notes: Vec<Note>,
     pub definitions: Vec<(String, String)>,
+    pub class_refs: Vec<ClassRef>,
     pub direction: String,
     pub acc_title: String,
     edge_symbols: Vec<(String, Span)>,
@@ -109,6 +110,7 @@ pub fn resolve(source: &str, document: &Start<'_>) -> (Model, Vec<Diagnostic>) {
     let mut diagnostics = Vec::new();
     for statement in &statements {
         model.collect(statement, &mut diagnostics);
+        model.collect_class_refs(statement);
     }
     for statement in &statements {
         model.reserve_edge(statement, &mut diagnostics);
@@ -176,6 +178,62 @@ fn identity(token: &Token<'_>) -> String {
             .collect()
     } else {
         text.into()
+    }
+}
+/// A class name that a `:::` suffix or a `class` statement applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassRef {
+    pub name: String,
+    pub span: Span,
+}
+impl Model {
+    fn collect_class_refs(&mut self, statement: &Statement<'_>) {
+        match &statement.kind {
+            StatementKind::Actor(value) => {
+                for item in &value.items {
+                    self.suffix_refs(item.classes.as_ref());
+                }
+                if let Some(relation) = &value.relation {
+                    self.suffix_refs(relation.endpoint.classes.as_ref());
+                }
+            }
+            StatementKind::Entity(value) => {
+                self.suffix_refs(value.name.classes.as_ref());
+                if let Some(relation) = &value.relation {
+                    self.suffix_refs(relation.endpoint.classes.as_ref());
+                }
+            }
+            StatementKind::SystemBoundary(value) => {
+                self.suffix_refs(value.classes.as_ref());
+                for element in &value.content.elements {
+                    match &element.kind {
+                        BoundaryElementKind::Actor(actor) => {
+                            for item in &actor.items {
+                                self.suffix_refs(item.classes.as_ref());
+                            }
+                        }
+                        BoundaryElementKind::Entity(name, _) => {
+                            self.suffix_refs(name.classes.as_ref());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            StatementKind::Json(value) => self.suffix_refs(value.classes.as_ref()),
+            StatementKind::Class(value) => self.token_refs(&value.classes),
+            _ => {}
+        }
+    }
+    fn suffix_refs(&mut self, suffix: Option<&ClassSuffix<'_>>) {
+        if let Some(suffix) = suffix {
+            self.token_refs(&suffix.classes);
+        }
+    }
+    fn token_refs(&mut self, tokens: &[Token<'_>]) {
+        self.class_refs.extend(tokens.iter().map(|token| ClassRef {
+            name: token.text.to_string(),
+            span: token.span,
+        }));
     }
 }
 fn classes(suffix: Option<&ClassSuffix<'_>>) -> Vec<String> {

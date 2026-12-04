@@ -26,6 +26,8 @@ func buildRuleTable() map[string]ruleFunc {
 		{"er", erRuleNames, erRuleDiagnostics},
 		{"requirement", requirementRuleNames, requirementRuleDiagnostics},
 		{"c4", c4RuleNames, c4RuleDiagnostics},
+		{"usecase", usecaseRuleNames, usecaseRuleDiagnostics},
+		{"agentflow", agentflowRuleNames, agentflowRuleDiagnostics},
 		{"xychart", xychartRuleNames, xychartRuleDiagnostics},
 		{"timeline", timelineRuleNames, timelineRuleDiagnostics},
 		{"eventmodeling", eventmodelingRuleNames, eventmodelingRuleDiagnostics},
@@ -113,6 +115,7 @@ func runRules(a *Analysis, rules []Rule) []diag.Diagnostic {
 			out = append(out, d)
 		}
 	}
+	keepCausalFixes(a.Source, a.Syntax, out)
 	return out
 }
 

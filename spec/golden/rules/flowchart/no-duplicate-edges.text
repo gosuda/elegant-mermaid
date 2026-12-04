@@ -1,0 +1,13 @@
+no-duplicate-edges.mmd:4:5: warning[flowchart/no-duplicate-edges]: The same edge is declared more than once, so the duplicates render stacked
+  |
+4 |   A --> B
+  |     ^~~
+  = help: Remove the repeated edge statement, or give the edges different labels.
+  = note: first declared here at no-duplicate-edges.mmd:2:5
+
+no-duplicate-edges.mmd:6:5: warning[flowchart/no-duplicate-edges]: The same edge is declared more than once, so the duplicates render stacked
+  |
+6 |   A -->|x| B
+  |     ^~~~~~
+  = help: Remove the repeated edge statement, or give the edges different labels.
+  = note: first declared here at no-duplicate-edges.mmd:3:5

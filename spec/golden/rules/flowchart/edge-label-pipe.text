@@ -1,0 +1,12 @@
+edge-label-pipe.mmd:2:9: warning[flowchart/edge-label-pipe]: An edge label between pipes contains a pipe
+  |
+2 |   A -->|a|b| B
+  |         ^~~
+  = help: Put the label in double quotes, as in -->|"a|b"|.
+  = fix: Quote the edge label
+
+edge-label-pipe.mmd:2:12: error[flowchart/unexpected-token]: unexpected |, expected one of: AMP, EOF, LINK, NEWLINE, SEMI, SHAPE_DATA, START_LINK, STYLE_SEPARATOR
+  |
+2 |   A -->|a|b| B
+  |            ^
+  = help: Remove the token, or replace it with one of the listed tokens.

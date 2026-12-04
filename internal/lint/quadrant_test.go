@@ -71,3 +71,22 @@ func TestQuadrantDuplicatePointRawKeysAndSpans(t *testing.T) {
 		}
 	}
 }
+
+func TestQuadrantCoordinateFormat(t *testing.T) {
+	for _, tc := range []struct {
+		source       string
+		found, fixed int
+	}{
+		{"quadrantChart\n  A: [1.0, 0.5]\n  B: [0.2, 00.5]\n", 2, 2},
+		{"quadrantChart\n  A: [0.5, 1]\n  B: [1.5, .5]\n  C: [0x5, 0.2]\n", 1, 0},
+	} {
+		got := Run(Analyze([]byte(tc.source)), Config{Select: []string{"quadrant/coordinate-format"}}).Lint
+		fixed := 0
+		for _, d := range got {
+			fixed += len(d.Fixes)
+		}
+		if len(got) != tc.found || fixed != tc.fixed {
+			t.Fatalf("%q: got %v, want %d diagnostics with %d fixes", tc.source, got, tc.found, tc.fixed)
+		}
+	}
+}

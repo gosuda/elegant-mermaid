@@ -1,6 +1,7 @@
 use crate::diag::Diagnostic;
 use crate::r#gen::lintrules::LintRule;
 use crate::model::requirement::{IdDeclaration, Model, NodeRef};
+use crate::source::Span;
 use std::collections::BTreeSet;
 
 pub(crate) fn run(model: &Model, row: &LintRule) -> Vec<Diagnostic> {
@@ -65,6 +66,48 @@ pub(crate) fn run(model: &Model, row: &LintRule) -> Vec<Diagnostic> {
         _ => {}
     }
     out
+}
+
+/// Reports each class name that a `:::` suffix or a `class` statement
+/// applies and no classDef defines; the first class of every node is the
+/// implicit `default`, which the rule leaves out.
+pub(crate) fn undefined_class(source: &str, model: &Model, row: &LintRule) -> Vec<Diagnostic> {
+    let defined: BTreeSet<&str> = model
+        .class_definitions
+        .iter()
+        .map(|definition| definition.name.value.as_str())
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut out: Vec<Diagnostic> = model
+        .requirements
+        .iter()
+        .map(|requirement| &requirement.classes)
+        .chain(model.elements.iter().map(|element| &element.classes))
+        .flat_map(|classes| classes.iter().skip(1))
+        .filter(|class| {
+            !defined.contains(class.value.as_str())
+                && seen.insert((class.span.start, class.span.end))
+        })
+        .map(|class| {
+            let span = name_span(source, class.span);
+            super::common::row_diagnostic(row, row.summary.to_owned(), span, Vec::new())
+        })
+        .collect();
+    out.sort_by_key(|diagnostic| diagnostic.span.start);
+    out
+}
+
+/// The span of a name token without the blanks that the lexer keeps around
+/// an unquoted string.
+fn name_span(source: &str, span: Span) -> Span {
+    let Some(text) = source.get(span.start..span.end) else {
+        return span;
+    };
+    let start = span.start + text.len() - text.trim_start().len();
+    Span {
+        start,
+        end: start + text.trim().len(),
+    }
 }
 
 #[cfg(test)]

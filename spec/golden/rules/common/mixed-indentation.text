@@ -4,3 +4,10 @@ mixed-indentation.mmd:4:1: warning[common/mixed-indentation]: indentation mixes 
   | ^~~~~~~~
   = help: Indent with spaces only; this line nests by its character count, not by how it looks.
   = fix: Replace each tab with one space
+
+mixed-indentation.mmd:4:2: warning[mindmap/inconsistent-indent]: a node is not indented like its earlier siblings
+  |
+4 |         B
+  |         ^
+  = help: Indent sibling nodes by the same amount, with spaces only.
+  = note: first sibling indented here at mixed-indentation.mmd:3:3

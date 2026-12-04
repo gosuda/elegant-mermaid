@@ -2,18 +2,34 @@ import type { EngineId } from './protocol';
 
 export type Severity = 'error' | 'warning' | 'info';
 
+export interface ByteSpan {
+  start: number;
+  end: number;
+}
+
+export interface DiagnosticEdit {
+  span: ByteSpan;
+  new_text: string;
+}
+
+export interface DiagnosticFix {
+  title: string;
+  safety: 'safe' | 'unsafe';
+  edits: DiagnosticEdit[];
+}
+
 export interface Diagnostic {
   code: string;
   severity: Severity;
   message: string;
-  span: { start: number; end: number };
+  span: ByteSpan;
   line: number;
   column: number;
   end_line: number;
   end_column: number;
   related: unknown[];
   help: string;
-  fixes: unknown[];
+  fixes: DiagnosticFix[];
 }
 
 export type EngineLabel = 'Go' | 'Rust' | 'Go and Rust';
@@ -29,33 +45,78 @@ export interface MergedDiagnostic {
   source: string;
 }
 
+export interface EditorTextEdit {
+  from: number;
+  to: number;
+  newText: string;
+}
+
+export interface EditorFix {
+  title: string;
+  edits: EditorTextEdit[];
+}
+
 export interface EditorRange {
   from: number;
   to: number;
   severity: Severity;
   message: string;
   source: string;
+  document: string;
+  code: string;
+  help: string;
+  fixes: EditorFix[];
+  unsafeSuggestions: string[];
 }
 
 const SEVERITIES: readonly string[] = ['error', 'warning', 'info'];
+
+function isSpan(value: unknown): value is ByteSpan {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const span = value as Record<string, unknown>;
+  return Number.isInteger(span.start) && Number.isInteger(span.end);
+}
+
+function isFix(value: unknown): value is DiagnosticFix {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const fix = value as Record<string, unknown>;
+  return (
+    typeof fix.title === 'string' &&
+    (fix.safety === 'safe' || fix.safety === 'unsafe') &&
+    Array.isArray(fix.edits) &&
+    fix.edits.every((edit) => {
+      if (typeof edit !== 'object' || edit === null) {
+        return false;
+      }
+      const candidate = edit as Record<string, unknown>;
+      return isSpan(candidate.span) && typeof candidate.new_text === 'string';
+    })
+  );
+}
 
 export function isDiagnostic(value: unknown): value is Diagnostic {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
   const record = value as Record<string, unknown>;
-  const span = record.span as Record<string, unknown> | null | undefined;
   return (
     typeof record.code === 'string' &&
     typeof record.severity === 'string' &&
     SEVERITIES.includes(record.severity) &&
     typeof record.message === 'string' &&
-    typeof span === 'object' &&
-    span !== null &&
-    Number.isInteger(span.start) &&
-    Number.isInteger(span.end) &&
+    isSpan(record.span) &&
     Number.isInteger(record.line) &&
-    Number.isInteger(record.column)
+    Number.isInteger(record.column) &&
+    Number.isInteger(record.end_line) &&
+    Number.isInteger(record.end_column) &&
+    Array.isArray(record.related) &&
+    typeof record.help === 'string' &&
+    Array.isArray(record.fixes) &&
+    record.fixes.every(isFix)
   );
 }
 
@@ -73,6 +134,15 @@ export function emptySourceDiagnostic(): Diagnostic {
     help: 'add a diagram header, for example flowchart',
     fixes: [],
   };
+}
+
+export function diagnosticsMatch(go: EngineDiagnostics | null, rust: EngineDiagnostics | null): boolean {
+  return (
+    go !== null &&
+    rust !== null &&
+    go.source === rust.source &&
+    JSON.stringify(go.diagnostics) === JSON.stringify(rust.diagnostics)
+  );
 }
 
 function sameDiagnostic(a: Diagnostic, b: Diagnostic): boolean {
@@ -188,14 +258,29 @@ export function editorRanges(items: readonly MergedDiagnostic[], docLength: numb
   };
   return items.map(({ diagnostic, engine, source }) => {
     const index = indexFor(source);
-    const from = Math.min(index.utf16(diagnostic.span.start), docLength);
-    const to = Math.min(Math.max(index.utf16(diagnostic.span.end), from), docLength);
+    const offset = (byte: number): number => Math.min(index.utf16(byte), docLength);
+    const from = offset(diagnostic.span.start);
+    const to = Math.max(offset(diagnostic.span.end), from);
     return {
       from,
       to,
       severity: diagnostic.severity,
       message: `${diagnostic.code}: ${diagnostic.message}`,
       source: engine,
+      document: source,
+      code: diagnostic.code,
+      help: diagnostic.help,
+      fixes: diagnostic.fixes
+        .filter((fix) => fix.safety === 'safe')
+        .map((fix) => ({
+          title: fix.title,
+          edits: fix.edits.map((edit) => ({
+            from: offset(edit.span.start),
+            to: offset(edit.span.end),
+            newText: edit.new_text,
+          })),
+        })),
+      unsafeSuggestions: diagnostic.fixes.filter((fix) => fix.safety === 'unsafe').map((fix) => fix.title),
     };
   });
 }

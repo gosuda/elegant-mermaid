@@ -1,0 +1,2 @@
+classDiagram
+  Service --> Repository : uses

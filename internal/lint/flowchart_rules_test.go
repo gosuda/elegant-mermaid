@@ -88,3 +88,15 @@ func TestSubgraphIDCollision(t *testing.T) {
 		})
 	}
 }
+
+func TestOrphanNodes(t *testing.T) {
+	const code = "flowchart/no-orphan-nodes"
+	const src = "flowchart LR\n  A[a] --> B\n  C[c]\n  subgraph S\n    D\n  end\n  E\n  E --> F\n  style G fill:#f00\n"
+	require.Empty(t, withCode(lintResult(src, Config{}).Lint, code), "the rule is off by default")
+	enabled := Config{Severity: map[string]diag.Severity{code: diag.SeverityWarning}}
+	var got []string
+	for _, d := range withCode(lintResult(src, enabled).Lint, code) {
+		got = append(got, src[d.Span.Start:d.Span.End])
+	}
+	require.Equal(t, []string{"C", "D"}, got)
+}

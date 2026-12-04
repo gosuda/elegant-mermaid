@@ -1,0 +1,11 @@
+relation-arrow-typo.mmd:2:10: warning[class/relation-arrow-typo]: A relation arrow has a single line character or spaces inside it
+  |
+2 |   Animal <|- Duck
+  |          ^~~
+  = help: Write the line of a relation as -- or .. next to its markers, for example A <|-- B or A ..> B.
+  = fix: Replace <|- with <|--
+
+relation-arrow-typo.mmd:2:12: error[class/unexpected-token]: unexpected -, expected one of: DOTTED_LINE, LINE
+  |
+2 |   Animal <|- Duck
+  |            ^

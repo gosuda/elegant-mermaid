@@ -118,7 +118,8 @@ func (p *parser) style() (*StyleStatement, bool) {
 			return s, false
 		}
 		s.Targets = strings.Split(targets.Text, ",")
-		s.Text = p.take().Text
+		name := p.take()
+		s.Text, s.NameSpan = name.Text, name.Span
 	} else {
 		s.Targets = append(s.Targets, p.take().Text)
 		for p.accept(",") {

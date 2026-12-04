@@ -67,9 +67,11 @@ fn render(
 #[test]
 fn paths_replace_text_elements_with_glyph_paths() -> Result<(), ConfigError> {
     let outlines = outlines();
-    let svg = render("A", TextMode::Paths, Some(&outlines))?;
+    let svg = render("AA", TextMode::Paths, Some(&outlines))?;
     assert!(
-        svg.contains("<path class='emd-s-text' d='M10 25.59 L17.81 25.59 L17.81 17.78 Z'/>\n"),
+        svg.contains(
+            "<path class='emd-s-text' d='M10 25.59L17.81 25.59L17.81 17.78ZM21.05 25.59L28.86 25.59L28.86 17.78Z'/>\n"
+        ),
         "{svg}"
     );
     assert!(svg.contains(".emd-s-text{fill:#"), "{svg}");

@@ -1,0 +1,23 @@
+unknown-calendar-entry.mmd:3:14: warning[gantt/unknown-calendar-entry]: excludes entry weekend matches no day
+  |
+3 |     excludes weekend, sat, 2024-02-30
+  |              ^~~~~~~
+  = help: excludes takes weekends, full weekday names such as friday, and dates such as 2024-12-25. includes takes dates.
+
+unknown-calendar-entry.mmd:3:23: warning[gantt/unknown-calendar-entry]: excludes entry sat matches no day
+  |
+3 |     excludes weekend, sat, 2024-02-30
+  |                       ^~~
+  = help: excludes takes weekends, full weekday names such as friday, and dates such as 2024-12-25. includes takes dates.
+
+unknown-calendar-entry.mmd:3:28: warning[gantt/unknown-calendar-entry]: excludes entry 2024-02-30 matches no day
+  |
+3 |     excludes weekend, sat, 2024-02-30
+  |                            ^~~~~~~~~~
+  = help: excludes takes weekends, full weekday names such as friday, and dates such as 2024-12-25. includes takes dates.
+
+unknown-calendar-entry.mmd:4:14: warning[gantt/unknown-calendar-entry]: includes entry monday matches no day
+  |
+4 |     includes monday
+  |              ^~~~~~
+  = help: excludes takes weekends, full weekday names such as friday, and dates such as 2024-12-25. includes takes dates.

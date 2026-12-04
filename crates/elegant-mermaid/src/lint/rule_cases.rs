@@ -55,6 +55,16 @@ fn rule_cases_match_the_shared_expectations() -> Result<(), String> {
             "{}: the .fixed file must hold the safe-fix result, and exist only when it differs",
             path.display()
         );
+        let errors = super::engine::error_count(document.diagnostics());
+        if changed && errors > 0 {
+            let fixed_errors =
+                super::engine::error_count(crate::document::parse(&fixed.text).diagnostics());
+            assert!(
+                fixed_errors < errors,
+                "{}: a safe fix on a source with a syntax error must remove an error, not move it",
+                path.display()
+            );
+        }
     }
     Ok(())
 }

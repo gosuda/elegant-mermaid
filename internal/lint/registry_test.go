@@ -9,15 +9,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 )
 
-var pendingRules = map[string]string{
-	"flowchart/prefer-flowchart":               "P2",
-	"flowchart/require-direction":              "P2",
-	"flowchart/no-duplicate-edges":             "P2",
-	"flowchart/no-self-loop":                   "P2",
-	"flowchart/no-empty-labels":                "P2",
-	"flowchart/no-orphan-nodes":                "P2",
-	"flowchart/no-duplicate-node-declarations": "P2",
-}
+var pendingRules = map[string]string{}
 
 func executableRow(row Row) bool {
 	return row.Source == "own" ||

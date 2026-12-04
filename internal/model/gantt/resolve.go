@@ -93,15 +93,17 @@ func (r *resolver) calendar(s syn.Statement) bool {
 	switch node := s.Kind.(type) {
 	case *syn.Excludes:
 		m.Excludes = mergeTokens(m.Excludes, node.Token.Value)
+		m.ExcludeEntries = appendEntries(m.ExcludeEntries, node.Token)
 	case *syn.Includes:
 		m.Includes = mergeTokens(m.Includes, node.Token.Value)
+		m.IncludeEntries = appendEntries(m.IncludeEntries, node.Token)
 	case *syn.TodayMarker:
 		m.TodayMarker, m.HasTodayMarker = node.Token.Value, true
 		r.report(codeToday, "today marker is ignored", s.Span)
 	case *syn.Weekday:
 		m.Weekday, m.WeekdaySet = node.Name, true
 	case *syn.Weekend:
-		m.Weekend = node.Name
+		m.Weekend, m.WeekendSet, m.WeekendSpan = node.Name, true, s.Span
 	default:
 		return false
 	}
@@ -126,12 +128,41 @@ func (r *resolver) text(kind syn.StatementKind) bool {
 }
 
 func mergeTokens(existing []string, text string) []string {
-	for _, token := range strings.FieldsFunc(asciiLower(text), func(c rune) bool { return c == ',' || syn.IsSpace(c) }) {
+	for _, token := range strings.FieldsFunc(asciiLower(text), calendarSeparator) {
 		if !slices.Contains(existing, token) {
 			existing = append(existing, token)
 		}
 	}
 	return existing
+}
+
+func calendarSeparator(c rune) bool { return c == ',' || syn.IsSpace(c) }
+
+func appendEntries(entries []Operand, token syn.Token) []Operand {
+	text := asciiLower(token.Value)
+	exact := token.Payload.End-token.Payload.Start == len(text)
+	for at := 0; at < len(text); {
+		c, n := utf8.DecodeRuneInString(text[at:])
+		if calendarSeparator(c) {
+			at += n
+			continue
+		}
+		end := at
+		for end < len(text) {
+			c, n := utf8.DecodeRuneInString(text[end:])
+			if calendarSeparator(c) {
+				break
+			}
+			end += n
+		}
+		span := token.Payload
+		if exact {
+			span = source.Span{Start: token.Payload.Start + at, End: token.Payload.Start + end}
+		}
+		entries = append(entries, Operand{Text: text[at:end], Span: span})
+		at = end
+	}
+	return entries
 }
 
 func (r *resolver) finishDirectives() {
@@ -201,7 +232,7 @@ func description(text string) string {
 }
 
 func (r *resolver) click(node *syn.ClickStatement, span source.Span) {
-	c := Click{IDs: node.Click.Value, Span: span}
+	c := Click{IDs: node.Click.Value, IDsSpan: node.Click.Payload, Span: span}
 	if cb := node.Callback; cb != nil {
 		callback := &Callback{Name: trim(cb.Value), Span: cb.Payload}
 		if node.Args != nil {
