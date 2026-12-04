@@ -72,17 +72,6 @@ def slice (s : Array Char) (start stop : Nat) : List Char :=
 
 /-! ### Constructs and delimiters -/
 
-/-- Backslash before ASCII punctuation (ASCII 33..126 except alphanumeric). -/
-def styledEscape (s : Array Char) (cursor : Nat) : Bool :=
-  if cursor + 1 ≥ s.size then
-    false
-  else if getChar s cursor ≠ '\\' then
-    false
-  else
-    let c := getChar s (cursor + 1)
-    let n := c.toNat
-    n ≥ 33 && n ≤ 126 && !isASCIIAlnum c
-
 /-- Recognized case-insensitive line break tags: `<br>`, `<br/>`, `<br />`. -/
 def styledBreakLen (s : Array Char) (cursor : Nat) : Nat :=
   if cursor + 4 > s.size then 0
@@ -99,6 +88,29 @@ def styledBreakLen (s : Array Char) (cursor : Nat) : Nat :=
         if cursor + 6 ≤ s.size && getChar s (cursor + 4) == '/' && getChar s (cursor + 5) == '>' then 6 else 0
       else 0
     else 0
+
+/-- Backslash before `*`, `_`, `$`, or the `<` of an accepted break tag (math-06). Any
+other backslash is text. -/
+def styledEscape (s : Array Char) (cursor : Nat) : Bool :=
+  if cursor + 1 ≥ s.size then
+    false
+  else if getChar s cursor ≠ '\\' then
+    false
+  else
+    let c := getChar s (cursor + 1)
+    c == '*' || c == '_' || c == '$' || (c == '<' && styledBreakLen s (cursor + 1) ≠ 0)
+
+/-- Backslash before ASCII punctuation inside a math span: a TeX control symbol, so `\$`
+and `\\` never end the span. -/
+def styledControlSymbol (s : Array Char) (cursor : Nat) : Bool :=
+  if cursor + 1 ≥ s.size then
+    false
+  else if getChar s cursor ≠ '\\' then
+    false
+  else
+    let c := getChar s (cursor + 1)
+    let n := c.toNat
+    n ≥ 33 && n ≤ 126 && !isASCIIAlnum c
 
 /-- Underscore between two alphanumeric characters is intraword and literal. -/
 def styledIntraword (s : Array Char) (cursor : Nat) : Bool :=
@@ -155,7 +167,7 @@ where
     | 0, _ => none
     | fuel + 1, cursor =>
       if cursor ≥ s.size then none
-      else if styledEscape s cursor then
+      else if styledControlSymbol s cursor then
         go fuel (cursor + 2)
       else if cursor + 1 < s.size && getChar s cursor == '$' && getChar s (cursor + 1) == '$' then
         some cursor
