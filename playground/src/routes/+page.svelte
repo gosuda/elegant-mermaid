@@ -73,6 +73,7 @@ let sharedUrl = $state<string | null>(null);
 let fixing = $state(false);
 let bootDone = false;
 let hashRevision = 0;
+let disposed = false;
 let snapshots = $state<Record<EngineId, EngineSnapshot>>({ go: IDLE_SNAPSHOT, rust: IDLE_SNAPSHOT });
 let views = $state<Record<EngineId, EngineView>>({ go: emptyView(), rust: emptyView() });
 let svgUrls = $state<Record<EngineId, string | null>>({ go: null, rust: null });
@@ -323,8 +324,7 @@ async function copyLink(): Promise<void> {
   }
 }
 
-async function openShare(encoded: string): Promise<string> {
-  const payload = compressionSupported() ? await decodeShare(encoded) : null;
+function applyShare(payload: SharePayload | null): string {
   const shared = payload ?? DEFAULT_SHARE;
   theme = shared.opt.theme;
   charset = shared.opt.charset;
@@ -335,9 +335,27 @@ async function openShare(encoded: string): Promise<string> {
   return payload === null ? INVALID_LINK_MESSAGE : '';
 }
 
+async function decodeFragment(encoded: string): Promise<SharePayload | null> {
+  return compressionSupported() ? await decodeShare(encoded) : null;
+}
+
 async function boot(): Promise<void> {
-  const encoded = fragmentPayload(window.location.hash);
-  const note = encoded === null ? '' : await openShare(encoded);
+  let note = '';
+  while (!disposed) {
+    const revision = ++hashRevision;
+    const encoded = fragmentPayload(window.location.hash);
+    if (encoded === null) {
+      break;
+    }
+    const payload = await decodeFragment(encoded);
+    if (revision === hashRevision) {
+      note = applyShare(payload);
+      break;
+    }
+  }
+  if (disposed) {
+    return;
+  }
   bootDone = true;
   issueRevision();
   if (note !== '') {
@@ -351,10 +369,11 @@ async function followShare(): Promise<void> {
   if (encoded === null || !bootDone) {
     return;
   }
-  const note = await openShare(encoded);
+  const payload = await decodeFragment(encoded);
   if (revision !== hashRevision) {
     return;
   }
+  const note = applyShare(payload);
   issueRevision();
   message = note;
 }
@@ -376,6 +395,7 @@ onMount(() => {
   }
   void boot();
   return () => {
+    disposed = true;
     ++hashRevision;
     schedule.cancel();
     for (const stop of unsubscribe) {
