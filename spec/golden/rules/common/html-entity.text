@@ -1,0 +1,11 @@
+html-entity.mmd:2:10: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+  |
+2 |   A["say &quot;hi&quot;"] --> B
+  |          ^~~~~~
+  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.
+
+html-entity.mmd:2:18: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+  |
+2 |   A["say &quot;hi&quot;"] --> B
+  |                  ^~~~~~
+  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.

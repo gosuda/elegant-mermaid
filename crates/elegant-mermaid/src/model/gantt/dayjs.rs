@@ -526,6 +526,21 @@ fn has_localized(format: &str) -> bool {
     false
 }
 
+const CLOCK_TOKENS: [&str; 13] = [
+    "A", "a", "H", "HH", "h", "hh", "m", "mm", "s", "ss", "S", "SS", "SSS",
+];
+
+/// Whether the format can read a time of day; timestamp and localized
+/// formats count, because their dates are not limited to midnight.
+pub(super) fn reads_clock(format: &str) -> bool {
+    format == "x"
+        || format == "X"
+        || has_localized(format)
+        || format_pieces(&to_u16(format)).iter().any(
+            |piece| matches!(piece, Piece::Token(name) if CLOCK_TOKENS.contains(&name.as_str())),
+        )
+}
+
 fn index_of16(input: &[u16], value: &[u16]) -> Option<usize> {
     let mut i = 0;
     while i + value.len() <= input.len() {

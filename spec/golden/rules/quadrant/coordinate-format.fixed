@@ -1,0 +1,6 @@
+quadrantChart
+    title Reach and engagement
+    x-axis Low Reach --> High Reach
+    y-axis Low Engagement --> High Engagement
+    point Campaign A: [1, 0.5]
+    point Campaign B: [0.45, 0.3]

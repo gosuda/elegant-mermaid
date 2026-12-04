@@ -1,0 +1,28 @@
+label-needs-quotes.mmd:3:10: warning[mindmap/label-needs-quotes]: a node label holds brackets that end the shape early
+  |
+3 |     Plan[Scope (draft)]
+  |          ^~~~~~~~~~~~~
+  = help: Wrap the label in double quotes, for example A["Plan (draft)"].
+  = fix: Wrap the label in double quotes
+
+label-needs-quotes.mmd:3:17: error[mindmap/unexpected-token]: unexpected draft, expected one of: EOF, NL, SPACELINE
+  |
+3 |     Plan[Scope (draft)]
+  |                 ^~~~~
+
+label-needs-quotes.mmd:4:11: warning[mindmap/label-needs-quotes]: a node label holds brackets that end the shape early
+  |
+4 |     Build(Tests [unit])
+  |           ^~~~~~~~~~~~
+  = help: Wrap the label in double quotes, for example A["Plan (draft)"].
+  = fix: Wrap the label in double quotes
+
+label-needs-quotes.mmd:4:23: error[mindmap/unexpected-token]: unexpected ), expected one of: EOF, NL, SPACELINE
+  |
+4 |     Build(Tests [unit])
+  |                       ^
+
+label-needs-quotes.mmd:4:23: error[mindmap/unterminated]: unterminated )
+  |
+4 |     Build(Tests [unit])
+  |                       ^

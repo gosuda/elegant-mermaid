@@ -47,16 +47,22 @@ type ClassDef struct {
 	TextStyles []string
 }
 
+type ClassRef struct {
+	Name string
+	Span source.Span
+}
+
 type ConfigEntry struct {
 	Key   string
 	Value int64
 }
 
 type Model struct {
-	Root    *Block
-	Edges   []Edge
-	Classes []ClassDef
-	Config  []ConfigEntry
+	Root      *Block
+	Edges     []Edge
+	Classes   []ClassDef
+	ClassRefs []ClassRef
+	Config    []ConfigEntry
 }
 
 func (m *Model) Find(id string) *Block {

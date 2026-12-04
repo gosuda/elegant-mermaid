@@ -189,3 +189,14 @@ func TestAdoptedLintRulesDiagnosticOwnership(t *testing.T) {
 		require.ErrorContains(t, err, "adopted lint rule")
 	})
 }
+
+func TestOwnLintRulesOfferOnlySafeFixes(t *testing.T) {
+	row := registryRow{Code: "common/x", Severity: "warning", FixSafety: "unsafe", Source: "own", Status: "adopted"}
+	require.ErrorContains(t, validateLintRuleRow(row), "fix_safety unsafe")
+	for _, accepted := range []registryRow{
+		{Code: "common/x", Severity: "warning", FixSafety: "safe", Source: "own", Status: "adopted"},
+		{Code: "flowchart/x", Severity: "error", FixSafety: "unsafe", Source: "maid:FL-X", Status: "adopted"},
+	} {
+		require.NoError(t, validateLintRuleRow(accepted), accepted.Source)
+	}
+}

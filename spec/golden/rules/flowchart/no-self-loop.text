@@ -1,0 +1,5 @@
+no-self-loop.mmd:2:5: warning[flowchart/no-self-loop]: A node has an edge to itself, such as A --> A; this is almost always unintended
+  |
+2 |   A --> A
+  |     ^~~
+  = help: Point the edge at the node that was meant, or remove it.

@@ -2,11 +2,14 @@
 //! comments, `emd.json` configuration, fix application, and the four output
 //! formats of `spec/lint.md` and `spec/diagnostics.md`.
 
+mod agentflow;
 mod architecture;
 mod block;
 mod c4;
 mod class;
 mod common;
+mod common_source;
+mod common_text;
 mod config;
 mod describe;
 mod engine;
@@ -15,6 +18,9 @@ mod eventmodeling;
 #[cfg(test)]
 mod eventmodeling_test;
 mod flowchart;
+#[cfg(test)]
+mod flowchart_tests;
+mod flowchart_text;
 pub mod format;
 mod gantt;
 mod gitgraph;
@@ -32,7 +38,12 @@ mod radar;
 #[cfg(test)]
 mod radar_test;
 mod requirement;
+#[cfg(test)]
+mod rule_cases;
 mod sankey;
+mod scan;
+#[cfg(test)]
+mod scan_tests;
 mod sequence;
 mod state;
 pub mod suppression;
@@ -43,6 +54,7 @@ mod timeline;
 mod timeline_test;
 mod treemap;
 mod treeview;
+mod usecase;
 mod venn;
 mod wardley;
 mod xychart;

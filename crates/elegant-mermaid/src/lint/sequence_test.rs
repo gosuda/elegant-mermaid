@@ -84,3 +84,79 @@ fn duplicate_participant_trigger_and_non_trigger() {
         }
     }
 }
+
+#[test]
+fn text_rules() {
+    const COLON: &str = "sequence/message-colon-missing";
+    const UNCLOSED: &str = "sequence/block-unclosed";
+    const NOTE_OF: &str = "sequence/note-position-of";
+    super::check_text_cases(&[
+        (COLON, "sequenceDiagram\nA->>B: hi\n", 0, ""),
+        (COLON, "sequenceDiagram\nloop A->>B\nA->>B: x\nend\n", 0, ""),
+        (COLON, "sequenceDiagram\nNote over A: x->>y\n", 0, ""),
+        (COLON, "sequenceDiagram\nA->>B hi\n", 1, ""),
+        (
+            COLON,
+            "sequenceDiagram\nparticipant Bob Smith\nA->>Bob Smith\n",
+            1,
+            "",
+        ),
+        (
+            COLON,
+            "sequenceDiagram\nA->>B: x\nA-)+B ping\n",
+            1,
+            "sequenceDiagram\nA->>B: x\nA-)+B: ping\n",
+        ),
+        (
+            COLON,
+            "sequenceDiagram\nmy-service->>B",
+            1,
+            "sequenceDiagram\nmy-service->>B:",
+        ),
+        (UNCLOSED, "sequenceDiagram\nloop a\nA->>B: x\nend\n", 0, ""),
+        (UNCLOSED, "sequenceDiagram\nloop a\nA->>B: x", 1, ""),
+        (
+            UNCLOSED,
+            "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
+            1,
+            "",
+        ),
+        (
+            UNCLOSED,
+            "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
+            1,
+            "",
+        ),
+        (
+            NOTE_OF,
+            "sequenceDiagram\nnote right of A: x\nnote over A: y\n",
+            0,
+            "",
+        ),
+        (
+            NOTE_OF,
+            "sequenceDiagram\nNOTE Left A: x\n",
+            1,
+            "sequenceDiagram\nNOTE Left of A: x\n",
+        ),
+    ]);
+}
+
+#[test]
+fn block_unclosed_carries_no_fix() {
+    let row = &row("sequence/block-unclosed");
+    for source in [
+        "sequenceDiagram\nloop a\nA->>B: x",
+        "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
+        "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
+    ] {
+        let document = crate::document::parse(source);
+        let config = crate::options::LintConfig::default();
+        let got: Vec<_> = crate::lint::engine::lint_document(&document, &config)
+            .into_iter()
+            .filter(|d| d.code == row.code)
+            .collect();
+        assert_eq!(got.len(), 1, "{source:?}");
+        assert!(got[0].fixes.is_empty(), "{source:?}");
+    }
+}

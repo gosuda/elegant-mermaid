@@ -1,4 +1,4 @@
-use crate::diag::Diagnostic;
+use crate::diag::{Diagnostic, Related};
 use crate::r#gen::lintrules::LintRule;
 use crate::model::gitgraph::Model;
 use crate::source::Span;
@@ -36,6 +36,50 @@ pub(crate) fn no_commits(model: &Model, row: &LintRule) -> Vec<Diagnostic> {
     } else {
         Vec::new()
     }
+}
+
+pub(crate) fn checkout_before_branch(
+    b: &super::common::Block<'_>,
+    model: &Model,
+    row: &LintRule,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for found in b.syntax.iter().filter(|d| {
+        matches!(
+            d.code,
+            "gitgraph/unknown-branch" | "gitgraph/merge-unknown-branch"
+        )
+    }) {
+        let Some(text) = b.source.get(found.span.start..found.span.end) else {
+            continue;
+        };
+        let name = unquote_branch(text);
+        let Some(branch) = model
+            .branches
+            .iter()
+            .find(|branch| branch.name == name && branch.span.start > found.span.start)
+        else {
+            continue;
+        };
+        let related = Related {
+            span: branch.span,
+            message: "branch created here".to_owned(),
+        };
+        out.push(super::common::row_diagnostic(
+            row,
+            format!("branch {name} is used before its branch line"),
+            found.span,
+            vec![related],
+        ));
+    }
+    out
+}
+
+fn unquote_branch(text: &str) -> &str {
+    ['"', '\'']
+        .iter()
+        .find_map(|&quote| text.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(text)
 }
 
 #[cfg(test)]

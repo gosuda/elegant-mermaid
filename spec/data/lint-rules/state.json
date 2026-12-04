@@ -44,6 +44,39 @@
     "status": "adopted"
   },
   {
+    "code": "state/transition-arrow-typo",
+    "severity": "warning",
+    "summary": "A transition uses the single arrow ->",
+    "help": "Write the transition arrow as -->, for example A --> B.",
+    "rationale": "The state grammar knows only the arrow -->, so A -> B is a syntax error and the transition is not drawn; the parser stops at the first dash, so --> is the only reading.",
+    "fix_safety": "safe",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "state/label-double-in-double",
+    "severity": "warning",
+    "summary": "A double-quoted state name contains another double quote",
+    "help": "Write an inner double quote as #quot;, for example state \"say #quot;hi#quot;\" as S.",
+    "rationale": "The first inner quote ends the name and a backslash does not escape it, so the rest of the line is a syntax error.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "state/undefined-class",
+    "severity": "warning",
+    "summary": "A style class is applied but no classDef defines it",
+    "help": "Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.",
+    "rationale": "The diagram itself gives no style for a class name that no classDef defines, so unless a page stylesheet styles it, the intended styling silently does not appear.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
     "code": "state/header-missing",
     "severity": "error",
     "summary": "The diagram header is not stateDiagram or stateDiagram-v2",

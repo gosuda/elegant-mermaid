@@ -53,3 +53,15 @@ func TestStateDiscardedCompositeBody(t *testing.T) {
 	transition := Row{Code: "state/duplicate-transition", Summary: "finding", Help: "help"}
 	checkStateRuleCase(t, transition.Code, "stateDiagram-v2\nA --> B: go\nA --> B::go\n", 0, transition)
 }
+
+func TestStateTextRules(t *testing.T) {
+	const typo, quote, undefined = "state/transition-arrow-typo", "state/label-double-in-double", "state/undefined-class"
+	checkUMLTextCases(t, []umlTextCase{
+		{typo, "stateDiagram-v2\nA --> B : x -> y\nnote right of A : x -> y\nstate \"a -> b\" as X\n", 0, ""},
+		{typo, "stateDiagram-v2\nA->B\n", 1, "stateDiagram-v2\nA-->B\n"},
+		{quote, "stateDiagram-v2\nstate \"plain\" as X\nA : \"quoted \"desc\"\"\n", 0, ""},
+		{quote, "stateDiagram-v2\nstate \"a \"b\"\" as X\n", 1, ""},
+		{undefined, "stateDiagram-v2\nclassDef a fill:#f00\nclass A,B a\n", 0, ""},
+		{undefined, "stateDiagram-v2\nclass A,B missing\nA:::x --> B:::x\n", 3, ""},
+	})
+}

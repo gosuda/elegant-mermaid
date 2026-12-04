@@ -1,0 +1,17 @@
+undefined-class.mmd:1:1: warning[common/no-experimental]: usecase-beta is a beta diagram type
+  |
+1 | usecase-beta
+  | ^~~~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.
+
+undefined-class.mmd:2:15: warning[usecase/undefined-class]: A style class is applied but no classDef defines it
+  |
+2 | actor Clerk:::staff
+  |               ^~~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.
+
+undefined-class.mmd:7:16: warning[usecase/undefined-class]: A style class is applied but no classDef defines it
+  |
+7 | class Checkout busy
+  |                ^~~~
+  = help: Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.

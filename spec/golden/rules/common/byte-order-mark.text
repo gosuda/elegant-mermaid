@@ -1,0 +1,12 @@
+byte-order-mark.mmd:1:1: warning[common/byte-order-mark]: source starts with a byte order mark
+  |
+1 | ﻿flowchart LR
+  | ^
+  = help: Save the file as UTF-8 without a byte order mark.
+  = fix: Remove the byte order mark
+
+byte-order-mark.mmd:1:1: error[common/unknown-diagram-kind]: unknown diagram kind 
+  |
+1 | ﻿flowchart LR
+  | ^
+  = help: Start the source with a supported diagram header, for example flowchart.

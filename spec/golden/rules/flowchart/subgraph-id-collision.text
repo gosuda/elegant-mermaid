@@ -1,0 +1,5 @@
+subgraph-id-collision.mmd:3:11: warning[flowchart/subgraph-id-collision]: A node id inside a subgraph repeats the id of an enclosing subgraph
+  |
+3 |     B --> S1["Problem"]
+  |           ^~
+  = help: Rename the node or the subgraph, or give the subgraph a quoted title with no explicit id.

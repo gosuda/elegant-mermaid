@@ -1,0 +1,10 @@
+attribute-name-space.mmd:3:12: warning[er/attribute-name-space]: An attribute name contains a space
+  |
+3 |     string first name
+  |            ^~~~~~~~~~
+  = help: Join the words of the attribute name with underscores, for example string first_name.
+
+attribute-name-space.mmd:5:3: error[er/unexpected-token]: unexpected }, expected one of: ATTRIBUTE_WORD
+  |
+5 |   }
+  |   ^

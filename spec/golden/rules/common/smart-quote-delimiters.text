@@ -1,0 +1,5 @@
+smart-quote-delimiters.mmd:2:5: warning[common/smart-quote-delimiters]: curly quotes around a label are shown as text
+  |
+2 |   A[“Start”] --> B
+  |     ^~~~~~~
+  = help: Quote a label with straight double quotes, as in A["text"].

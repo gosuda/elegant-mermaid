@@ -1,0 +1,25 @@
+lookalike-punctuation.mmd:2:5: warning[common/lookalike-punctuation]: look-alike character U+2192 rightwards arrow in Mermaid syntax
+  |
+2 |   A → B
+  |     ^
+  = help: Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.
+  = fix: Replace it with -->
+
+lookalike-punctuation.mmd:2:5: error[flowchart/unexpected-token]: unexpected →, expected one of: AMP, BRKT, CLASS, CLASSDEF, COLON, COMMA, CYLINDERSTART, DEFAULT, DIAMOND_START, DOUBLECIRCLESTART, DOWN, ELLIPSE_START, GRAPH, HREF, INTERPOLATE, INVTRAPSTART, LINK, LINKSTYLE, LINK_ID, LINK_TARGET, MINUS, MULT, NEWLINE, NODE_STRING, NUM, PIPE, PS, SEMI, SHAPE_DATA, SPACE, SQS, STADIUMSTART, START_LINK, STYLE, STYLE_SEPARATOR, SUBROUTINESTART, TAGEND, TAGSTART, TRAPSTART, UNICODE_TEXT, UP, VERTEX_WITH_PROPS_START, acc_descr, acc_title, direction_bt, direction_lr, direction_rl, direction_tb, direction_td, end, subgraph
+  |
+2 |   A → B
+  |     ^
+  = help: Remove the token, or replace it with one of the listed tokens.
+
+lookalike-punctuation.mmd:3:5: warning[common/lookalike-punctuation]: look-alike character U+2014 em dash in Mermaid syntax
+  |
+3 |   B —> C
+  |     ^
+  = help: Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.
+  = fix: Replace it with --
+
+lookalike-punctuation.mmd:3:5: error[flowchart/unexpected-token]: unexpected —, expected one of: AMP, BRKT, CLASS, CLASSDEF, COLON, COMMA, CYLINDERSTART, DEFAULT, DIAMOND_START, DOUBLECIRCLESTART, DOWN, ELLIPSE_START, GRAPH, HREF, INTERPOLATE, INVTRAPSTART, LINK, LINKSTYLE, LINK_ID, LINK_TARGET, MINUS, MULT, NEWLINE, NODE_STRING, NUM, PIPE, PS, SEMI, SHAPE_DATA, SPACE, SQS, STADIUMSTART, START_LINK, STYLE, STYLE_SEPARATOR, SUBROUTINESTART, TAGEND, TAGSTART, TRAPSTART, UNICODE_TEXT, UP, VERTEX_WITH_PROPS_START, acc_descr, acc_title, direction_bt, direction_lr, direction_rl, direction_tb, direction_td, end, subgraph
+  |
+3 |   B —> C
+  |     ^
+  = help: Remove the token, or replace it with one of the listed tokens.

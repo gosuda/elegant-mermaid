@@ -242,6 +242,7 @@ _parity-one FILE:
     }
     same check --output-format json "$f" || exit 1
     same check --output-format text --color never "$f" || exit 1
+    same lint --no-config --output-format json "$f" || exit 1
     bin/emd-go check --output-format json "$f" >/dev/null 2>&1; status=$?
     case "$status" in 0) ;; 1) exit 0 ;; *) echo "parity: check failed with exit $status: $f"; exit 1 ;; esac
     works() {

@@ -33,3 +33,18 @@ func radarDuplicateAxis(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var radarRuleNames = []string{"no-curves", "curve-length-mismatch", "duplicate-axis"}
+
+func radarRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "radar/no-curves":
+		return radarNoCurves(a.radarModel, row)
+	case "radar/curve-length-mismatch":
+		return radarCurveLengthMismatch(a.radarModel, row)
+	case "radar/duplicate-axis":
+		return radarDuplicateAxis(a.radarModel, row)
+	}
+	return nil
+}

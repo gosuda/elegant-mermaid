@@ -9,6 +9,10 @@ impl Model {
                 span: value.span,
             }),
             StatementKind::Class(value) => {
+                self.class_refs.push(ClassRef {
+                    name: id_text(&value.class),
+                    span: value.class.span,
+                });
                 for id in id_text(&value.targets).split(',').map(str::trim) {
                     if let Some(appearance) = self.appearance(id) {
                         appearance.classes.push(id_text(&value.class));

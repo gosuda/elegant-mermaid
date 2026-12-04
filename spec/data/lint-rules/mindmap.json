@@ -31,5 +31,27 @@
     "aliases": [],
     "source": "mermaid-lint:mindmap-deep-nesting",
     "status": "adopted"
+  },
+  {
+    "code": "mindmap/inconsistent-indent",
+    "severity": "warning",
+    "summary": "a node is not indented like its earlier siblings",
+    "help": "Indent sibling nodes by the same amount, with spaces only.",
+    "rationale": "Mermaid makes a node the child of the nearest earlier node with less indentation. Siblings with different indentation still render as siblings, but one more or one less space moves a node to another parent, and a tab counts as one character.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "mindmap/label-needs-quotes",
+    "severity": "warning",
+    "summary": "a node label holds brackets that end the shape early",
+    "help": "Wrap the label in double quotes, for example A[\"Plan (draft)\"].",
+    "rationale": "In a bare label, the characters ( ) ] and } close the node shape, so Mermaid stops the label there and rejects the rest of the line. A quoted label can hold them.",
+    "fix_safety": "safe",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
   }
 ]

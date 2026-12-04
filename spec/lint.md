@@ -4,27 +4,29 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 
 ## Rules and registry
 
-- lint-01: A lint rule MUST be one function over the resolved model of its kind plus its registry row. [just gen-check]
+- lint-01: A lint rule MUST be one function over the resolved model of its kind, or over the `Block` view of lint-06, plus its registry row. [just gen-check]
 - lint-02: A rule code MUST be `<kind>/<name>` or `common/<name>`. [just gen-check]
 - lint-03: The registry MUST be the directory `spec/data/lint-rules/`, with one file per kind (`<kind>.json`) and `common.json`, whose rows follow spec/diagnostics.md. [just gen-check]
 - lint-04: A rule MUST read only its argument, MUST NOT read the file system or the clock, and MUST NOT read another kind's model. [just go-check]
 - lint-05: A rule MUST emit diagnostics with its own row's code, in a fixed order, and MUST NOT set a severity; the engine sets the effective severity and drops `off` diagnostics. [just go-check]
-- lint-06: A kind rule and a common rule MUST have the signatures below in each language, where `M` is the resolved model of that kind (`internal/model/<kind>`; Rust `model::<kind>`); a common rule takes the internal `Block` view of one block (its source bytes, its host offset, and its header token) and runs for every kind. [just gen-check]
+- lint-06: A kind rule and a common rule MUST have the signatures below in each language, where `M` is the resolved model of that kind (`internal/model/<kind>`; Rust `model::<kind>`); a common rule takes the internal `Block` view of one block (its source bytes, its host offset, its header token, the frontmatter, directive, and comment-line spans that the preprocessor removes, and its syntax diagnostics) and runs for every kind. A kind text rule takes the same `Block` view, reads it through the shared scanner of lint-70, and runs only when the block is of its kind; a kind MAY have both model rules and text rules. [just gen-check]
 
     ```
-    Go kind rule:     func(m M, row Row) []diag.Diagnostic
-    Go common rule:   func(b *Block, row Row) []diag.Diagnostic
-    Rust kind rule:   fn(m: &M, row: &Row) -> Vec<diag::Diagnostic>
-    Rust common rule: fn(b: &Block, row: &Row) -> Vec<diag::Diagnostic>
+    Go kind rule:       func(m M, row Row) []diag.Diagnostic
+    Go kind text rule:  func(b *Block, row Row) []diag.Diagnostic
+    Go common rule:     func(b *Block, row Row) []diag.Diagnostic
+    Rust kind rule:      fn(m: &M, row: &Row) -> Vec<diag::Diagnostic>
+    Rust kind text rule: fn(b: &Block, row: &Row) -> Vec<diag::Diagnostic>
+    Rust common rule:    fn(b: &Block, row: &Row) -> Vec<diag::Diagnostic>
     ```
 
 ## Ownership and generation
 
 - lint-07: A kind rule and its row MUST belong to that kind's packet files: `internal/lint/<kind>.go`, `crates/elegant-mermaid/src/lint/<kind>.rs`, and `spec/data/lint-rules/<kind>.json`. [just gen-check]
-- lint-08: The common rules, their rows, and the engine MUST belong to `internal/lint/common.go`, `crates/elegant-mermaid/src/lint/common.rs`, and `spec/data/lint-rules/common.json`. [just gen-check]
+- lint-08: The common rules, their rows, and the engine MUST belong to `internal/lint/common.go`, `internal/lint/common_text.go`, `internal/lint/common_source.go`, `crates/elegant-mermaid/src/lint/common.rs`, `crates/elegant-mermaid/src/lint/common_text.rs`, `crates/elegant-mermaid/src/lint/common_source.rs`, and `spec/data/lint-rules/common.json`. [just gen-check]
 - lint-09: A row with `source` `maid:<CODE>` MUST be emitted by the parser of its kind under its code, a row with `source` `mermaid-lint:suppression-*` MUST be emitted by the suppression pass, and neither kind of row MUST have a rule function. [just gen-check]
 - lint-10: `tools/specgen` MUST write adopted rows only, in registry order, to `internal/gen/lintrules.go` and `crates/elegant-mermaid/src/gen/lintrules.rs`, where the registry order is the rows of `common.json`, then each kind file in the order of `spec/data/kinds.json`, rows in file order. [just gen-check]
-- lint-11: `gen-check` MUST fail when an adopted row whose `source` is `own` or `mermaid-lint:<rule>`, other than the three suppression rows, has no function; when a function has no row; when a code is duplicated; or when a row sits in the file of another kind. [just gen-check]
+- lint-11: An adopted row whose `source` is `own` or `mermaid-lint:<rule>`, other than the three suppression rows, MUST have a function, and every function MUST have a row; `gen-check` MUST fail when a code is duplicated or when a row sits in the file of another kind. [just gen-check; just go-check: TestEveryAdoptedRuleRuns]
 
 ## Engine pipeline
 
@@ -134,7 +136,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-54: Fixing MUST repeat until a pass applies no fix, with a limit of 10 passes. [just rust-check: apply_fixes]
 - lint-55: The engine MUST compare the multiset of `(code, span start)` over the error-severity diagnostics after a pass with the multiset before it; when the after-multiset holds an element the before-multiset does not hold, that pass MUST be discarded, fixing MUST stop, and the output MUST be the text before the pass. [just rust-check: apply_fixes]
 - lint-56: `applied` MUST count the fixes applied in accepted passes. [just rust-check: apply_fixes]
-- lint-57: For every registry row whose `fix_safety` is not `none`, at least one golden case MUST produce a fix, and applying that fix MUST remove the diagnostic. [just go-check: TestDiagnosticSpansAndFixes]
+- lint-57: For each `fix_safety` that is not `none` among the golden cases, the golden case MUST produce a fix whose application removes the diagnostic; for every adopted `own` row whose `fix_safety` is `safe`, a rule case MUST do the same under lint-72. Ported `maid:` and `mermaid-lint:` rows are covered only through the golden cases. [just go-check: TestDiagnosticSpansAndFixes, TestRuleCases]
 
 ## Output formats
 
@@ -160,3 +162,16 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-65: A golden run MUST be `emd lint --no-config --color never --output-format text <case>.mmd`, run inside the golden directory. [just go-check: TestLintGolden]
 - lint-66: No rule MUST have the default severity `info`, so no golden case has it; `TestSeverityOverride` and `severity_override` MUST set one rule to `info` through an `emd.json` and compare the output with `<case>.info.txt` of the `error-duplicate-ids` case. [just go-check: TestSeverityOverride]
 - lint-67: The golden case `warning-quote-unclosed` MUST get its diagnostic from the sequence parser under seqgrammar-55, in `check` and in `lint`, and its text, json, sarif, and github outputs MUST be byte-identical in Go and Rust. [just go-check: TestLintGolden]
+
+## Text rules and fix classes
+
+- lint-68: A row whose `source` is `own` MUST have `fix_safety` `none` or `safe`; a repair that can change the meaning of the diagram MUST be described in `help` and MUST NOT be a fix. [just gen-check]
+- lint-69: A safe fix MUST belong to one of two classes. In class S1 the source has no error-severity syntax diagnostic and the fixed source has the same model dump (`emd layout --stage model`). In class S2 the source has an error-severity syntax diagnostic that the reported bytes cause, at those bytes or later on their line, or at the construct they leave unreadable (an unrecognised header or frontmatter), and the edit has one plausible reading. The reported bytes cause an error when their fix, applied with the safe fixes of the same code on their line, gives fewer error-severity syntax diagnostics than the source and than those other fixes alone, and adds no element to the lint-55 multiset; an error that only moves is not caused by them. When the source has an error-severity syntax diagnostic, the engine MUST remove each safe fix of a lint diagnostic that fails this test. The engine MUST check the safe fixes of one code whose edits start on one line as one group, in the output order of the first fix of each group; it MUST parse each fixed text one time, and the fixed texts it parses for one block MUST total no more than 2 MiB. When the check of a group needs a parse that passes that limit, the engine MUST remove every safe fix of the group. [just go-check: TestRuleCases]
+- lint-70: A text rule MUST read the block through the shared scanner, `internal/lint/scan.go` and `crates/elegant-mermaid/src/lint/scan.rs`, for the lines the preprocessor keeps, the syntax errors it anchors to, Mermaid entity codes (upstream `#\w+;`), HTML entities, look-alike characters, invisible characters, and space characters other than U+0020 and tab; the two scanners MUST give the same answers. [just go-check: TestCodeLinesSkipWhatThePreprocessorRemoves]
+
+## Rule cases
+
+- lint-71: A rule case MUST be `spec/golden/rules/<kind>/<rule>.mmd` or `spec/golden/rules/<kind>/<rule>.<variant>.mmd` for the registry code `<kind>/<rule>`, with `<case>.text` holding the exact output of `emd lint --no-config --color never --output-format text <case>.mmd` run inside its directory, and `<case>.fixed` holding the text after `emd lint --no-config --fix`, present only when that text differs from the source. [just go-check: TestRuleCases]
+- lint-72: The text of a rule case MUST show its own code; every adopted `own` row whose default severity is not `off` MUST have a rule case, and every such row with `fix_safety` `safe` MUST have a rule case whose own diagnostic carries a fix that the `.fixed` text applies. [just go-check: TestRuleCases]
+- lint-73: The Go test `TestRuleCases` and the Rust test `rule_cases` MUST compare their output with the same rule-case files byte for byte; `EMD_UPDATE_RULE_CASES=1 go test -run TestRuleCases ./internal/lint` MAY rewrite the expected files. [just rust-check: rule_cases]
+- lint-74: `just parity` MUST also compare `emd lint --no-config --output-format json` of the Go and Rust engines on every selected corpus file. [just parity]

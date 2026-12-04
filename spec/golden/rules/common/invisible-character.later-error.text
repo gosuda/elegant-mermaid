@@ -1,0 +1,18 @@
+invisible-character.later-error.mmd:2:7: warning[common/invisible-character]: invisible character U+2062 invisible times
+  |
+2 |   A["x⁢y"]; B[
+  |       ^
+  = help: Delete the character; it renders as nothing and can split a name in two or break a statement.
+
+invisible-character.later-error.mmd:2:13: warning[flowchart/no-empty-labels]: A node label is empty, such as A[]; it renders as a blank shape
+  |
+2 |   A["x⁢y"]; B[
+  |             ^
+  = help: Write text inside the brackets, or drop the brackets and use the bare node id.
+
+invisible-character.later-error.mmd:2:14: error[flowchart/unclosed-node-bracket]: node bracket [ is never closed
+  |
+2 |   A["x⁢y"]; B[
+  |              ^
+  = help: Add the closing bracket that matches the opening bracket.
+  = fix: Add the closing bracket

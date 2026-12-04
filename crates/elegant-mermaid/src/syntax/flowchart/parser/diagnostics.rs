@@ -32,23 +32,23 @@ pub(super) fn diagnostic_row(code: &str) -> (&'static str, &'static str) {
         ),
         "flowchart/label-double-in-double" => (
             "A double-quoted label contains another double quote",
-            "Use &quot; for the inner quotes.",
+            "Use #quot; for the inner quotes.",
         ),
         "flowchart/label-double-in-single" => (
             "A single-quoted label contains an unescaped double quote",
-            "Replace the inner double quote with &quot;, or use a double-quoted label with &quot; inside.",
+            "Replace the inner double quote with #quot;, or use a double-quoted label with #quot; inside.",
         ),
         "flowchart/label-escaped-quote" => (
             "A node label contains a backslash-escaped quote, which Mermaid does not support",
-            "Use &quot; for the inner quotes instead of a backslash escape.",
+            "Use #quot; for the inner quotes instead of a backslash escape.",
         ),
         "flowchart/label-quote-in-unquoted" => (
             "A double quote appears inside an unquoted label",
-            "Wrap the whole label in double quotes and write inner quotes as &quot;.",
+            "Wrap the whole label in double quotes and write inner quotes as #quot;.",
         ),
         "flowchart/label-parens-unquoted" => (
             "An unquoted label contains an opening or closing parenthesis",
-            "Wrap the label in double quotes, or replace ( and ) with &#40; and &#41;.",
+            "Wrap the label in double quotes, or replace ( and ) with #40; and #41;.",
         ),
         "flowchart/dir-invalid" => (
             "The direction token after the header is not one of TD, TB, BT, RL, LR",
@@ -154,7 +154,7 @@ pub(super) fn diagnostic_fix(src: &str, d: &Diagnostic) -> Option<Fix> {
         | "flowchart/node-mixed-brackets"
         | "flowchart/node-empty" => return bracket_fix(src, d),
         "flowchart/label-escaped-quote" | "flowchart/label-double-in-single" => {
-            single_fix("Replace the quote with &quot;", safe, d.span, "&quot;")
+            single_fix("Replace the quote with #quot;", safe, d.span, "#quot;")
         }
         "flowchart/label-backtick" => single_fix("Remove the backtick", safe, d.span, ""),
         "flowchart/dir-kw-invalid" => single_fix(
@@ -305,7 +305,7 @@ pub(super) fn quote_wrapping_fix(src: &str, d: &Diagnostic) -> Option<Fix> {
     let (_, end) = line_bounds(src, start);
     let body = src.get(start..end)?;
     let offset = body.find(close)?;
-    let text = format!("\"{}\"", body[..offset].replace('"', "&quot;"));
+    let text = format!("\"{}\"", body[..offset].replace('"', "#quot;"));
     Some(single_fix(
         "Wrap the label in quotes",
         FixSafety::Safe,

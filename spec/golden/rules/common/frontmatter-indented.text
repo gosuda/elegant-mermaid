@@ -1,0 +1,12 @@
+frontmatter-indented.mmd:1:1: warning[common/frontmatter-indented]: frontmatter fence --- is indented
+  |
+1 |   ---
+  | ^~~~~
+  = help: Start both --- lines in the first column.
+  = fix: Unindent the fences
+
+frontmatter-indented.mmd:1:3: error[common/unknown-diagram-kind]: unknown diagram kind ---
+  |
+1 |   ---
+  |   ^~~
+  = help: Start the source with a supported diagram header, for example flowchart.

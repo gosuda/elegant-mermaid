@@ -42,3 +42,20 @@ func xychartSeriesLengthMismatch(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var xychartRuleNames = []string{"missing-x-axis", "missing-y-axis", "no-series", "series-length-mismatch"}
+
+func xychartRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "xychart/missing-x-axis":
+		return xychartMissingXAxis(a.xychartModel, row)
+	case "xychart/missing-y-axis":
+		return xychartMissingYAxis(a.xychartModel, row)
+	case "xychart/no-series":
+		return xychartNoSeries(a.xychartModel, row)
+	case "xychart/series-length-mismatch":
+		return xychartSeriesLengthMismatch(a.xychartModel, row)
+	}
+	return nil
+}

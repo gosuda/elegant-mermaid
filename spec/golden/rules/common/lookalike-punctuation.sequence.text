@@ -1,0 +1,11 @@
+lookalike-punctuation.sequence.mmd:2:4: warning[common/lookalike-punctuation]: look-alike character U+2192 rightwards arrow in Mermaid syntax
+  |
+2 |   A→B: hi
+  |    ^
+  = help: Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.
+  = fix: Replace it with ->>
+
+lookalike-punctuation.sequence.mmd:2:6: error[sequence/unexpected-token]: unexpected : hi, expected one of: ARROW, TXT
+  |
+2 |   A→B: hi
+  |      ^~~~

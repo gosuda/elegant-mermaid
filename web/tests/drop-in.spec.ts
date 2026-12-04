@@ -107,6 +107,39 @@ test.describe('the drop-in script', () => {
     await expect(host(page, 'div-block').locator('pre[part=diagram]')).toContainText('Edited');
   });
 
+  for (const [id, before, source, after] of [
+    ['div-block', 'Mermaid sequence diagram', 'flowchart LR\n  Away --> Back\n', 'Mermaid flowchart diagram'],
+    ['pre-block', 'Mermaid flowchart diagram', 'sequenceDiagram\n  Away->>Back: hi\n', 'Mermaid sequence diagram'],
+  ] as const) {
+    test(`renders #${id} again when it returns with a source edited while it was out of the page`, async ({ page }) => {
+      await page.goto('tests/fixtures/drop-in.html');
+      const block = host(page, id);
+      await expect(block.locator('svg title')).toHaveText(before);
+      const hosts = page.locator('[data-emd-state]');
+      const count = await hosts.count();
+      const detached = await page.evaluateHandle((name) => {
+        const element = document.getElementById(name);
+        element?.remove();
+        return element;
+      }, id);
+      await expect(hosts).toHaveCount(count - 1);
+      await detached.evaluate((element, text) => {
+        if (element !== null) {
+          element.textContent = text;
+        }
+      }, source);
+      await detached.evaluate((element) => {
+        if (element !== null) {
+          document.querySelector('main')?.append(element);
+        }
+      });
+      await expect(block.locator('svg title')).toHaveText(after);
+      await expect(block.locator('svg')).toContainText('Back');
+      await expect(block).toHaveAttribute('data-emd-state', 'rendered');
+      await expect(hosts).toHaveCount(count);
+    });
+  }
+
   test('follows the light or dark colour scheme unless a theme is set', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('tests/fixtures/drop-in.html');

@@ -57,3 +57,10 @@ func wardleyUndefinedComponents(m *wardley.Model, row Row, names map[string]bool
 	}
 	return out
 }
+
+var wardleyRuleNames = []string{"undefined-component", "orphan-component", "no-components", "mixed-coordinate-scale", "duplicate-component"}
+
+func wardleyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return wardleyRule(a.wardleyModel, row)
+}

@@ -1,0 +1,17 @@
+columns-overflow.mmd:1:1: warning[common/no-experimental]: block-beta is a beta diagram type
+  |
+1 | block-beta
+  | ^~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.
+
+columns-overflow.mmd:4:3: warning[block/columns-overflow]: blocks on this line take 4 columns, but columns is 3
+  |
+4 |   d:2 e f
+  |   ^~~~~~~
+  = help: Raise columns, or put each row of blocks on its own line.
+
+columns-overflow.mmd:7:5: warning[block/columns-overflow]: blocks on this line take 2 columns, but columns is 1
+  |
+7 |     g h
+  |     ^~~
+  = help: Raise columns, or put each row of blocks on its own line.

@@ -1,0 +1,13 @@
+direction-case.subgraph.mmd:3:15: warning[flowchart/direction-case]: A direction is not written in uppercase
+  |
+3 |     direction rl
+  |               ^~
+  = help: Write the direction in uppercase: TB, TD, BT, RL, or LR.
+  = fix: Write the direction in uppercase
+
+direction-case.subgraph.mmd:3:15: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+3 |     direction rl
+  |               ^~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes

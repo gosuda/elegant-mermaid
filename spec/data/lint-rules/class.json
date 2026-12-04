@@ -22,6 +22,39 @@
     "status": "adopted"
   },
   {
+    "code": "class/relation-arrow-typo",
+    "severity": "warning",
+    "summary": "A relation arrow has a single line character or spaces inside it",
+    "help": "Write the line of a relation as -- or .. next to its markers, for example A <|-- B or A ..> B.",
+    "rationale": "A single - or . next to a relation marker is a syntax error, so the relation is not drawn; spaces between the line and its marker parse but read as a typo. The fix doubles the line character when the parser fails there, and removes the spaces when the diagram has no syntax error.",
+    "fix_safety": "safe",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "class/angle-generics",
+    "severity": "warning",
+    "summary": "A class header writes its generic type in angle brackets",
+    "help": "Write the generic type between tildes, for example class List~T~.",
+    "rationale": "Mermaid reads < and > as relation markers, so class A<T> is a syntax error; a generic type goes between tildes.",
+    "fix_safety": "safe",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
+    "code": "class/undefined-class",
+    "severity": "warning",
+    "summary": "A style class is applied but no classDef defines it",
+    "help": "Add classDef with that name or correct the name; suppress this rule when a stylesheet outside the diagram styles the class.",
+    "rationale": "The diagram itself gives no style for a class name that no classDef defines, so unless a page stylesheet styles it, the intended styling silently does not appear.",
+    "fix_safety": "none",
+    "aliases": [],
+    "source": "own",
+    "status": "adopted"
+  },
+  {
     "code": "class/header-missing",
     "severity": "error",
     "summary": "The file does not start with classDiagram",

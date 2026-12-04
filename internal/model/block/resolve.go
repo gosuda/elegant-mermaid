@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
@@ -222,7 +223,7 @@ func (r *resolver) composite(parent *Block, st *syn.BlockStatement, reference in
 		block.ID, block.Label, block.Span, block.SizeSpan, block.IDSpan = named.ID, named.Label, named.Span, named.SizeSpan, named.IDSpan
 		r.checkWidth(block, reference)
 	} else {
-		block.ID = r.generate("block", r.anonymous)
+		block.ID, block.IDSpan = r.generate("block", r.anonymous), st.Keyword.Span
 		r.anonymous++
 	}
 	if r.database[block.ID] == nil {
@@ -300,6 +301,10 @@ func removeFirstSemicolon(text string) string {
 
 func (r *resolver) applyClass(st *syn.CssClassStatement) {
 	class := strings.TrimSpace(st.Class.Text)
+	if class != "" {
+		start := st.Class.Span.Start + len(st.Class.Text) - len(strings.TrimLeftFunc(st.Class.Text, unicode.IsSpace))
+		r.model.ClassRefs = append(r.model.ClassRefs, ClassRef{Name: class, Span: source.Span{Start: start, End: start + len(class)}})
+	}
 	for id := range strings.SplitSeq(st.IDs.Text, ",") {
 		id = strings.TrimSpace(id)
 		block := r.database[id]

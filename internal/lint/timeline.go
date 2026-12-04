@@ -43,3 +43,18 @@ func timelineEmptyEvent(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var timelineRuleNames = []string{"empty-section", "empty-event", "no-entries"}
+
+func timelineRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "timeline/no-entries":
+		return timelineNoEntries(a.timelineModel, a.Block.Header, row)
+	case "timeline/empty-section":
+		return timelineEmptySection(a.timelineModel, row)
+	case "timeline/empty-event":
+		return timelineEmptyEvent(a.timelineModel, row)
+	}
+	return nil
+}

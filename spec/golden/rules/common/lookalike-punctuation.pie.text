@@ -1,0 +1,26 @@
+lookalike-punctuation.pie.mmd:1:1: warning[pie/no-data]: pie chart has no data slices
+  |
+1 | pie
+  | ^~~
+  = help: Add at least one label-value line.
+
+lookalike-punctuation.pie.mmd:2:3: warning[common/lookalike-punctuation]: look-alike character U+201C left double quotation mark in Mermaid syntax
+  |
+2 |   “Dogs” : 10
+  |   ^
+  = help: Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.
+  = fix: Replace it with "
+
+lookalike-punctuation.pie.mmd:2:3: error[pie/label-requires-quotes]: A slice label is missing quotes (single or double).
+  |
+2 |   “Dogs” : 10
+  |   ^~~~~~
+  = help: Example: "Dogs" : 10
+  = fix: Repair pie slice label
+
+lookalike-punctuation.pie.mmd:2:8: warning[common/lookalike-punctuation]: look-alike character U+201D right double quotation mark in Mermaid syntax
+  |
+2 |   “Dogs” : 10
+  |        ^
+  = help: Type the ASCII characters instead; editors often replace -- and straight quotes with typographic characters.
+  = fix: Replace it with "

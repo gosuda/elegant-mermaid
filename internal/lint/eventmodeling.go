@@ -49,3 +49,16 @@ func eventmodelingAllowed(from, to string) bool {
 	}
 	return false
 }
+
+var eventmodelingRuleNames = []string{"undefined-frame", "invalid-flow"}
+
+func eventmodelingRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "eventmodeling/undefined-frame":
+		return eventmodelingUndefinedFrame(a.eventModel, row)
+	case "eventmodeling/invalid-flow":
+		return eventmodelingInvalidFlow(a.eventModel, row)
+	}
+	return nil
+}

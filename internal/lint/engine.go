@@ -21,32 +21,34 @@ func buildRuleTable() map[string]ruleFunc {
 		codes []string
 		run   ruleFunc
 	}{
-		{"class", []string{"duplicate-class", "no-duplicate-methods"}, classRuleDiagnostics},
-		{"state", []string{"duplicate-state", "duplicate-transition", "self-transition", "empty-composite"}, stateRuleDiagnostics},
-		{"er", []string{"duplicate-attribute", "duplicate-entity", "standalone-entity"}, erRuleDiagnostics},
-		{"requirement", []string{"duplicate-name", "duplicate-id", "undefined-reference"}, requirementRuleDiagnostics},
-		{"c4", []string{"duplicate-id", "undefined-relationship-endpoint", "undefined-element-style", "undefined-relationship-style-endpoint"}, c4RuleDiagnostics},
-		{"xychart", []string{"missing-x-axis", "missing-y-axis", "no-series", "series-length-mismatch"}, xychartRuleDiagnostics},
-		{"timeline", []string{"empty-section", "empty-event", "no-entries"}, timelineRuleDiagnostics},
-		{"eventmodeling", []string{"undefined-frame", "invalid-flow"}, eventmodelingRuleDiagnostics},
-		{"packet", []string{"no-fields", "empty-labels"}, packetRuleDiagnostics},
-		{"radar", []string{"no-curves", "curve-length-mismatch", "duplicate-axis"}, radarRuleDiagnostics},
-		{"sequence", []string{"duplicate-participant", "prefer-explicit-participants", "no-activate-without-deactivate"}, sequenceRuleDiagnostics},
-		{"gitgraph", []string{"duplicate-tag", "no-commits"}, gitgraphRuleDiagnostics},
-		{"mindmap", []string{"duplicate-sibling", "no-nodes", "deep-nesting"}, mindmapRuleDiagnostics},
-		{"block", []string{"no-blocks"}, blockRuleDiagnostics},
-		{"treeview", []string{"no-nodes", "duplicate-sibling"}, treeviewRuleDiagnostics},
-		{"ishikawa", []string{"no-causes", "empty-category", "deep-nesting", "duplicate-sibling"}, ishikawaRuleDiagnostics},
-		{"kanban", []string{"no-columns", "empty-column", "duplicate-column", "duplicate-task-id"}, kanbanRuleDiagnostics},
-		{"architecture", []string{"no-elements", "no-edges", "duplicate-edge"}, architectureRuleDiagnostics},
-		{"treemap", []string{"zero-value", "no-leaves", "duplicate-sibling", "branch-with-value"}, treemapRuleDiagnostics},
-		{"sankey", []string{"non-positive-value", "duplicate-link", "self-loop"}, sankeyRuleDiagnostics},
-		{"gantt", []string{"duplicate-task-id", "undefined-dependency", "empty-section"}, ganttRuleDiagnostics},
-		{"quadrant", []string{"duplicate-point", "no-points", "missing-x-axis", "missing-y-axis", "duplicate-quadrant"}, quadrantRuleDiagnostics},
-		{"wardley", []string{"undefined-component", "orphan-component", "no-components", "mixed-coordinate-scale", "duplicate-component"}, wardleyRuleDiagnostics},
-		{"pie", []string{"duplicate-label", "zero-value", "no-data"}, pieRuleDiagnostics},
-		{"venn", []string{"duplicate-set", "non-positive-size", "single-set", "self-union", "duplicate-union"}, vennRuleDiagnostics},
-		{"journey", []string{"empty-section", "task-without-actor", "no-tasks"}, journeyRuleDiagnostics},
+		{"class", classRuleNames, classRuleDiagnostics},
+		{"state", stateRuleNames, stateRuleDiagnostics},
+		{"er", erRuleNames, erRuleDiagnostics},
+		{"requirement", requirementRuleNames, requirementRuleDiagnostics},
+		{"c4", c4RuleNames, c4RuleDiagnostics},
+		{"usecase", usecaseRuleNames, usecaseRuleDiagnostics},
+		{"agentflow", agentflowRuleNames, agentflowRuleDiagnostics},
+		{"xychart", xychartRuleNames, xychartRuleDiagnostics},
+		{"timeline", timelineRuleNames, timelineRuleDiagnostics},
+		{"eventmodeling", eventmodelingRuleNames, eventmodelingRuleDiagnostics},
+		{"packet", packetRuleNames, packetRuleDiagnostics},
+		{"radar", radarRuleNames, radarRuleDiagnostics},
+		{"sequence", sequenceRuleNames, sequenceRuleDiagnostics},
+		{"gitgraph", gitgraphRuleNames, gitgraphRuleDiagnostics},
+		{"mindmap", mindmapRuleNames, mindmapRuleDiagnostics},
+		{"block", blockRuleNames, blockRuleDiagnostics},
+		{"treeview", treeviewRuleNames, treeviewRuleDiagnostics},
+		{"ishikawa", ishikawaRuleNames, ishikawaRuleDiagnostics},
+		{"kanban", kanbanRuleNames, kanbanRuleDiagnostics},
+		{"architecture", architectureRuleNames, architectureRuleDiagnostics},
+		{"treemap", treemapRuleNames, treemapRuleDiagnostics},
+		{"sankey", sankeyRuleNames, sankeyRuleDiagnostics},
+		{"gantt", ganttRuleNames, ganttRuleDiagnostics},
+		{"quadrant", quadrantRuleNames, quadrantRuleDiagnostics},
+		{"wardley", wardleyRuleNames, wardleyRuleDiagnostics},
+		{"pie", pieRuleNames, pieRuleDiagnostics},
+		{"venn", vennRuleNames, vennRuleDiagnostics},
+		{"journey", journeyRuleNames, journeyRuleDiagnostics},
 	} {
 		for _, code := range binding.codes {
 			kind, run := binding.kind, binding.run
@@ -113,6 +115,7 @@ func runRules(a *Analysis, rules []Rule) []diag.Diagnostic {
 			out = append(out, d)
 		}
 	}
+	keepCausalFixes(a.Source, a.Syntax, out)
 	return out
 }
 
@@ -202,236 +205,4 @@ func (m metaSet) report(finds []finding) []diag.Diagnostic {
 		out = append(out, d)
 	}
 	return out
-}
-
-func classRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return classLint(a.classModel, row)
-}
-
-func stateRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return stateLint(a.stateModel, row)
-}
-
-func requirementRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return requirementLint(a.requirementModel, row)
-}
-
-func c4RuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return c4Lint(a.c4Model, row)
-}
-
-func erRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "er/duplicate-attribute":
-		return ERDuplicateAttribute(a.erModel, row)
-	case "er/duplicate-entity":
-		return ERDuplicateEntity(a.erModel, row)
-	case "er/standalone-entity":
-		return ERStandaloneEntity(a.erModel, row)
-	}
-	return nil
-}
-
-func xychartRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "xychart/missing-x-axis":
-		return xychartMissingXAxis(a.xychartModel, row)
-	case "xychart/missing-y-axis":
-		return xychartMissingYAxis(a.xychartModel, row)
-	case "xychart/no-series":
-		return xychartNoSeries(a.xychartModel, row)
-	case "xychart/series-length-mismatch":
-		return xychartSeriesLengthMismatch(a.xychartModel, row)
-	}
-	return nil
-}
-
-func timelineRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "timeline/no-entries":
-		return timelineNoEntries(a.timelineModel, a.Block.Header, row)
-	case "timeline/empty-section":
-		return timelineEmptySection(a.timelineModel, row)
-	case "timeline/empty-event":
-		return timelineEmptyEvent(a.timelineModel, row)
-	}
-	return nil
-}
-
-func packetRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "packet/no-fields":
-		return packetNoFields(a.packetModel, a.Block.Header, row)
-	case "packet/empty-labels":
-		return packetEmptyLabels(a.packetModel, row)
-	}
-	return nil
-}
-
-func radarRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "radar/no-curves":
-		return radarNoCurves(a.radarModel, row)
-	case "radar/curve-length-mismatch":
-		return radarCurveLengthMismatch(a.radarModel, row)
-	case "radar/duplicate-axis":
-		return radarDuplicateAxis(a.radarModel, row)
-	}
-	return nil
-}
-
-func eventmodelingRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "eventmodeling/undefined-frame":
-		return eventmodelingUndefinedFrame(a.eventModel, row)
-	case "eventmodeling/invalid-flow":
-		return eventmodelingInvalidFlow(a.eventModel, row)
-	}
-	return nil
-}
-
-func sequenceRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "sequence/duplicate-participant":
-		return sequenceDuplicateParticipant(a.sequenceModel, row)
-	case "sequence/prefer-explicit-participants":
-		return sequencePreferExplicitParticipants(a.sequenceModel, row)
-	case "sequence/no-activate-without-deactivate":
-		return sequenceNoActivateWithoutDeactivate(a.sequenceModel, row)
-	}
-	return nil
-}
-
-func gitgraphRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "gitgraph/duplicate-tag":
-		return gitgraphDuplicateTag(a.gitgraphModel, row)
-	case "gitgraph/no-commits":
-		return gitgraphNoCommits(a.gitgraphModel, row)
-	}
-	return nil
-}
-
-func mindmapRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "mindmap/duplicate-sibling":
-		return mindmapDuplicateSibling(a.mindmapModel, row)
-	case "mindmap/no-nodes":
-		return mindmapNoNodes(a.mindmapModel, row)
-	case "mindmap/deep-nesting":
-		return mindmapDeepNesting(a.mindmapModel, row)
-	}
-	return nil
-}
-
-func blockRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return blockNoBlocks(a.blockModel, row)
-}
-
-func treeviewRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "treeview/no-nodes":
-		return treeviewNoNodes(a.treeviewModel, row)
-	case "treeview/duplicate-sibling":
-		return treeviewDuplicateSibling(a.treeviewModel, row)
-	}
-	return nil
-}
-
-func ishikawaRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "ishikawa/no-causes":
-		return ishikawaNoCauses(a.ishikawaModel, row)
-	case "ishikawa/empty-category":
-		return ishikawaEmptyCategory(a.ishikawaModel, row)
-	case "ishikawa/deep-nesting":
-		return ishikawaDeepNesting(a.ishikawaModel, row)
-	case "ishikawa/duplicate-sibling":
-		return ishikawaDuplicateSibling(a.ishikawaModel, row)
-	}
-	return nil
-}
-
-func kanbanRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "kanban/no-columns":
-		return kanbanNoColumns(a.kanbanModel, row)
-	case "kanban/empty-column":
-		return kanbanEmptyColumn(a.kanbanModel, row)
-	case "kanban/duplicate-column":
-		return kanbanDuplicateColumn(a.kanbanModel, row)
-	case "kanban/duplicate-task-id":
-		return kanbanDuplicateTaskID(a.kanbanModel, row)
-	}
-	return nil
-}
-
-func architectureRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	switch row.Code {
-	case "architecture/no-elements":
-		return architectureNoElements(a.architectureModel, row)
-	case "architecture/no-edges":
-		return architectureNoEdges(a.architectureModel, row)
-	case "architecture/duplicate-edge":
-		return architectureDuplicateEdge(a.architectureModel, row)
-	}
-	return nil
-}
-
-func treemapRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return treemapLint(a.treemapModel, row)
-}
-
-func sankeyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return sankeyLint(a.sankeyModel, row)
-}
-
-func ganttRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return ganttRule(a.ganttModel, row)
-}
-
-func quadrantRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return quadrantRule(a.quadrantModel, row)
-}
-
-func wardleyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return wardleyRule(a.wardleyModel, row)
-}
-
-func pieRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return pieRules(a.pieModel, row)
-}
-
-func vennRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return vennRules(a.vennModel, row)
-}
-
-func journeyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
-	a.parseKind()
-	return journeyRules(a.journeyModel, row)
 }

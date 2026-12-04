@@ -100,12 +100,74 @@ func (r *resolver) accessibilityStatement(stmt syn.Stmt) {
 func (r *resolver) vertexStatement(s *syn.VertexStatement) {
 	prev := r.nodeGroup(s.Groups[0])
 	for i := range s.Links {
+		if span, glued := gluedMarker(r.src, s.Links[i], s.Groups[i+1]); glued {
+			r.model.GluedMarkers = append(r.model.GluedMarkers, span)
+		}
+		if s.Links[i].Arrow != nil {
+			r.trailingText(s.Links[i].Arrow.Text)
+		}
 		next := r.nodeGroup(s.Groups[i+1])
 		edge := buildEdge(s.Links[i], prev[len(prev)-1], next[0])
 		edge.StatementSpan = s.Bounds()
 		r.model.Edges = append(r.model.Edges, edge)
 		prev = next
 	}
+}
+
+func gluedMarker(src []byte, link syn.Link, next syn.NodeGroup) (source.Span, bool) {
+	end := link.Statement.Open
+	if link.Statement.End != nil {
+		end = *link.Statement.End
+	}
+	at := end.Span.End - 1
+	if at < end.Span.Start || len(next.Vertices) == 0 || next.Vertices[0].Vertex.ID.Span.Start != end.Span.End {
+		return source.Span{}, false
+	}
+	if src[at] != 'o' && src[at] != 'x' {
+		return source.Span{}, false
+	}
+	return source.Span{Start: at, End: at + 1}, true
+}
+
+func (r *resolver) trailingText(text syn.Text) {
+	if len(text.Tokens) < 2 || text.Tokens[0].Kind != syn.TokStr && text.Tokens[0].Kind != syn.TokMDStr {
+		return
+	}
+	if span, ok := trimBlanks(r.src, text.Tokens[1].Span.Start, text.Tokens[len(text.Tokens)-1].Span.End); ok {
+		r.model.TrailingTexts = append(r.model.TrailingTexts, span)
+	}
+}
+
+func (r *resolver) labelText(id source.Span, text syn.Text) {
+	r.trailingText(text)
+	if len(text.Tokens) > 0 && strings.TrimSpace(resolveLabel(text.String())) == "" {
+		r.model.EmptyLabels = append(r.model.EmptyLabels, id)
+	}
+}
+
+func trimBlanks(src []byte, start, end int) (source.Span, bool) {
+	for start < end && (src[start] == ' ' || src[start] == '\t') {
+		start++
+	}
+	for end > start && (src[end-1] == ' ' || src[end-1] == '\t') {
+		end--
+	}
+	return source.Span{Start: start, End: end}, start < end
+}
+
+func refs(src []byte, span source.Span) []Ref {
+	var out []Ref
+	start := span.Start
+	for at := span.Start; at <= span.End; at++ {
+		if at < span.End && src[at] != ',' {
+			continue
+		}
+		if piece, ok := trimBlanks(src, start, at); ok {
+			out = append(out, Ref{Name: string(src[piece.Start:piece.End]), Span: piece})
+		}
+		start = at + 1
+	}
+	return out
 }
 
 func (r *resolver) nodeGroup(g syn.NodeGroup) []string {
@@ -137,6 +199,9 @@ func (r *resolver) styledVertex(sv *syn.StyledVertex) string {
 	if span, found := unquotedAt(&sv.Vertex); found {
 		r.model.UnquotedAtSpans = append(r.model.UnquotedAtSpans, span)
 	}
+	if sv.Vertex.Label {
+		r.labelText(sv.Vertex.ID.Span, sv.Vertex.Text)
+	}
 	id := sv.Vertex.ID.String()
 	if slices.Contains(r.scope, id) {
 		r.model.SubgraphCollisions = append(r.model.SubgraphCollisions, sv.Vertex.ID.Span)
@@ -154,6 +219,7 @@ func (r *resolver) styledVertex(sv *syn.StyledVertex) string {
 	}
 	if sv.Class != nil {
 		node.Classes = append(node.Classes, sv.Class.String())
+		r.model.ClassRefs = append(r.model.ClassRefs, Ref{Name: sv.Class.String(), Span: sv.Class.Span})
 	}
 	if len(r.scope) > 0 {
 		r.joinGroup(id, r.scope[len(r.scope)-1])
@@ -274,7 +340,9 @@ func directionOf(k syn.TokenKind) string {
 }
 
 func (r *resolver) styleStatement(s *syn.StyleStatement) {
+	r.styleList(s.Styles)
 	for _, target := range s.Targets {
+		r.model.StyleRefs = append(r.model.StyleRefs, refs(r.src, target.Span)...)
 		for _, id := range splitList(target.String()) {
 			node := &r.model.Nodes[r.nodeIndex(id, target.Span)]
 			styles := resolveStyles(s.Styles)
@@ -284,7 +352,14 @@ func (r *resolver) styleStatement(s *syn.StyleStatement) {
 	}
 }
 
+func (r *resolver) styleList(styles syn.StylesOpt) {
+	if len(styles.Styles) > 0 {
+		r.model.StyleLists = append(r.model.StyleLists, styles.Span)
+	}
+}
+
 func (r *resolver) classDefStatement(s *syn.ClassDefStatement) {
+	r.styleList(s.Styles)
 	def := ClassDef{Styles: resolveStyles(s.Styles), Span: s.Bounds()}
 	for _, name := range s.Names {
 		def.Names = append(def.Names, splitList(name.String())...)
@@ -294,6 +369,9 @@ func (r *resolver) classDefStatement(s *syn.ClassDefStatement) {
 
 func (r *resolver) classStatement(s *syn.ClassStatement) {
 	class := s.Class.String()
+	if s.Class.Span.End > s.Class.Span.Start {
+		r.model.ClassRefs = append(r.model.ClassRefs, Ref{Name: class, Span: s.Class.Span})
+	}
 	for _, target := range s.Targets {
 		for _, id := range splitList(target.String()) {
 			node := &r.model.Nodes[r.nodeIndex(id, target.Span)]
@@ -316,6 +394,7 @@ func splitList(text string) []string {
 func (r *resolver) linkStyleStatement(s *syn.LinkStyleStatement) {
 	style := LinkStyle{Default: s.Default, Span: s.Bounds()}
 	if s.Styles != nil {
+		r.styleList(*s.Styles)
 		style.Styles = resolveStyles(*s.Styles)
 	}
 	if s.Interpolation != nil {

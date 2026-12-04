@@ -51,3 +51,10 @@ func vennRepeatedMember(ids []string) bool {
 	}
 	return false
 }
+
+var vennRuleNames = []string{"duplicate-set", "non-positive-size", "single-set", "self-union", "duplicate-union"}
+
+func vennRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return vennRules(a.vennModel, row)
+}

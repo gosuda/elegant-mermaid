@@ -32,3 +32,16 @@ func treeviewDuplicateSibling(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var treeviewRuleNames = []string{"no-nodes", "duplicate-sibling"}
+
+func treeviewRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "treeview/no-nodes":
+		return treeviewNoNodes(a.treeviewModel, row)
+	case "treeview/duplicate-sibling":
+		return treeviewDuplicateSibling(a.treeviewModel, row)
+	}
+	return nil
+}

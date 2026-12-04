@@ -1,0 +1,12 @@
+header-misspelled.mmd:1:1: warning[common/header-misspelled]: unknown diagram header sequencediagram; did you mean sequenceDiagram?
+  |
+1 | sequencediagram
+  | ^~~~~~~~~~~~~~~
+  = help: Write the header exactly as Mermaid spells it; headers are case-sensitive.
+  = fix: Replace it with sequenceDiagram
+
+header-misspelled.mmd:1:1: error[common/unknown-diagram-kind]: unknown diagram kind sequencediagram
+  |
+1 | sequencediagram
+  | ^~~~~~~~~~~~~~~
+  = help: Start the source with a supported diagram header, for example flowchart.

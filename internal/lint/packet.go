@@ -24,3 +24,16 @@ func packetEmptyLabels(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var packetRuleNames = []string{"no-fields", "empty-labels"}
+
+func packetRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "packet/no-fields":
+		return packetNoFields(a.packetModel, a.Block.Header, row)
+	case "packet/empty-labels":
+		return packetEmptyLabels(a.packetModel, row)
+	}
+	return nil
+}

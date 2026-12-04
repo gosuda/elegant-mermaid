@@ -54,7 +54,7 @@ func lineRemovalFix(src []byte, d diag.Diagnostic) (diag.Fix, bool) {
 func textFix(src []byte, d diag.Diagnostic) (diag.Fix, bool) {
 	switch d.Code {
 	case codeLabelEscapedQuote, codeLabelDoubleInSingle:
-		return singleFix("Replace the quote with &quot;", diag.FixSafe, d.Span, "&quot;")
+		return singleFix("Replace the quote with #quot;", diag.FixSafe, d.Span, "#quot;")
 	case "flowchart/label-backtick":
 		return singleFix("Remove the backtick", diag.FixSafe, d.Span, "")
 	case codeDirKeywordInvalid:
@@ -158,7 +158,7 @@ func quoteWrappingFix(src []byte, d diag.Diagnostic) (diag.Fix, bool) {
 	_, end := lineBounds(src, start)
 	if offset := strings.Index(string(src[start:end]), close); offset >= 0 {
 		end = start + offset
-		text := "\"" + strings.ReplaceAll(string(src[start:end]), "\"", "&quot;") + "\""
+		text := "\"" + strings.ReplaceAll(string(src[start:end]), "\"", "#quot;") + "\""
 		return singleFix("Wrap the label in quotes", diag.FixSafe, source.Span{Start: start, End: end}, text)
 	}
 	return diag.Fix{}, false

@@ -1,0 +1,19 @@
+nonstandard-space.mmd:2:4: error[flowchart/link-missing]: Two nodes appear on one line without a connecting arrow
+  |
+2 |   A --> B
+  |    ^~~~
+  = help: Insert --> between the two nodes.
+  = fix: Insert --> between the two nodes
+
+nonstandard-space.mmd:2:8: warning[common/nonstandard-space]: U+00A0 no-break space where Mermaid expects an ASCII space
+  |
+2 |   A --> B
+  |        ^
+  = help: Type a plain space; Mermaid does not read this character as white space.
+  = fix: Replace it with a space
+
+nonstandard-space.mmd:2:8: error[flowchart/unexpected-token]: unexpected  , expected one of: AMP, BRKT, CLASS, CLASSDEF, COLON, COMMA, CYLINDERSTART, DEFAULT, DIAMOND_START, DOUBLECIRCLESTART, DOWN, ELLIPSE_START, GRAPH, HREF, INTERPOLATE, INVTRAPSTART, LINK, LINKSTYLE, LINK_ID, LINK_TARGET, MINUS, MULT, NEWLINE, NODE_STRING, NUM, PIPE, PS, SEMI, SHAPE_DATA, SPACE, SQS, STADIUMSTART, START_LINK, STYLE, STYLE_SEPARATOR, SUBROUTINESTART, TAGEND, TAGSTART, TRAPSTART, UNICODE_TEXT, UP, VERTEX_WITH_PROPS_START, acc_descr, acc_title, direction_bt, direction_lr, direction_rl, direction_tb, direction_td, end, subgraph
+  |
+2 |   A --> B
+  |        ^
+  = help: Remove the token, or replace it with one of the listed tokens.

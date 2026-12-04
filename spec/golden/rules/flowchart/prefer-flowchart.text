@@ -1,0 +1,5 @@
+prefer-flowchart.mmd:1:1: warning[flowchart/prefer-flowchart]: The legacy graph header keyword; flowchart is the current form and enables per-subgraph direction
+  |
+1 | graph LR
+  | ^~~~~
+  = help: Write flowchart instead of graph as the header keyword.

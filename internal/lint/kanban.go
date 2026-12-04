@@ -47,3 +47,20 @@ func kanbanDuplicateTaskID(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var kanbanRuleNames = []string{"no-columns", "empty-column", "duplicate-column", "duplicate-task-id"}
+
+func kanbanRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "kanban/no-columns":
+		return kanbanNoColumns(a.kanbanModel, row)
+	case "kanban/empty-column":
+		return kanbanEmptyColumn(a.kanbanModel, row)
+	case "kanban/duplicate-column":
+		return kanbanDuplicateColumn(a.kanbanModel, row)
+	case "kanban/duplicate-task-id":
+		return kanbanDuplicateTaskID(a.kanbanModel, row)
+	}
+	return nil
+}

@@ -1,0 +1,10 @@
+semicolon-in-text.mmd:2:12: warning[common/semicolon-in-text]: ; ends the statement inside sequence text
+  |
+2 |   A->>B: hi; there
+  |            ^
+  = help: Reword the text without a semicolon; the sequence lexer also drops message text from a # to the line end, so an entity code such as #59; does not help here.
+
+semicolon-in-text.mmd:2:19: error[sequence/unexpected-token]: unexpected �, expected one of: ARROW, TXT
+  |
+2 |   A->>B: hi; there
+  |                   ^

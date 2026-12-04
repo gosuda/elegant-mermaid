@@ -45,3 +45,10 @@ func treemapDuplicateSiblings(m *treemap.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var treemapRuleNames = []string{"zero-value", "no-leaves", "duplicate-sibling", "branch-with-value"}
+
+func treemapRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return treemapLint(a.treemapModel, row)
+}

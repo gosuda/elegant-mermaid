@@ -1,0 +1,12 @@
+frontmatter-must-be-first.mmd:3:1: error[common/frontmatter-must-be-first]: a comment or blank line precedes the frontmatter
+  |
+3 | ---
+  | ^~~
+  = help: Move the frontmatter to the first line of the block.
+  = fix: Move the frontmatter to the first line
+
+frontmatter-must-be-first.mmd:3:1: error[common/unknown-diagram-kind]: unknown diagram kind ---
+  |
+3 | ---
+  | ^~~
+  = help: Start the source with a supported diagram header, for example flowchart.

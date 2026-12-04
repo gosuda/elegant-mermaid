@@ -1,0 +1,54 @@
+csv-quote.mmd:1:1: warning[common/no-experimental]: sankey-beta is a beta diagram type
+  |
+1 | sankey-beta
+  | ^~~~~~~~~~~
+  = help: Beta syntax may break on a Mermaid upgrade.
+
+csv-quote.mmd:3:1: warning[sankey/csv-quote]: the line has 4 fields, but a sankey link has 3
+  |
+3 | Coal,Grid,1,500
+  | ^~~~~~~~~~~~~~~
+  = help: Wrap a field that holds a comma or a quote in double quotes, double each quote inside it, and put no blanks between the quotes and the commas, for example "Wind, offshore",Grid,10.
+
+csv-quote.mmd:3:12: error[sankey/unexpected-token]: unexpected ,, expected one of: EOF, NEWLINE
+  |
+3 | Coal,Grid,1,500
+  |            ^
+
+csv-quote.mmd:4:8: warning[sankey/csv-quote]: blanks outside the quotes of a field
+  |
+4 | "Solar" ,Grid,4
+  |        ^
+  = help: Wrap a field that holds a comma or a quote in double quotes, double each quote inside it, and put no blanks between the quotes and the commas, for example "Wind, offshore",Grid,10.
+
+csv-quote.mmd:4:8: error[sankey/unexpected-token]: unexpected  , expected one of: COMMA
+  |
+4 | "Solar" ,Grid,4
+  |        ^
+
+csv-quote.mmd:5:6: warning[sankey/csv-quote]: blanks outside the quotes of a field
+  |
+5 | Grid, "Homes",12
+  |      ^
+  = help: Wrap a field that holds a comma or a quote in double quotes, double each quote inside it, and put no blanks between the quotes and the commas, for example "Wind, offshore",Grid,10.
+
+csv-quote.mmd:5:7: error[sankey/unexpected-token]: unexpected ", expected one of: COMMA
+  |
+5 | Grid, "Homes",12
+  |       ^
+
+csv-quote.mmd:6:1: warning[sankey/csv-quote]: the unquoted field Bio"mass contains a quote
+  |
+6 | Bio"mass,Grid,5
+  | ^~~~~~~~
+  = help: Wrap a field that holds a comma or a quote in double quotes, double each quote inside it, and put no blanks between the quotes and the commas, for example "Wind, offshore",Grid,10.
+
+csv-quote.mmd:6:4: error[sankey/unexpected-token]: unexpected ", expected one of: COMMA
+  |
+6 | Bio"mass,Grid,5
+  |    ^
+
+csv-quote.mmd:6:4: error[sankey/unterminated]: unterminated "
+  |
+6 | Bio"mass,Grid,5
+  |    ^~~~~~~~~~~~

@@ -3,6 +3,7 @@ package lint
 import (
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/layout"
+	agentflowmodel "github.com/gosuda/elegant-mermaid/internal/model/agentflow"
 	architecturemodel "github.com/gosuda/elegant-mermaid/internal/model/architecture"
 	blockmodel "github.com/gosuda/elegant-mermaid/internal/model/block"
 	c4model "github.com/gosuda/elegant-mermaid/internal/model/c4"
@@ -27,11 +28,13 @@ import (
 	timelinemodel "github.com/gosuda/elegant-mermaid/internal/model/timeline"
 	treemapmodel "github.com/gosuda/elegant-mermaid/internal/model/treemap"
 	treeviewmodel "github.com/gosuda/elegant-mermaid/internal/model/treeview"
+	usecasemodel "github.com/gosuda/elegant-mermaid/internal/model/usecase"
 	vennmodel "github.com/gosuda/elegant-mermaid/internal/model/venn"
 	wardleymodel "github.com/gosuda/elegant-mermaid/internal/model/wardley"
 	xychartmodel "github.com/gosuda/elegant-mermaid/internal/model/xychart"
 	"github.com/gosuda/elegant-mermaid/internal/source"
 	"github.com/gosuda/elegant-mermaid/internal/syntax"
+	agentflowparser "github.com/gosuda/elegant-mermaid/internal/syntax/agentflow"
 	architectureparser "github.com/gosuda/elegant-mermaid/internal/syntax/architecture"
 	blockparser "github.com/gosuda/elegant-mermaid/internal/syntax/block"
 	c4parser "github.com/gosuda/elegant-mermaid/internal/syntax/c4"
@@ -56,6 +59,7 @@ import (
 	timelineparser "github.com/gosuda/elegant-mermaid/internal/syntax/timeline"
 	treemapparser "github.com/gosuda/elegant-mermaid/internal/syntax/treemap"
 	treeviewparser "github.com/gosuda/elegant-mermaid/internal/syntax/treeview"
+	usecaseparser "github.com/gosuda/elegant-mermaid/internal/syntax/usecase"
 	vennparser "github.com/gosuda/elegant-mermaid/internal/syntax/venn"
 	wardleyparser "github.com/gosuda/elegant-mermaid/internal/syntax/wardley"
 	xychartparser "github.com/gosuda/elegant-mermaid/internal/syntax/xychart"
@@ -69,6 +73,8 @@ type Block struct {
 	Kind       string
 	Found      bool
 	Removed    []source.Span
+	Syntax     []diag.Diagnostic
+	BodyStart  int
 }
 
 type Analysis struct {
@@ -99,6 +105,8 @@ type Analysis struct {
 	erModel           *ermodel.Model
 	requirementModel  *requirementmodel.Model
 	c4Model           *c4model.Model
+	usecaseModel      *usecasemodel.Model
+	agentflowModel    *agentflowmodel.Model
 	treeviewFile      *treeviewparser.TreeView
 	treeviewModel     *treeviewmodel.Model
 	ishikawaFile      *ishikawaparser.Start
@@ -129,12 +137,14 @@ func AnalyzeDiagram(d *layout.Diagram) *Analysis {
 		Syntax:    d.Diagnostics,
 		BodyStart: d.Preprocessing.BodyStart,
 		Block: Block{
-			Source:  d.Source,
-			Token:   string(d.Source[detection.Header.Start:detection.Header.End]),
-			Header:  detection.Header,
-			Kind:    d.Kind,
-			Found:   d.Found,
-			Removed: d.Preprocessing.Removed,
+			Source:    d.Source,
+			Token:     string(d.Source[detection.Header.Start:detection.Header.End]),
+			Header:    detection.Header,
+			Kind:      d.Kind,
+			Found:     d.Found,
+			Removed:   d.Preprocessing.Removed,
+			Syntax:    d.Diagnostics,
+			BodyStart: d.Preprocessing.BodyStart,
 		},
 	}
 }
@@ -241,6 +251,12 @@ func (a *Analysis) parseLayeredKinds() bool {
 	case "c4":
 		file, _ := c4parser.Parse(a.Source, a.Block.Removed)
 		a.c4Model, _ = c4model.Resolve(a.Source, file)
+	case "usecase":
+		file, _ := usecaseparser.Parse(a.Source, a.Block.Removed)
+		a.usecaseModel, _ = usecasemodel.Resolve(a.Source, file)
+	case "agentflow":
+		file, _ := agentflowparser.Parse(a.Source, a.Block.Removed)
+		a.agentflowModel, _ = agentflowmodel.Resolve(a.Source, file)
 	default:
 		return false
 	}

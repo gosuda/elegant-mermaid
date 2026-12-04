@@ -87,3 +87,56 @@ fn standalone_entity_trigger_and_clear() -> Result<(), Box<dyn std::error::Error
     }
     Ok(())
 }
+
+#[test]
+fn text_rules() {
+    const QUOTE: &str = "er/label-double-in-double";
+    const TYPO: &str = "er/relationship-typo";
+    const LABEL: &str = "er/relationship-label-missing";
+    const ATTRIBUTE: &str = "er/attribute-name-space";
+    crate::lint::sequence::check_text_cases(&[
+        (
+            QUOTE,
+            "erDiagram\nA ||--o{ B : \"has\"\n\"C\" ||--|| \"D\" : \"x\"\nA ||--o{ B : \"a \"b\" c\"\n",
+            0,
+            "",
+        ),
+        (QUOTE, "erDiagram\nA[\"x \"y\"\"] {\n  string a\n}\n", 1, ""),
+        (
+            TYPO,
+            "erDiagram\nA ||--o{ B : has\nA ||..o{ B : x\nA ||--o{ B : \"a ||-o{ b\"\n",
+            0,
+            "",
+        ),
+        (
+            TYPO,
+            "erDiagram\nA }o.o{ B : x\n",
+            1,
+            "erDiagram\nA }o..o{ B : x\n",
+        ),
+        (
+            LABEL,
+            "erDiagram\nA ||--o{ B : x\nA ||--o{ B : \"\"\n",
+            0,
+            "",
+        ),
+        (
+            LABEL,
+            "erDiagram\nA ||--o{ \"B c\"\nA ||--o{ B :  \n",
+            2,
+            "",
+        ),
+        (
+            ATTRIBUTE,
+            "erDiagram\nA {\n  string first_name PK\n  int a string b\n  string `first name`\n  string a b c\n}\n",
+            0,
+            "",
+        ),
+        (
+            ATTRIBUTE,
+            "erDiagram\nA {\n  string first name FK, PK \"note\"\n}\n",
+            1,
+            "",
+        ),
+    ]);
+}

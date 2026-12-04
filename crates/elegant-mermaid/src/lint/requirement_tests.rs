@@ -99,3 +99,27 @@ fn undefined_reference() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn undefined_class() {
+    for (source, expected) in [
+        (
+            "requirementDiagram\nrequirement A:::warn {\nid: 1\n}\nelement B {\ntype: \"t\"\n}\nclass A,B late\nclassDef ok fill:#fff\n",
+            vec!["warn", "late"],
+        ),
+        (
+            "requirementDiagram\nrequirement A:::ok {\nid: 1\n}\nclass A default\nclassDef ok fill:#fff\nclassDef default fill:#eee\n",
+            Vec::new(),
+        ),
+    ] {
+        let config = crate::LintConfig {
+            select: vec!["requirement/undefined-class".to_owned()],
+            ..Default::default()
+        };
+        let got: Vec<&str> = crate::lint(&crate::parse(source), &config)
+            .iter()
+            .map(|diagnostic| &source[diagnostic.span.start..diagnostic.span.end])
+            .collect();
+        assert_eq!(got, expected, "{source}");
+    }
+}

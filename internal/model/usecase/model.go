@@ -76,11 +76,17 @@ type Note struct {
 
 type Definition struct{ Name, Text string }
 
+type ClassRef struct {
+	Name string
+	Span source.Span
+}
+
 type Model struct {
 	Nodes              []Node
 	Relations          []Relation
 	Notes              []Note
 	Definitions        []Definition
+	ClassRefs          []ClassRef
 	Direction          string
 	AccTitle, AccDescr string
 	edgeSymbols        []edgeSymbol
@@ -102,6 +108,7 @@ func Resolve(src []byte, start *syn.Start) (*Model, []diag.Diagnostic) {
 	var ds []diag.Diagnostic
 	for _, st := range statements {
 		m.collect(st, &ds)
+		m.collectClassRefs(st)
 	}
 	for _, st := range statements {
 		m.reserveEdge(st, &ds)
@@ -162,6 +169,57 @@ func identity(token syn.Token) string {
 		}
 		return '_'
 	}, text)
+}
+
+func (m *Model) collectClassRefs(st *syn.Statement) {
+	switch {
+	case st.Actor != nil:
+		for i := range st.Actor.Items {
+			m.suffixRefs(st.Actor.Items[i].Classes)
+		}
+		m.relationRefs(st.Actor.Relation)
+	case st.Entity != nil:
+		m.suffixRefs(st.Entity.Name.Classes)
+		m.relationRefs(st.Entity.Relation)
+	case st.SystemBoundary != nil:
+		m.suffixRefs(st.SystemBoundary.Classes)
+		for _, element := range st.SystemBoundary.Content.Elements {
+			m.boundaryRefs(element)
+		}
+	case st.JSON != nil:
+		m.suffixRefs(st.JSON.Classes)
+	case st.Class != nil:
+		m.tokenRefs(st.Class.Classes)
+	}
+}
+
+func (m *Model) relationRefs(tail *syn.RelationTail) {
+	if tail != nil {
+		m.suffixRefs(tail.Endpoint.Classes)
+	}
+}
+
+func (m *Model) boundaryRefs(element syn.BoundaryElement) {
+	switch {
+	case element.Actor != nil:
+		for i := range element.Actor.Items {
+			m.suffixRefs(element.Actor.Items[i].Classes)
+		}
+	case element.Entity != nil:
+		m.suffixRefs(element.Entity.Name.Classes)
+	}
+}
+
+func (m *Model) suffixRefs(suffix *syn.ClassSuffix) {
+	if suffix != nil {
+		m.tokenRefs(suffix.Classes)
+	}
+}
+
+func (m *Model) tokenRefs(tokens []syn.Token) {
+	for _, token := range tokens {
+		m.ClassRefs = append(m.ClassRefs, ClassRef{Name: token.Text, Span: token.Span})
+	}
 }
 
 func classes(suffix *syn.ClassSuffix) []string {

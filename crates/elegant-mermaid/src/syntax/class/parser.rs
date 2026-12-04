@@ -261,12 +261,12 @@ impl<'a> Parser<'a> {
             has_body,
         })
     }
-    fn css_shorthand(&mut self) -> Option<Cow<'a, str>> {
+    fn css_shorthand(&mut self) -> Option<Token<'a>> {
         if self.kind() != "STYLE_SEPARATOR" {
             return None;
         }
         self.at += 1;
-        self.take().map(|t| t.text)
+        self.take()
     }
     fn open(&mut self, depth: usize) -> Option<Token<'a>> {
         let token = self.expect("STRUCT_START")?;
@@ -556,7 +556,7 @@ impl<'a> Parser<'a> {
                 let target = self.expect("STR")?;
                 Some(Statement::CssClass {
                     target: target.text,
-                    name: self.take()?.text,
+                    name: self.take()?,
                 })
             }
             "STYLE" => {
@@ -567,9 +567,13 @@ impl<'a> Parser<'a> {
                 })
             }
             _ => {
-                let target = self.take()?;
+                let mut targets = vec![self.take()?.text.into()];
+                while self.kind() == "COMMA" {
+                    self.at += 1;
+                    targets.push(self.take()?.text.into());
+                }
                 Some(Statement::ClassDef {
-                    target: target.text.into(),
+                    targets,
                     text: self.rest(),
                 })
             }

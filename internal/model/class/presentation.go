@@ -13,6 +13,9 @@ func (r *resolver) style(kind string, statement *syn.StyleStatement) {
 		}
 		return
 	}
+	if kind == "cssClass" {
+		r.model.CSSReferences = append(r.model.CSSReferences, CSSReference{Name: statement.Text, Span: statement.NameSpan})
+	}
 	for _, id := range statement.Targets {
 		i := r.index(strings.TrimSpace(id))
 		if i < 0 {

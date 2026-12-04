@@ -1,0 +1,11 @@
+relationship-typo.mmd:2:12: warning[er/relationship-typo]: A relationship has a single line character between its cardinalities
+  |
+2 |   CUSTOMER ||-o{ ORDER : places
+  |            ^~~~~
+  = help: Write the line as -- for an identifying or .. for a non-identifying relationship, for example A ||--o{ B : has.
+  = fix: Replace ||-o{ with ||--o{
+
+relationship-typo.mmd:2:14: error[er/unexpected-token]: unexpected -o, expected one of: IDENTIFYING, NON_IDENTIFYING
+  |
+2 |   CUSTOMER ||-o{ ORDER : places
+  |              ^~
