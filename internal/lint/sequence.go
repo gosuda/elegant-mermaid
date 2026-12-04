@@ -32,12 +32,6 @@ type sequenceMessage struct {
 	colon  int
 }
 
-type sequenceOpened struct {
-	line    int
-	indent  int
-	keyword int
-}
-
 func umlKeywordAt(src []byte, at, limit int, word string) bool {
 	end := at + len(word)
 	if end > limit {
@@ -226,57 +220,9 @@ func sequenceBlockUnclosed(b *Block, row Row) []diag.Diagnostic {
 			continue
 		}
 		found := diagnostic(row, row.Summary, source.Span{Start: d.Span.Start, End: d.Span.Start + len(opener)})
-		if closers, ok := sequenceClosers(b, d.Span.Start); ok {
-			found.Fixes = []diag.Fix{safeFix("Append end for each open block", replaceEdit(len(b.Source), len(b.Source), closers))}
-		}
 		out = append(out, found)
 	}
 	return out
-}
-
-func sequenceOpenBlocks(b *Block) []sequenceOpened {
-	var open []sequenceOpened
-	for _, ln := range codeLines(b) {
-		indent := skipBlanks(b.Source, ln.start, ln.end)
-		for at := ln.start; at <= ln.end; {
-			end := ln.end
-			if stop := bytes.IndexByte(b.Source[at:ln.end], ';'); stop >= 0 {
-				end = at + stop
-			}
-			first := skipBlanks(b.Source, at, end)
-			if _, ok := umlKeywordIn(b.Source, first, end, sequenceOpeners); ok {
-				open = append(open, sequenceOpened{line: ln.start, indent: indent, keyword: first})
-			} else if umlKeywordAt(b.Source, first, end, "end") && len(open) > 0 {
-				open = open[:len(open)-1]
-			}
-			at = end + 1
-		}
-	}
-	return open
-}
-
-func sequenceClosers(b *Block, innermost int) (string, bool) {
-	open := sequenceOpenBlocks(b)
-	if len(open) == 0 || open[len(open)-1].keyword != innermost {
-		return "", false
-	}
-	newline := "\n"
-	if bytes.HasSuffix(b.Source, []byte("\r\n")) {
-		newline = "\r\n"
-	}
-	terminated := bytes.HasSuffix(b.Source, []byte("\n"))
-	var text strings.Builder
-	for i := len(open) - 1; i >= 0; i-- {
-		if !terminated {
-			text.WriteString(newline)
-		}
-		text.Write(b.Source[open[i].line:open[i].indent])
-		text.WriteString("end")
-		if terminated {
-			text.WriteString(newline)
-		}
-	}
-	return text.String(), true
 }
 
 func sequenceNotePositionOf(b *Block, row Row) []diag.Diagnostic {

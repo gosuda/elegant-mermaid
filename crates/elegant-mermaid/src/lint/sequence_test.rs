@@ -114,23 +114,18 @@ fn text_rules() {
             "sequenceDiagram\nmy-service->>B:",
         ),
         (UNCLOSED, "sequenceDiagram\nloop a\nA->>B: x\nend\n", 0, ""),
-        (
-            UNCLOSED,
-            "sequenceDiagram\nloop a\nA->>B: x",
-            1,
-            "sequenceDiagram\nloop a\nA->>B: x\nend",
-        ),
+        (UNCLOSED, "sequenceDiagram\nloop a\nA->>B: x", 1, ""),
         (
             UNCLOSED,
             "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
             1,
-            "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n\tend\r\n",
+            "",
         ),
         (
             UNCLOSED,
             "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
             1,
-            "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\nend\n",
+            "",
         ),
         (
             NOTE_OF,
@@ -145,4 +140,23 @@ fn text_rules() {
             "sequenceDiagram\nNOTE Left of A: x\n",
         ),
     ]);
+}
+
+#[test]
+fn block_unclosed_carries_no_fix() {
+    let row = &row("sequence/block-unclosed");
+    for source in [
+        "sequenceDiagram\nloop a\nA->>B: x",
+        "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
+        "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
+    ] {
+        let document = crate::document::parse(source);
+        let config = crate::options::LintConfig::default();
+        let got: Vec<_> = crate::lint::engine::lint_document(&document, &config)
+            .into_iter()
+            .filter(|d| d.code == row.code)
+            .collect();
+        assert_eq!(got.len(), 1, "{source:?}");
+        assert!(got[0].fixes.is_empty(), "{source:?}");
+    }
 }

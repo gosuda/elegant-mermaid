@@ -282,78 +282,10 @@ pub(crate) fn block_unclosed(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
             start,
             end: start + opener.len(),
         };
-        let mut found = row_diagnostic(row, row.summary.to_owned(), span, Vec::new());
-        if let Some(closers) = closers(b, start) {
-            found.fixes.push(scan::safe_fix(
-                "Append end for each open block",
-                vec![scan::replace_edit(src.len(), src.len(), &closers)],
-            ));
-        }
+        let found = row_diagnostic(row, row.summary.to_owned(), span, Vec::new());
         out.push(found);
     }
     out
-}
-
-/// A block still open at the end: the start of its line, the end of the
-/// line's indentation, and its opening keyword.
-struct Opened {
-    line: usize,
-    indent: usize,
-    keyword: usize,
-}
-
-/// The blocks still open at the end, outermost first; a `;` separates
-/// statements on one line, as in the lexer.
-fn open_blocks(b: &Block<'_>) -> Vec<Opened> {
-    let src = b.source.as_bytes();
-    let mut open = Vec::new();
-    for (start, end) in scan::code_lines(b) {
-        let indent = skip_blanks(src, start, end);
-        let mut at = start;
-        while at <= end {
-            let stop = src[at..end]
-                .iter()
-                .position(|&c| c == b';')
-                .map_or(end, |stop| at + stop);
-            let first = skip_blanks(src, at, stop);
-            if keyword_in(src, first, stop, &OPENERS).is_some() {
-                open.push(Opened {
-                    line: start,
-                    indent,
-                    keyword: first,
-                });
-            } else if keyword_at(src, first, stop, "end") {
-                open.pop();
-            }
-            at = stop + 1;
-        }
-    }
-    open
-}
-
-fn closers(b: &Block<'_>, innermost: usize) -> Option<String> {
-    let open = open_blocks(b);
-    if open.last().map(|opened| opened.keyword) != Some(innermost) {
-        return None;
-    }
-    let newline = if b.source.ends_with("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let terminated = b.source.ends_with('\n');
-    let mut text = String::new();
-    for opened in open.iter().rev() {
-        if !terminated {
-            text.push_str(newline);
-        }
-        text.push_str(&b.source[opened.line..opened.indent]);
-        text.push_str("end");
-        if terminated {
-            text.push_str(newline);
-        }
-    }
-    Some(text)
 }
 
 pub(crate) fn note_position_of(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {

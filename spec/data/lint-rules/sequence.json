@@ -48,8 +48,8 @@
     "severity": "warning",
     "summary": "A block is still open at the end of the diagram",
     "help": "Close each loop, alt, opt, par, critical, break, rect, or box block with end at the indentation of its opening line.",
-    "rationale": "The parser drops an unclosed block together with every message inside it; the fix appends the missing end lines at the end of the diagram, which is where the open blocks already run to.",
-    "fix_safety": "safe",
+    "rationale": "The parser drops an unclosed block together with every message inside it. The missing end could belong after any later message, so the rule reports the block and offers no fix.",
+    "fix_safety": "none",
     "aliases": [],
     "source": "own",
     "status": "adopted"

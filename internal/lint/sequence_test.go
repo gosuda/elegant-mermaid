@@ -110,10 +110,23 @@ func TestSequenceTextRules(t *testing.T) {
 		{colon, "sequenceDiagram\nA->>B: x\nA-)+B ping\n", 1, "sequenceDiagram\nA->>B: x\nA-)+B: ping\n"},
 		{colon, "sequenceDiagram\nmy-service->>B", 1, "sequenceDiagram\nmy-service->>B:"},
 		{unclosed, "sequenceDiagram\nloop a\nA->>B: x\nend\n", 0, ""},
-		{unclosed, "sequenceDiagram\nloop a\nA->>B: x", 1, "sequenceDiagram\nloop a\nA->>B: x\nend"},
-		{unclosed, "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n", 1, "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n\tend\r\n"},
-		{unclosed, "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n", 1, "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\nend\n"},
+		{unclosed, "sequenceDiagram\nloop a\nA->>B: x", 1, ""},
+		{unclosed, "sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n", 1, ""},
+		{unclosed, "sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n", 1, ""},
 		{noteOf, "sequenceDiagram\nnote right of A: x\nnote over A: y\n", 0, ""},
 		{noteOf, "sequenceDiagram\nNOTE Left A: x\n", 1, "sequenceDiagram\nNOTE Left of A: x\n"},
 	})
+}
+
+func TestSequenceBlockUnclosedHasNoFix(t *testing.T) {
+	row := Row{Code: "sequence/block-unclosed", Summary: "rule message", Help: "rule help"}
+	for _, src := range []string{
+		"sequenceDiagram\nloop a\nA->>B: x",
+		"sequenceDiagram\r\n\tpar_over a\r\n\tA->>B: x\r\n",
+		"sequenceDiagram\nloop a\nA->>B: x; end\nloop b\nA->>B: y\n",
+	} {
+		got := withCode(LintSource([]byte(src), Config{}).Diagnostics, row.Code)
+		require.Len(t, got, 1, "%q", src)
+		require.Empty(t, got[0].Fixes, "%q", src)
+	}
 }
