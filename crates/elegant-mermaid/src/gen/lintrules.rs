@@ -1588,6 +1588,18 @@ pub(crate) const LINT_RULES: &[LintRule] = &[
         reason: "",
     },
     LintRule {
+        code: "journey/task-colons-missing",
+        severity: "warning",
+        summary: "a journey task line is missing a colon",
+        help: "Write the task as name: score: actors, for example Make tea: 5: Me.",
+        rationale: "A journey task needs a colon before the score and a colon before the actors. Without them, Mermaid reads the whole line as a task name and rejects the diagram.",
+        fix_safety: "safe",
+        aliases: &[],
+        source: "own",
+        status: "adopted",
+        reason: "",
+    },
+    LintRule {
         code: "gantt/duplicate-task-id",
         severity: "warning",
         summary: "two tasks are declared with the same explicit id",

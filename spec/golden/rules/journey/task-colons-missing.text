@@ -1,0 +1,47 @@
+task-colons-missing.mmd:4:7: warning[journey/task-colons-missing]: a journey task line is missing a colon
+  |
+4 |       Make tea 5 Me
+  |       ^~~~~~~~~~~~~
+  = help: Write the task as name: score: actors, for example Make tea: 5: Me.
+  = fix: Insert the missing colons
+
+task-colons-missing.mmd:4:20: error[journey/unexpected-token]: unexpected end of line, expected one of: taskData
+  |
+4 |       Make tea 5 Me
+  |                    ^
+
+task-colons-missing.mmd:5:7: warning[journey/task-colons-missing]: a journey task line is missing a colon
+  |
+5 |       Go upstairs: 3 Me, Cat
+  |       ^~~~~~~~~~~~~~~~~~~~~~
+  = help: Write the task as name: score: actors, for example Make tea: 5: Me.
+  = fix: Insert the missing colons
+
+task-colons-missing.mmd:5:7: warning[journey/task-without-actor]: journey task declares no actor
+  |
+5 |       Go upstairs: 3 Me, Cat
+  |       ^~~~~~~~~~~
+  = help: Add the actor before the task's colon.
+
+task-colons-missing.mmd:5:20: error[journey/unexpected-token]: unexpected 3 Me, Cat, expected one of: integer
+  |
+5 |       Go upstairs: 3 Me, Cat
+  |                    ^~~~~~~~~
+
+task-colons-missing.mmd:6:7: warning[journey/task-colons-missing]: a journey task line is missing a colon
+  |
+6 |       Do work 1: Me
+  |       ^~~~~~~~~~~~~
+  = help: Write the task as name: score: actors, for example Make tea: 5: Me.
+  = fix: Insert the missing colons
+
+task-colons-missing.mmd:6:7: warning[journey/task-without-actor]: journey task declares no actor
+  |
+6 |       Do work 1: Me
+  |       ^~~~~~~~~
+  = help: Add the actor before the task's colon.
+
+task-colons-missing.mmd:6:18: error[journey/unexpected-token]: unexpected Me, expected one of: integer
+  |
+6 |       Do work 1: Me
+  |                  ^~

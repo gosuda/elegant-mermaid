@@ -577,6 +577,9 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "journey/task-colons-missing" if block.kind == Some("journey") => {
+            super::journey::task_colons_missing(block, row)
+        }
         _ => Vec::new(),
     };
     for row in LINT_RULES {
