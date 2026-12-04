@@ -142,7 +142,7 @@ fn spaced_name(src: &[u8], first: usize, last: usize) -> Option<Span> {
         words.push((at, end));
         at = skip_blanks(src, end, last);
     }
-    if words.len() < 3 || words.len() % 2 == 0 {
+    if words.len() < 3 || words.len().is_multiple_of(2) {
         return None;
     }
     Some(Span {
