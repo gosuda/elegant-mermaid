@@ -75,3 +75,26 @@ func TestMindmapDeepNesting(t *testing.T) {
 		}
 	}
 }
+
+func TestMindmapIndentAndLabelQuotes(t *testing.T) {
+	for _, tc := range []struct {
+		code   string
+		source string
+		want   int
+	}{
+		{"mindmap/inconsistent-indent", "mindmap\n  root\n    a\n   b\n", 1},
+		{"mindmap/inconsistent-indent", "mindmap\n  root\n    a\n    b\n      c\n", 0},
+		{"mindmap/label-needs-quotes", "mindmap\n  root\n    a[x (y)]\n    b((x [y] z))\n", 2},
+		{"mindmap/label-needs-quotes", "mindmap\n  root\n    a[\"x (y)\"]\n    b(x [y])z\n    c[x ) y]\n    ::icon(fa (x))\n", 0},
+	} {
+		got := 0
+		for _, d := range Run(Analyze([]byte(tc.source)), Config{Select: []string{tc.code}}).Lint {
+			if d.Code == tc.code {
+				got++
+			}
+		}
+		if got != tc.want {
+			t.Fatalf("%s %q: got %d diagnostics, want %d", tc.code, tc.source, got, tc.want)
+		}
+	}
+}

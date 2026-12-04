@@ -263,6 +263,16 @@ fn rule_diagnostics(
                 Vec::new()
             }
         }
+        "mindmap/inconsistent-indent" if block.kind == Some("mindmap") => {
+            if let Some(crate::model::Resolved::Mindmap(m)) = model {
+                super::mindmap::inconsistent_indent(m, row)
+            } else {
+                Vec::new()
+            }
+        }
+        "mindmap/label-needs-quotes" if block.kind == Some("mindmap") => {
+            super::mindmap::label_needs_quotes(block, row)
+        }
         _ => Vec::new(),
     };
     let block_diagnostics = |row: &LintRule| match row.code {

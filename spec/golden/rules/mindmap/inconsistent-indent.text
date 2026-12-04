@@ -1,0 +1,6 @@
+inconsistent-indent.mmd:4:4: warning[mindmap/inconsistent-indent]: a node is not indented like its earlier siblings
+  |
+4 |    Build
+  |    ^~~~~
+  = help: Indent sibling nodes by the same amount, with spaces only.
+  = note: first sibling indented here at inconsistent-indent.mmd:3:5

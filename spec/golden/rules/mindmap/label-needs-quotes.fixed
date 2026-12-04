@@ -1,0 +1,5 @@
+mindmap
+  root((Release))
+    Plan["Scope (draft)"]
+    Build("Tests [unit]")
+    Ship
