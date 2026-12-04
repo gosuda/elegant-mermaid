@@ -186,6 +186,22 @@ fn glyph_origins_follow_the_prefix_advance_and_skip_outline_free_codepoints()
 }
 
 #[test]
+fn fallback_slot_rounds_the_consumed_advance_after_a_fractional_prefix()
+-> Result<(), Box<dyn Error>> {
+    use crate::measure::{round_half_up, upem};
+    let size = 14;
+    let em = upem(Weight::Regular);
+    let prefix_c = advance(Weight::Regular, u32::from('C'));
+    let fraktur_u = advance(Weight::Regular, 0x1D518);
+    let outlines = GlyphOutlines::new([(em, Contours::new()), (em, Contours::new())]);
+    let ctx = super::RunContext::for_run(&outlines, Weight::Regular, size, false, 0, 0);
+    let prefix = vec![0, prefix_c, prefix_c + fraktur_u];
+    let slot = super::slot_span(&ctx, &prefix, 1, 1)?;
+    assert_eq!(slot, round_half_up(fraktur_u * i64::from(size) * 64, em));
+    Ok(())
+}
+
+#[test]
 fn runs_choose_their_weight_and_continue_where_the_previous_run_ended() -> Result<(), Box<dyn Error>>
 {
     let label = plain(TextRole::Label, Align::Start, "A");
