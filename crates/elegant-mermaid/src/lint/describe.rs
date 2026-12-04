@@ -98,6 +98,55 @@ fn from_rule(rule: &LintRule) -> Described {
     }
 }
 
+pub fn explain_text(row: &Described) -> String {
+    let mut out = String::new();
+    write_explanation(row, |key, value| {
+        out.push_str(key);
+        out.push_str(": ");
+        out.push_str(value);
+        out.push('\n');
+    });
+    out
+}
+
+pub fn explain_json(row: &Described) -> String {
+    let mut out = String::from("{");
+    let mut first = true;
+    write_explanation(row, |key, value| {
+        if first {
+            first = false;
+        } else {
+            out.push(',');
+        }
+        crate::diag::json::push_json_string(&mut out, key);
+        out.push(':');
+        crate::diag::json::push_json_string(&mut out, value);
+    });
+    out.push_str("}\n");
+    out
+}
+
+fn write_explanation(row: &Described, mut write: impl FnMut(&str, &str)) {
+    let prefix = row
+        .code
+        .split_once('/')
+        .map_or(row.code, |(prefix, _)| prefix);
+    let kind = crate::DiagramKind::from_id(prefix).map_or("common", |kind| kind.id());
+    let suppression = format!("%% emd-disable-next-line {}: reason", row.code);
+    for (key, value) in [
+        ("code", row.code),
+        ("kind", kind),
+        ("severity", row.severity),
+        ("fix_safety", row.fix_safety),
+        ("summary", row.summary),
+        ("help", row.help),
+        ("rationale", row.rationale),
+        ("suppression", suppression.as_str()),
+    ] {
+        write(key, value);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

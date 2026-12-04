@@ -113,6 +113,23 @@ fn png_svg_text_paths_use_the_embedded_inter_outlines() -> Result<(), Box<dyn Er
     ));
     Ok(())
 }
+#[test]
+fn svg_text_paths_match_the_shared_golden() -> Result<(), Box<dyn Error>> {
+    let got = crate::render_svg_str(
+        include_str!("../../../../spec/golden/text-paths/fallback.mmd"),
+        &crate::SvgOptions {
+            text: crate::TextMode::Paths,
+            outlines: Some(inter_outlines()),
+            ..crate::SvgOptions::default()
+        },
+    )?;
+    assert_eq!(
+        got,
+        include_str!("../../../../spec/golden/text-paths/fallback.svg"),
+        "paths SVG differs from the golden that the Go engine also renders"
+    );
+    Ok(())
+}
 fn scene(size: Size) -> Scene {
     Scene::new(
         size,

@@ -19,7 +19,28 @@ fn version_matches_the_cli() {
 
 #[test]
 fn unknown_op_is_rejected_as_op() {
-    assert_eq!(emd_call("explain", DEMO, ""), rejected("op"));
+    assert_eq!(emd_call("nope", DEMO, ""), rejected("op"));
+}
+
+#[test]
+fn explain_matches_the_cli_text_and_rejects_unknown_codes() {
+    let response = emd_call("explain", "flowchart/duplicate-ids", "");
+    assert_eq!(
+        response,
+        concat!(
+            "{\"ok\":true,\"output\":\"code: flowchart/duplicate-ids\\n",
+            "kind: flowchart\\nseverity: error\\nfix_safety: none\\n",
+            "summary: Node id declared twice with different labels\\n",
+            "help: Give each node one label, or use a new id for the second node.\\n",
+            "rationale: Mermaid keeps one of the two declarations and drops the other, ",
+            "so the rendered diagram is wrong.\\n",
+            "suppression: %% emd-disable-next-line flowchart/duplicate-ids: reason\\n\",",
+            "\"diagnostics\":[],\"applied\":0}"
+        )
+    );
+    let missing = emd_call("explain", "nope/nope", "");
+    assert!(missing.starts_with("{\"ok\":false,\"output\":\"\","));
+    assert!(missing.ends_with(",\"diagnostics\":[],\"applied\":0}"));
 }
 
 #[test]

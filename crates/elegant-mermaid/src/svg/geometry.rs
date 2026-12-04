@@ -23,8 +23,7 @@ pub(super) fn glyph_path(commands: &[Command]) -> String {
             Command::Quad(cx, cy, x, y) => format!("Q{} {} {} {}", n(cx), n(cy), n(x), n(y)),
             Command::Close => "Z".into(),
         })
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 fn pair(p: Point) -> String {
     format!("{} {}", number(p.x.into()), number(p.y.into()))

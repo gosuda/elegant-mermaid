@@ -11,6 +11,7 @@ pub fn run(op: Op, source: &str, options: &Options) -> Response {
         Op::Check => check(source),
         Op::Lint => lint(source, options),
         Op::Fix => fix(source, options),
+        Op::Explain => explain(source),
         Op::RenderSvg => rendered(source, |document| svg_output(document, options)),
         Op::RenderText => rendered(source, |document| text_output(document, options)),
         Op::Layout => rendered(source, |document| layout_output(document, options)),
@@ -50,6 +51,23 @@ fn fix(source: &str, options: &Options) -> Response {
         output: outcome.text,
         diagnostics: report.diagnostics,
         applied: outcome.applied,
+    }
+}
+
+fn explain(code: &str) -> Response {
+    let Some(row) = elegant_mermaid::lint::describe(code) else {
+        return Response {
+            ok: false,
+            output: String::new(),
+            diagnostics: "[]".to_owned(),
+            applied: 0,
+        };
+    };
+    Response {
+        ok: true,
+        output: elegant_mermaid::lint::explain_text(&row),
+        diagnostics: "[]".to_owned(),
+        applied: 0,
     }
 }
 

@@ -3,6 +3,7 @@ import {
   accessibleName,
   ByteIndex,
   type Diagnostic,
+  diagnosticsMatch,
   editorRanges,
   emptySourceDiagnostic,
   mergeDiagnostics,
@@ -14,6 +15,7 @@ function diagnostic(
   end: number,
   message = 'm',
   severity: Diagnostic['severity'] = 'error',
+  fixes: Diagnostic['fixes'] = [],
 ): Diagnostic {
   return {
     code,
@@ -26,7 +28,7 @@ function diagnostic(
     end_column: 6,
     related: [],
     help: '',
-    fixes: [],
+    fixes,
   };
 }
 
@@ -135,5 +137,37 @@ describe('editorRanges', () => {
       [4, 4],
     ]);
     expect(ranges[0]?.message).toBe('a/x: m');
+  });
+
+  it('maps safe fix byte edits and keeps unsafe fixes as suggestions only', () => {
+    const fixes: Diagnostic['fixes'] = [
+      {
+        title: 'Replace the arrow',
+        safety: 'safe',
+        edits: [{ span: { start: 3, end: 6 }, new_text: '-->' }],
+      },
+      {
+        title: 'Unsafe rewrite',
+        safety: 'unsafe',
+        edits: [{ span: { start: 0, end: 1 }, new_text: 'x' }],
+      },
+    ];
+    const [range] = editorRanges(
+      mergeDiagnostics({ diagnostics: [diagnostic('a/x', 3, 6, 'bad', 'error', fixes)], source: 'aé世z' }, null),
+      4,
+    );
+    expect(range?.fixes).toEqual([{ title: 'Replace the arrow', edits: [{ from: 2, to: 3, newText: '-->' }] }]);
+    expect(range?.unsafeSuggestions).toEqual(['Unsafe rewrite']);
+  });
+});
+
+describe('diagnosticsMatch', () => {
+  it('requires every diagnostic detail to match, not only positions and messages', () => {
+    const go = { diagnostics: [diagnostic('a/x', 3, 5)], source: 'same' };
+    expect(diagnosticsMatch(go, { diagnostics: [diagnostic('a/x', 3, 5)], source: 'same' })).toBe(true);
+    expect(diagnosticsMatch(go, { diagnostics: [diagnostic('a/x', 3, 5, 'm', 'warning')], source: 'same' })).toBe(
+      false,
+    );
+    expect(diagnosticsMatch(go, null)).toBe(false);
   });
 });
