@@ -100,21 +100,39 @@ func TestLabelsDecodeEntities(t *testing.T) {
 	if len(ds) > 0 {
 		t.Fatal(ds)
 	}
-	if m.Classes[0].Label != "\"box\" #" {
-		t.Fatalf("class label: %q", m.Classes[0].Label)
+	assertLabelClassIdentity(t, m.Classes[0])
+	assertLabelClassMembers(t, m.Classes[0])
+	assertLabelClassNotes(t, m)
+}
+
+func assertLabelClassIdentity(t *testing.T, c model.Class) {
+	t.Helper()
+	for _, tc := range []struct{ got, want string }{
+		{c.Label, "\"box\" #"},
+		{c.ID, "A"},
+	} {
+		if tc.got != tc.want {
+			t.Fatalf("class %q want %q", tc.got, tc.want)
+		}
 	}
-	if m.Classes[0].ID != "A" {
-		t.Fatalf("class id: %q", m.Classes[0].ID)
+}
+
+func assertLabelClassMembers(t *testing.T, c model.Class) {
+	t.Helper()
+	if len(c.Attributes) != 1 || c.Attributes[0].Text != "+\"attr\" #" {
+		t.Fatalf("attribute: %+v", c.Attributes)
+		return
 	}
-	if len(m.Classes[0].Attributes) != 1 || m.Classes[0].Attributes[0].Text != "+\"attr\" #" {
-		t.Fatalf("attribute: %+v", m.Classes[0].Attributes)
+	if c.Attributes[0].Name != "#quot;attr#quot; #35;" {
+		t.Fatalf("attribute name: %q", c.Attributes[0].Name)
 	}
-	if m.Classes[0].Attributes[0].Name != "#quot;attr#quot; #35;" {
-		t.Fatalf("attribute name: %q", m.Classes[0].Attributes[0].Name)
+	if len(c.Methods) != 1 || c.Methods[0].Text != "+get(#in) : \"out\"" {
+		t.Fatalf("method: %+v", c.Methods)
 	}
-	if len(m.Classes[0].Methods) != 1 || m.Classes[0].Methods[0].Text != "+get(#in) : \"out\"" {
-		t.Fatalf("method: %+v", m.Classes[0].Methods)
-	}
+}
+
+func assertLabelClassNotes(t *testing.T, m *model.Model) {
+	t.Helper()
 	if len(m.Notes) != 1 || m.Notes[0].Text != "\"note\" #" {
 		t.Fatalf("notes: %+v", m.Notes)
 	}

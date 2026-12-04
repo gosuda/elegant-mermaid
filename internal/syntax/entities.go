@@ -21,7 +21,7 @@ const literalMark = string(LiteralMark)
 // decoded character is never read again, and LiteralMark keeps a decoded character from
 // acting as label syntax.
 func DecodeEntities(text string) string {
-	if strings.IndexAny(text, "#&"+literalMark) < 0 {
+	if !strings.ContainsAny(text, "#&"+literalMark) {
 		return text
 	}
 	var out strings.Builder

@@ -209,15 +209,43 @@ func TestLabelsDecodeEntities(t *testing.T) {
 	if len(ds) != 0 {
 		t.Fatal(ds)
 	}
-	if len(m.Nodes) != 2 || m.Nodes[0].ID != "Hero" || m.Nodes[0].Label != "\"hero\" #" {
+	assertUsecaseNodesDecode(t, m)
+	assertUsecaseEdgeDecode(t, m)
+	assertUsecaseNoteStyleDecode(t, m)
+}
+
+func assertUsecaseNodesDecode(t *testing.T, m *model.Model) {
+	t.Helper()
+	if len(m.Nodes) != 2 {
 		t.Fatalf("%+v", m.Nodes)
+		return
 	}
-	if m.Nodes[1].ID != "Quest" || m.Nodes[1].Label != "\"quest\" #" || m.Nodes[1].Stereotype != "#Core" {
-		t.Fatalf("%+v", m.Nodes[1])
+	for _, tc := range []struct{ got, want string }{
+		{m.Nodes[0].ID, "Hero"},
+		{m.Nodes[0].Label, "\"hero\" #"},
+		{m.Nodes[1].ID, "Quest"},
+		{m.Nodes[1].Label, "\"quest\" #"},
+		{m.Nodes[1].Stereotype, "#Core"},
+	} {
+		if tc.got != tc.want {
+			t.Fatalf("node %q want %q in %+v", tc.got, tc.want, m.Nodes)
+		}
 	}
-	if len(m.Relations) != 1 || m.Relations[0].Label != "\"edge\" #" {
+}
+
+func assertUsecaseEdgeDecode(t *testing.T, m *model.Model) {
+	t.Helper()
+	if len(m.Relations) != 1 {
+		t.Fatalf("%+v", m.Relations)
+		return
+	}
+	if m.Relations[0].Label != "\"edge\" #" {
 		t.Fatalf("%+v", m.Relations)
 	}
+}
+
+func assertUsecaseNoteStyleDecode(t *testing.T, m *model.Model) {
+	t.Helper()
 	if len(m.Notes) != 1 || m.Notes[0].Text != "\"note\" #" {
 		t.Fatalf("%+v", m.Notes)
 	}

@@ -98,14 +98,16 @@ func styledMathEnd(s string, at int) int {
 	for at < len(s) {
 		if styledMarked(s, at) {
 			return -1
-		} else if styledControlSymbol(s, at) {
-			at += 2
-		} else if strings.HasPrefix(s[at:], "$$") {
-			return at
-		} else {
-			_, n := utf8.DecodeRuneInString(s[at:])
-			at += n
 		}
+		if styledControlSymbol(s, at) {
+			at += 2
+			continue
+		}
+		if strings.HasPrefix(s[at:], "$$") {
+			return at
+		}
+		_, n := utf8.DecodeRuneInString(s[at:])
+		at += n
 	}
 	return -1
 }
