@@ -45,3 +45,18 @@ func ERStandaloneEntity(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var erRuleNames = []string{"duplicate-attribute", "duplicate-entity", "standalone-entity"}
+
+func erRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "er/duplicate-attribute":
+		return ERDuplicateAttribute(a.erModel, row)
+	case "er/duplicate-entity":
+		return ERDuplicateEntity(a.erModel, row)
+	case "er/standalone-entity":
+		return ERStandaloneEntity(a.erModel, row)
+	}
+	return nil
+}

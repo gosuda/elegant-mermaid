@@ -72,3 +72,10 @@ func requirementUndefinedRefs(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var requirementRuleNames = []string{"duplicate-name", "duplicate-id", "undefined-reference"}
+
+func requirementRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return requirementLint(a.requirementModel, row)
+}

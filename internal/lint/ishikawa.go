@@ -48,3 +48,20 @@ func ishikawaDuplicateSibling(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var ishikawaRuleNames = []string{"no-causes", "empty-category", "deep-nesting", "duplicate-sibling"}
+
+func ishikawaRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "ishikawa/no-causes":
+		return ishikawaNoCauses(a.ishikawaModel, row)
+	case "ishikawa/empty-category":
+		return ishikawaEmptyCategory(a.ishikawaModel, row)
+	case "ishikawa/deep-nesting":
+		return ishikawaDeepNesting(a.ishikawaModel, row)
+	case "ishikawa/duplicate-sibling":
+		return ishikawaDuplicateSibling(a.ishikawaModel, row)
+	}
+	return nil
+}

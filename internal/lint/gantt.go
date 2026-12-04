@@ -73,3 +73,10 @@ func appendGanttDependencies(out []diag.Diagnostic, operand model.Operand, ids m
 	}
 	return out
 }
+
+var ganttRuleNames = []string{"duplicate-task-id", "undefined-dependency", "empty-section"}
+
+func ganttRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return ganttRule(a.ganttModel, row)
+}

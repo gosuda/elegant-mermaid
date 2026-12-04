@@ -44,3 +44,18 @@ func mindmapDeepNesting(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var mindmapRuleNames = []string{"duplicate-sibling", "no-nodes", "deep-nesting"}
+
+func mindmapRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "mindmap/duplicate-sibling":
+		return mindmapDuplicateSibling(a.mindmapModel, row)
+	case "mindmap/no-nodes":
+		return mindmapNoNodes(a.mindmapModel, row)
+	case "mindmap/deep-nesting":
+		return mindmapDeepNesting(a.mindmapModel, row)
+	}
+	return nil
+}

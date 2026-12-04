@@ -68,3 +68,18 @@ func sequenceNoActivateWithoutDeactivate(m *model.Model, row Row) []diag.Diagnos
 	}
 	return out
 }
+
+var sequenceRuleNames = []string{"duplicate-participant", "prefer-explicit-participants", "no-activate-without-deactivate"}
+
+func sequenceRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "sequence/duplicate-participant":
+		return sequenceDuplicateParticipant(a.sequenceModel, row)
+	case "sequence/prefer-explicit-participants":
+		return sequencePreferExplicitParticipants(a.sequenceModel, row)
+	case "sequence/no-activate-without-deactivate":
+		return sequenceNoActivateWithoutDeactivate(a.sequenceModel, row)
+	}
+	return nil
+}

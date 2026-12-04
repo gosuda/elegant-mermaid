@@ -53,3 +53,10 @@ func c4UsageEndpoints(m *c4model.Model, usage c4model.Usage, code string) (c4mod
 	}
 	return from, to, 0
 }
+
+var c4RuleNames = []string{"duplicate-id", "undefined-relationship-endpoint", "undefined-element-style", "undefined-relationship-style-endpoint"}
+
+func c4RuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return c4Lint(a.c4Model, row)
+}

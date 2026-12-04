@@ -40,3 +40,10 @@ func stateOccurrenceMatches(s model.StatementOccurrence, code string, ids map[st
 	return code == "state/duplicate-transition" && duplicate ||
 		code == "state/self-transition" && s.From == s.To && s.From != "[*]"
 }
+
+var stateRuleNames = []string{"duplicate-state", "duplicate-transition", "self-transition", "empty-composite"}
+
+func stateRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return stateLint(a.stateModel, row)
+}

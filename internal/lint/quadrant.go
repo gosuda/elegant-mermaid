@@ -59,3 +59,10 @@ func quadrantDuplicateDeclarations(m *quadrant.Model, row Row) []diag.Diagnostic
 	}
 	return out
 }
+
+var quadrantRuleNames = []string{"duplicate-point", "no-points", "missing-x-axis", "missing-y-axis", "duplicate-quadrant"}
+
+func quadrantRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return quadrantRule(a.quadrantModel, row)
+}

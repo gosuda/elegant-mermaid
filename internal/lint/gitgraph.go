@@ -26,3 +26,16 @@ func gitgraphNoCommits(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return nil
 }
+
+var gitgraphRuleNames = []string{"duplicate-tag", "no-commits"}
+
+func gitgraphRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "gitgraph/duplicate-tag":
+		return gitgraphDuplicateTag(a.gitgraphModel, row)
+	case "gitgraph/no-commits":
+		return gitgraphNoCommits(a.gitgraphModel, row)
+	}
+	return nil
+}

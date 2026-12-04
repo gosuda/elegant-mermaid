@@ -26,3 +26,10 @@ func pieRules(m *pie.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var pieRuleNames = []string{"duplicate-label", "zero-value", "no-data"}
+
+func pieRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return pieRules(a.pieModel, row)
+}

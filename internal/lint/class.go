@@ -30,3 +30,10 @@ func classLint(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var classRuleNames = []string{"duplicate-class", "no-duplicate-methods"}
+
+func classRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return classLint(a.classModel, row)
+}

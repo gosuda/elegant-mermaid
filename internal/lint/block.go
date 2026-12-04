@@ -21,3 +21,10 @@ func blockHasDeclaration(children []*model.Block) bool {
 	}
 	return false
 }
+
+var blockRuleNames = []string{"no-blocks"}
+
+func blockRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return blockNoBlocks(a.blockModel, row)
+}

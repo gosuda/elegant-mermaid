@@ -37,3 +37,10 @@ func journeyEmptySections(m *journey.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var journeyRuleNames = []string{"empty-section", "task-without-actor", "no-tasks"}
+
+func journeyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return journeyRules(a.journeyModel, row)
+}

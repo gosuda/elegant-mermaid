@@ -20,3 +20,10 @@ func sankeyLint(m *model.Model, row Row) []diag.Diagnostic {
 	}
 	return out
 }
+
+var sankeyRuleNames = []string{"non-positive-value", "duplicate-link", "self-loop"}
+
+func sankeyRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	return sankeyLint(a.sankeyModel, row)
+}

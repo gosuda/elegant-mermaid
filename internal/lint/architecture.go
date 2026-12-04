@@ -39,3 +39,18 @@ func architectureDuplicateEdge(m *architecture.Model, row Row) []diag.Diagnostic
 	}
 	return out
 }
+
+var architectureRuleNames = []string{"no-elements", "no-edges", "duplicate-edge"}
+
+func architectureRuleDiagnostics(a *Analysis, row Row) []diag.Diagnostic {
+	a.parseKind()
+	switch row.Code {
+	case "architecture/no-elements":
+		return architectureNoElements(a.architectureModel, row)
+	case "architecture/no-edges":
+		return architectureNoEdges(a.architectureModel, row)
+	case "architecture/duplicate-edge":
+		return architectureDuplicateEdge(a.architectureModel, row)
+	}
+	return nil
+}
