@@ -1,0 +1,6 @@
+no-duplicate-node-declarations.mmd:3:3: warning[flowchart/no-duplicate-node-declarations]: The same node id is declared more than once with the same label
+  |
+3 |   A[x] --> C
+  |   ^
+  = help: Declare each node once; later declarations are usually copy-paste noise.
+  = note: first declared here at no-duplicate-node-declarations.mmd:2:3

@@ -94,16 +94,7 @@ fn rule_diagnostics(
     config: &LintConfig,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let flowchart_diagnostics = |row: &LintRule| match row.code {
-        "flowchart/duplicate-ids"
-        | "flowchart/subgraph-id-collision"
-        | "flowchart/label-at-in-unquoted"
-            if block.kind == Some("flowchart") =>
-        {
-            flowchart_model(model, row)
-        }
-        _ => Vec::new(),
-    };
+    let flowchart_diagnostics = |row: &LintRule| flowchart::run(block, model, row);
     let xychart_diagnostics = |row: &LintRule| match row.code {
         "xychart/missing-x-axis" if block.kind == Some("xychart") => {
             if let Some(crate::model::Resolved::Xychart(m)) = model {
@@ -619,18 +610,6 @@ fn rule_diagnostics(
         }
     }
     out
-}
-
-fn flowchart_model(model: Option<&crate::model::Resolved>, row: &LintRule) -> Vec<Diagnostic> {
-    let Some(crate::model::Resolved::Flowchart(model)) = model else {
-        return Vec::new();
-    };
-    match row.code {
-        "flowchart/duplicate-ids" => flowchart::duplicate_ids(model, row),
-        "flowchart/subgraph-id-collision" => flowchart::subgraph_id_collisions(model, row),
-        "flowchart/label-at-in-unquoted" => flowchart::label_at_in_unquoted(model, row),
-        _ => Vec::new(),
-    }
 }
 
 /// Whether a configured code, written as an alias or as a current code, names

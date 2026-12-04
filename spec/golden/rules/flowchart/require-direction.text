@@ -1,0 +1,5 @@
+require-direction.mmd:1:1: warning[flowchart/require-direction]: flowchart or graph header without a direction; the layout silently defaults to TD
+  |
+1 | flowchart
+  | ^~~~~~~~~
+  = help: Add a direction such as TD or LR after the header keyword.

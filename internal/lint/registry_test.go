@@ -10,14 +10,7 @@ import (
 )
 
 var pendingRules = map[string]string{
-	"common/frontmatter-must-be-first":         "P1",
-	"flowchart/prefer-flowchart":               "P2",
-	"flowchart/require-direction":              "P2",
-	"flowchart/no-duplicate-edges":             "P2",
-	"flowchart/no-self-loop":                   "P2",
-	"flowchart/no-empty-labels":                "P2",
-	"flowchart/no-orphan-nodes":                "P2",
-	"flowchart/no-duplicate-node-declarations": "P2",
+	"common/frontmatter-must-be-first": "P1",
 }
 
 func executableRow(row Row) bool {

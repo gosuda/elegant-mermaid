@@ -65,7 +65,7 @@ fn suppress_next_line(config: &LintConfig) {
 }
 
 fn suppress_range(config: &LintConfig) {
-    let range = "flowchart LR\n  %% emd-disable flowchart/duplicate-ids: ids\n  A[Start] --> B[End]\n  A[Begin] --> C[End]\n  %% emd-enable flowchart/duplicate-ids\n  A[X] --> C\n";
+    let range = "flowchart LR\n  %% emd-disable flowchart/duplicate-ids: ids\n  A[Start] --> B[End]\n  A[Begin] --> C[End]\n  %% emd-enable flowchart/duplicate-ids\n  A[X] --> D\n";
     let out = lint(&checked(range), config);
     assert_eq!(out.len(), 1, "got {:?}", codes(&out));
     assert_eq!(out[0].code, "flowchart/duplicate-ids");

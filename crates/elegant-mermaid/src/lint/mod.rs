@@ -15,6 +15,9 @@ mod eventmodeling;
 #[cfg(test)]
 mod eventmodeling_test;
 mod flowchart;
+#[cfg(test)]
+mod flowchart_tests;
+mod flowchart_text;
 pub mod format;
 mod gantt;
 mod gitgraph;
