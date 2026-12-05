@@ -62,7 +62,7 @@ This file fixes the single entry point that both WebAssembly engines expose, the
 ## Worker protocol
 
 - wasm-interface-22: Each engine MUST run in its own Web Worker, `playground/src/lib/engine.worker.ts`, created with `{ type: 'classic' }` so that the Go worker calls `importScripts` and the Rust worker loads its module with `import()`. [just playground-check]
-- wasm-interface-23: The first message MUST give the worker its built URLs: `asset('wasm/wasm_exec.js')` and `asset('wasm/emd-go.wasm')` for Go, and `asset('wasm/emd-rs/elegant_mermaid_wasm.js')` and `asset('wasm/emd-rs/elegant_mermaid_wasm_bg.wasm')` for Rust. [just playground-check]
+- wasm-interface-23: The first message MUST give the worker its built URLs: `asset('wasm/wasm_exec.js')` and `asset('wasm/emd-go.wasm')` for Go, and `asset('web/wasm/elegant_mermaid_wasm.js')` and `asset('web/wasm/elegant_mermaid_wasm_bg.wasm')` for Rust, which are the files of the browser package. Each URL MUST end with `?v=` and the `version` of `$app/env`, so that a browser never pairs a cached engine file with a file of another build. [just playground-e2e]
 - wasm-interface-24: The worker MUST read the `.wasm` response as a stream and MUST post `progress` messages with the bytes loaded and the `Content-Length` total, or `null` when the total is absent. [just playground-check]
 - wasm-interface-25: The worker MUST instantiate the bytes with `WebAssembly.instantiate` for Go and MUST pass them to the generated `init` for Rust. [just playground-check]
 - wasm-interface-26: The Go worker MUST call `go.run(instance)` without awaiting it and MUST post `ready` once `globalThis.emdCall` is a function. [just playground-check]

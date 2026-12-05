@@ -7,7 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const wasmDir = join(root, 'playground', 'static', 'wasm');
+const goDir = join(root, 'playground', 'static', 'wasm');
+const rustDir = join(root, 'playground', 'static', 'web', 'wasm');
 const corpusDir = join(root, 'corpus');
 const binaries = { 'emd-go': join(root, 'bin', 'emd-go'), 'emd-rs': join(root, 'bin', 'emd-rs') };
 
@@ -90,10 +91,10 @@ function sleep(ms) {
 }
 
 async function loadGo() {
-  const loader = readFileSync(join(wasmDir, 'wasm_exec.js'), 'utf8');
+  const loader = readFileSync(join(goDir, 'wasm_exec.js'), 'utf8');
   vm.runInThisContext(loader, { filename: 'wasm_exec.js' });
   const go = new globalThis.Go();
-  const bytes = readFileSync(join(wasmDir, 'emd-go.wasm'));
+  const bytes = readFileSync(join(goDir, 'emd-go.wasm'));
   const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
   go.run(instance).then(
     () => fail('the Go runtime exited'),
@@ -110,8 +111,8 @@ async function loadGo() {
 }
 
 async function loadRust() {
-  const module = await import(pathToFileURL(join(wasmDir, 'emd-rs', 'elegant_mermaid_wasm.js')).href);
-  const bytes = readFileSync(join(wasmDir, 'emd-rs', 'elegant_mermaid_wasm_bg.wasm'));
+  const module = await import(pathToFileURL(join(rustDir, 'elegant_mermaid_wasm.js')).href);
+  const bytes = readFileSync(join(rustDir, 'elegant_mermaid_wasm_bg.wasm'));
   await module.default({ module_or_path: bytes });
   return (op, source, optionsJson) => module.emdCall(op, source, optionsJson);
 }
@@ -195,10 +196,10 @@ async function main() {
     }
   }
   for (const path of [
-    join(wasmDir, 'wasm_exec.js'),
-    join(wasmDir, 'emd-go.wasm'),
-    join(wasmDir, 'emd-rs', 'elegant_mermaid_wasm.js'),
-    join(wasmDir, 'emd-rs', 'elegant_mermaid_wasm_bg.wasm'),
+    join(goDir, 'wasm_exec.js'),
+    join(goDir, 'emd-go.wasm'),
+    join(rustDir, 'elegant_mermaid_wasm.js'),
+    join(rustDir, 'elegant_mermaid_wasm_bg.wasm'),
   ]) {
     if (!existsSync(path)) {
       fail(`${path} is missing; run just playground-wasm`);
