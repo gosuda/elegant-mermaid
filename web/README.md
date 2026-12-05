@@ -15,14 +15,14 @@ The package is not on npm yet. The GitHub Pages site serves the build of the mai
 <script type="module" src="https://gosuda.github.io/elegant-mermaid/web/auto.js"></script>
 ```
 
-The script renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` element. mermaid.js renders the same `pre.mermaid` and `div.mermaid` blocks, so a page that uses mermaid.js can switch by replacing its script tag. When a `code` block is the only element in a `pre`, the script replaces the `pre`.
+The script renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` element. mermaid.js renders the same `pre.mermaid` and `div.mermaid` blocks, so a page that uses mermaid.js can switch by replacing its script tag. When a `code` block is the only element in a `pre`, the block is the `pre`.
 
 The script:
 
+- leaves each block where it is, hides it with an inline `display: none`, and shows the output in a `div class="emd-diagram"` right after it, so the page keeps its structure and its source text;
 - renders blocks that the page adds or marks as Mermaid later, and renders a block again when its text or one of its `data-emd-*` attributes changes;
-- gives the page its own content back when a block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
+- removes that `div` and shows the block again with its own `display` when the block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
 - puts the output in an open shadow root, so the styles of one diagram do not change another diagram or the page;
-- keeps the source text in the page;
 - shows a summary and the diagnostics of a block that does not render, in place of the diagram;
 - loads the engine and the Inter fonts only when the page has a block.
 
@@ -52,8 +52,8 @@ The theme `auto` follows `prefers-color-scheme` and renders the blocks again whe
 
 ### State, events, and styles
 
-- The element that holds the shadow root has `data-emd-state="pending"`, `"rendered"`, or `"error"`, and `aria-busy="true"` while it renders.
-- After each render the element fires a bubbling `emd-render` event with `detail` `{ ok, diagnostics }`.
+- The `div` after each block holds the shadow root and has `data-emd-state="pending"`, `"rendered"`, or `"error"`, and `aria-busy="true"` while it renders.
+- After each render the block fires a bubbling `emd-render` event with `detail` `{ ok, diagnostics }`; for a `code` block in a `pre`, the `code` element fires it.
 - Style the output with `::part(diagram)`, `::part(problem)`, `::part(summary)`, `::part(diagnostics)`, `::part(excerpt)`, and `::part(help)`, or set the custom properties `--emd-error`, `--emd-border`, and `--emd-font-mono`.
 - `import { run } from '.../auto.js'` renders the blocks below a root that the document does not observe, such as another shadow root.
 

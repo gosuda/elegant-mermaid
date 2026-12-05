@@ -4,16 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>elegant-mermaid custom selector fixture</title>
-    <script type="module" src="../../dist/auto.js" data-emd-selector="[class*=diagram]"></script>
+    <script type="module" src="../../dist/auto.js" data-emd-selector="main > pre, main > div"></script>
   </head>
   <body>
     <main>
-      <pre class="diagram" id="custom">flowchart LR
+      <pre id="custom">flowchart LR
   A --&gt; B
 </pre>
-      <pre class="mermaid" id="ignored">flowchart LR
+      <section>
+        <pre class="mermaid" id="ignored">flowchart LR
   C --&gt; D
 </pre>
+      </section>
     </main>
   </body>
 </html>
