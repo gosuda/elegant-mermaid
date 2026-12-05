@@ -155,48 +155,84 @@ func segmentOrder(a, b RoutingSegment) int {
 	return cmp.Or(source, cmp.Compare(a.Decl, b.Decl), cmp.Compare(a.Order, b.Order))
 }
 
-func numberRoutingGap(gap *RoutingGap) {
-	n := len(gap.Segments)
-	incoming := make([]int, n)
-	out := make([][]int, n)
-	done := make([]bool, n)
-	for i, a := range gap.Segments {
-		for j, b := range gap.Segments {
-			if segmentOrder(a, b) < 0 && routingConflict(a, b) {
-				out[i] = append(out[i], j)
-				incoming[j]++
-			}
-		}
+func upColumn(s RoutingSegment) int32 {
+	if len(s.Edges) == 0 && s.Order == 0 {
+		return s.TargetX
 	}
-	for range n {
-		v := readySegment(gap, incoming, done)
-		if v < 0 {
-			return
-		}
-		done[v] = true
-		s := &gap.Segments[v]
-		if s.SourceX != s.TargetX {
-			s.Slot = max(s.Slot, 0)
-			gap.Slots = max(gap.Slots, s.Slot+1)
-		}
-		for _, w := range out[v] {
-			incoming[w]--
-			gap.Segments[w].Slot = max(gap.Segments[w].Slot, s.Slot+1)
-		}
-	}
+	return s.SourceX
 }
 
-func readySegment(gap *RoutingGap, incoming []int, done []bool) int {
+func downColumn(s RoutingSegment) int32 {
+	if len(s.Edges) == 0 && s.Order == 0 {
+		return s.SourceX
+	}
+	return s.TargetX
+}
+
+func slotAbove(b, a RoutingSegment) bool {
+	if b.SourceX == b.TargetX || a.SourceX == a.TargetX {
+		return false
+	}
+	if len(b.Edges) == 0 && len(a.Edges) == 0 && b.TargetX == a.TargetX {
+		return b.Order > a.Order
+	}
+	return upColumn(b) == downColumn(a)
+}
+
+func lastSegment(segments []RoutingSegment, eligible func(int) bool) int {
 	v := -1
-	for i, s := range gap.Segments {
-		if done[i] || incoming[i] != 0 {
-			continue
-		}
-		if v < 0 || s.Decl < gap.Segments[v].Decl {
+	for i := range segments {
+		if eligible(i) && (v < 0 || segmentOrder(segments[i], segments[v]) >= 0) {
 			v = i
 		}
 	}
 	return v
+}
+
+func slotOrder(segments []RoutingSegment) []int {
+	below := make([]int, len(segments))
+	for i, a := range segments {
+		for _, b := range segments {
+			if slotAbove(a, b) {
+				below[i]++
+			}
+		}
+	}
+	order := make([]int, len(segments))
+	placed := make([]bool, len(segments))
+	for k := len(segments) - 1; k >= 0; k-- {
+		v := lastSegment(segments, func(i int) bool { return !placed[i] && below[i] == 0 })
+		if v < 0 {
+			v = lastSegment(segments, func(i int) bool { return !placed[i] })
+		}
+		placed[v] = true
+		order[k] = v
+		for i, a := range segments {
+			if slotAbove(a, segments[v]) {
+				below[i]--
+			}
+		}
+	}
+	return order
+}
+
+func numberRoutingGap(gap *RoutingGap) {
+	order := slotOrder(gap.Segments)
+	gap.Slots = 0
+	for k, v := range order {
+		s := &gap.Segments[v]
+		s.Slot = -1
+		if s.SourceX == s.TargetX {
+			continue
+		}
+		s.Slot = 0
+		for _, u := range order[:k] {
+			if routingConflict(gap.Segments[u], *s) {
+				s.Slot = max(s.Slot, gap.Segments[u].Slot+1)
+			}
+		}
+		gap.Slots = max(gap.Slots, s.Slot+1)
+	}
 }
 
 func Route(p *Proper, layers [][]int32, x []int32) (*Routing, error) {

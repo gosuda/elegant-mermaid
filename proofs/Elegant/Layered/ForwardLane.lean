@@ -13,7 +13,7 @@ namespace Elegant.Layered.RouteImpl
     j < raw.length ∧
       ((assembleLaneRouting p base reversed runs).routing.gaps.getD (gapOf p i) default).segments.getD
         ((assembleLaneRouting p base reversed runs).routing.segment.getD i 0) default =
-          { raw.getD j default with slot := numberLaneSlots raw j } := by
+          { raw.getD j default with slot := numberSlots raw j } := by
   dsimp only
   let raw := laneGapSegments p base reversed runs (gapOf p i)
   have hex : ∃ s ∈ raw, (s.edges.contains i) = true := by
@@ -25,13 +25,13 @@ namespace Elegant.Layered.RouteImpl
       (raw.findIdx? fun s => s.edges.contains i).getD 0 :=
     getD_map_range _ _ _ hi _
   have hgap : (assembleLaneRouting p base reversed runs).routing.gaps.getD (gapOf p i) default =
-      numberLaneGap raw := getD_map_range _ _ _ hg _
+      numberGap raw := getD_map_range _ _ _ hg _
   change (raw.findIdx? fun s => s.edges.contains i).getD 0 < raw.length ∧ _
   rw [hf]
   simp only [Option.getD_some]
   refine ⟨hj, ?_⟩
   rw [hseg, hgap, hf]
-  simp only [Option.getD_some, numberLaneGap]
+  simp only [Option.getD_some, numberGap]
   exact getD_map_range _ _ _ hj _
 
 theorem lane_mid_bounds_of_retained {slot rankGap : Int} {p : Proper}
@@ -52,9 +52,9 @@ theorem lane_mid_bounds_of_retained {slot rankGap : Int} {p : Proper}
     midOf p slot top (layers.map (layerHeight p))
       (assembleLaneRouting p base reversed runs).routing i ≤ top.getD (gapOf p i + 1) 0 := by
   obtain ⟨hj, he⟩ := lane_selected_numbered hi hg hm
-  have bounds := numberLaneGap_slot_bounds hj hs
+  have bounds := numberGap_slot_bounds hj hs
   have hgap : (assembleLaneRouting p base reversed runs).routing.gaps.getD (gapOf p i) default =
-      numberLaneGap (laneGapSegments p base reversed runs (gapOf p i)) :=
+      numberGap (laneGapSegments p base reversed runs (gapOf p i)) :=
     getD_map_range _ _ _ hg _
   have key := reverseRunMid_bounds (top := top) (heights := layers.map (layerHeight p))
     (r := (assembleLaneRouting p base reversed runs).routing) (gap := gapOf p i)

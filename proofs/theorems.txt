@@ -62,6 +62,7 @@ Elegant.Layered.onBoundary_shift_orient
 Elegant.Layered.slots_separate_overlapping_segments
 Elegant.Layered.slots_separate_trunk_coordinates
 Elegant.Layered.slots_separate_trunk_coordinates_of_indices
+Elegant.Layered.RouteImpl.numberGap_separates
 Elegant.Layered.reverseRunMid_ne_of_slot_ne
 Elegant.Layered.midOf_eq_reverseRunMid
 Elegant.Text.Place.lineStart_inside_rect

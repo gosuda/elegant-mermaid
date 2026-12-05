@@ -77,10 +77,6 @@ pub fn number(
     let mut lanes = Vec::new();
     collect_lanes(&mut lanes, input, r, all, (right, max_label))?;
     for gap in &mut r.gaps {
-        gap.slots = 0;
-        for segment in &mut gap.segments {
-            segment.slot = -1;
-        }
         route::number_gap(gap)?;
     }
     Ok(lanes)
@@ -144,6 +140,7 @@ fn collect_lanes(
             source_x: leading_boundary(p, x, edge.tail, source)?,
             target_x: lane,
             edges: Vec::new(),
+            order: 0,
         });
         let target_run = r.gaps[lower].segments.len();
         r.gaps[lower].segments.push(RoutingSegment {
@@ -154,6 +151,7 @@ fn collect_lanes(
             source_x: leading_boundary(p, x, edge.head, target)?,
             target_x: lane,
             edges: Vec::new(),
+            order: 1,
         });
         lanes.push(Lane {
             edge: i,
