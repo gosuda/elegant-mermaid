@@ -29,7 +29,7 @@ by real stages:
 * (b) `rerouteBands`: a cross-lane route gets new points from `findRoute`
   on the grid (`routeGrid`, `searchGrid`, `clearPolyline`, `obstacleOf`).
   Search soundness for the calls `rerouteBands` makes (`ends` from
-  `routeEnds`, `inflates = [sp.slot, 0]`), when `findRoute` returns
+  `routeEnds`, a `BandRoute` over `routeAttempts`), when `findRoute` returns
   `.ok points` the polyline misses every obstacle rect in the obstacle
   list, is the named residual `pinBandsFindRouteClear` (`clearPolyline` is
   the Bool test the search applies). The obstacle list contains every
@@ -757,47 +757,10 @@ theorem applyPin_routes_length_map (pin : Pin) (bands : List Band)
   rw [hfold']
   exact hshift
 
-/-- Every output of a `mapM` over a zip comes from a zipped pair. -/
-theorem mapM_zip_mem {α β γ : Type} (f : α × β → Except LayoutError γ)
-    (l₁ : List α) (l₂ : List β) (out : List γ)
-    (h : (l₁.zip l₂).mapM f = .ok out) (x : γ) (hx : x ∈ out) :
-    ∃ a ∈ l₁, ∃ b ∈ l₂, (a, b) ∈ l₁.zip l₂ ∧ f (a, b) = .ok x := by
-  induction l₁ generalizing l₂ out with
-  | nil =>
-    have hzip : ([] : List α).zip l₂ = [] := rfl
-    rw [hzip] at h
-    simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp at hx
-  | cons a as ih =>
-    cases l₂ with
-    | nil =>
-      have hzip : (a :: as).zip ([] : List β) = [] := rfl
-      rw [hzip] at h
-      simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      simp at hx
-    | cons b bs =>
-      simp only [List.zip_cons_cons] at h
-      rw [List.mapM_cons] at h
-      obtain ⟨y, hfy, hrest⟩ := bind_ok' h
-      obtain ⟨tl, htl, hpure⟩ := bind_ok' hrest
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hpure
-      subst hpure
-      rw [List.mem_cons] at hx
-      rcases hx with rfl | hx
-      · simp only [List.zip_cons_cons]
-        exact ⟨a, List.mem_cons_self, b, List.mem_cons_self, List.mem_cons_self, hfy⟩
-      · obtain ⟨a', ha', b', hb', hpair, hf⟩ := ih _ _ htl hx
-        refine ⟨a', List.mem_cons_of_mem a ha', b', List.mem_cons_of_mem b hb', ?_, hf⟩
-        simp only [List.zip_cons_cons]
-        exact List.mem_cons_of_mem _ hpair
-
 /-- Stage-(b) residual, about the `findRoute` calls `rerouteBands` makes:
-`ends` come from `routeEnds` and `inflates = [sp.slot, 0]`
-(`LaneBands.lean:588-591`). The unpinned form (arbitrary `ends` and
-`inflates`) is false: misaligned ends make the search return a polyline
-whose diagonal first segment crosses an obstacle hugging grid lines
+`ends` come from `routeEnds` and the attempts from `routeAttempts` (`BandRoute`).
+The unpinned form (arbitrary `ends`) is false: misaligned ends make the search
+return a polyline whose diagonal first segment crosses an obstacle hugging grid lines
 (`FindRouteClearProbe`: `wEnds`/`wObs` give `.ok` with `hitsRectB` true),
 because the Bool `hits` test never fires on diagonal steps. Pinning `ends`
 to `routeEnds` output (rank-only shift, `routeEndsAligned_holds` in the
@@ -807,7 +770,7 @@ def pinBandsFindRouteClear : Prop :=
     (original : List Point) (ends : RouteEnds),
     routeEnds axis sp pin fromBox toBox original = .ok ends →
     ∀ (obs : List Obstacle) (bend : Int) (points : List Point),
-    findRoute axis ends obs bend [sp.slot, 0] = .ok points →
+    BandRoute axis sp ends obs bend points →
     ∀ (o : Obstacle), o ∈ obs → ∀ (r : Rect), obstacleOf axis r = o →
       ¬ Polyline.hitsRect points r
 
@@ -869,62 +832,32 @@ theorem rerouteBands_mem (axis : Axis) (sp : Spacing) (bend : Int)
         obs = ((s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
           b.id != r.toId)).map (fun b => obstacleOf axis b.rect) ++
           textObstacles axis s) ∧
-        findRoute axis ends obs bend [sp.slot, 0] = .ok pts ∧ r'.points = pts)) := by
-  unfold rerouteBands at h
-  obtain ⟨routes, hmap, h⟩ := bind_ok' h
-  dsimp only at h
-  simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-  subst h
+        BandRoute axis sp ends obs bend pts ∧ r'.points = pts)) := by
+  have hconv : ∀ x : String, (fun b : Band => b.id == x || b.members.contains x) =
+      (fun b : Band => b.id == x || decide (x ∈ b.members)) := by
+    intro x
+    funext b
+    simp
   intro r' hr'
-  have hr'' : r' ∈ routes := hr'
-  obtain ⟨r, hrmem, old, holdmem, hpair, hfy⟩ := mapM_zip_mem _ _ _ _ hmap r' hr''
-  dsimp only at hfy
-  cases hfi : bands.findIdx? (fun b => b.id == r.fromId || decide (r.fromId ∈ b.members)) with
-  | none =>
-    simp [hfi] at hfy
-    simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-    subst hfy
-    exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-      Or.inl ⟨rfl, Or.inr (Or.inl hfi)⟩⟩
-  | some fi =>
-    cases hti : bands.findIdx? (fun b => b.id == r.toId || decide (r.toId ∈ b.members)) with
-    | none =>
-      simp [hti] at hfy
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-      subst hfy
+  obtain ⟨r, old, hpair, plan, hplan, hcase⟩ := rerouteBands_routes h r' hr'
+  have hrmem : r ∈ s.routes := (List.of_mem_zip hpair).1
+  have holdmem : old ∈ original := (List.of_mem_zip hpair).2
+  rcases hcase with ⟨hnone, heq⟩ | ⟨ends, pts, hsome, hband, heq⟩
+  · subst heq
+    rcases routePlan_spec hplan with ⟨_, hreason⟩ | ⟨_, _, _, _, _, hsome, _⟩
+    · rw [hconv, hconv] at hreason
+      exact ⟨r', hrmem, old, holdmem, hpair, rfl, rfl, rfl, Or.inl ⟨rfl, hreason⟩⟩
+    · rw [hnone] at hsome
+      cases hsome
+  · subst heq
+    rcases routePlan_spec hplan with ⟨hnone, _⟩ | ⟨fi, ti, fb, tb, ends', hsome', hfi, hti, hfb, htb, hends⟩
+    · rw [hsome] at hnone
+      cases hnone
+    · rw [hsome] at hsome'
+      cases hsome'
+      rw [hconv] at hfi hti
       exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-        Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hti))⟩⟩
-    | some ti =>
-      cases hfb : s.boxes.find? (fun b => b.id == r.fromId) with
-      | none =>
-        simp [hfb] at hfy
-        simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-        subst hfy
-        exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-          Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hfb)))⟩⟩
-      | some fb =>
-        cases htb : s.boxes.find? (fun b => b.id == r.toId) with
-        | none =>
-          simp [htb] at hfy
-          simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-          subst hfy
-          exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-            Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr htb)))⟩⟩
-        | some tb =>
-          simp [hfi, hti, hfb, htb] at hfy
-          by_cases hcond : fi = ti ∨ old.points.length < 2
-          · simp [hcond] at hfy
-            simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-            subst hfy
-            exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-              Or.inl ⟨rfl, Or.inl ⟨fi, ti, hfi, hti, hcond⟩⟩⟩
-          · simp [hcond] at hfy
-            obtain ⟨ends, hends, hrest⟩ := bind_ok' hfy
-            obtain ⟨pts, hfind, hpure⟩ := bind_ok' hrest
-            simp only [Except.ok.injEq] at hpure
-            subst hpure
-            exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl,
-              Or.inr ⟨fi, ti, fb, tb, ends, _, pts, hfi, hti, hfb, htb, hends, rfl, hfind, rfl⟩⟩
+        Or.inr ⟨fi, ti, fb, tb, ends, _, pts, hfi, hti, hfb, htb, hends, rfl, hband, rfl⟩⟩
 
 
 end LaneBands

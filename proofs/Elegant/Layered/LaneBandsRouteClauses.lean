@@ -483,8 +483,8 @@ About `findRoute`'s result alone: each grid neighbour step changes one
 coordinate, so the returned points are orthogonal. -/
 def FindRouteOrtho : Prop :=
   ∀ (axis : Axis) (ends : RouteEnds) (obs : List Obstacle) (bend : Int)
-    (inflates : List Int) (pts : List Point),
-    findRoute axis ends obs bend inflates = .ok pts →
+    (attempts : List (Int × List Reservation)) (pts : List Point),
+    findRoute axis ends obs bend attempts = .ok pts →
     Polyline.isOrthogonal pts = true
 
 /-- Residual for C5: a polyline returned by the grid search keeps the
@@ -492,8 +492,8 @@ route ends. About `findRoute`'s result alone: the search wraps its path
 with the entry `source` and `target` ports. -/
 def FindRouteEnds : Prop :=
   ∀ (axis : Axis) (ends : RouteEnds) (obs : List Obstacle) (bend : Int)
-    (inflates : List Int) (pts : List Point),
-    findRoute axis ends obs bend inflates = .ok pts →
+    (attempts : List (Int × List Reservation)) (pts : List Point),
+    findRoute axis ends obs bend attempts = .ok pts →
     pts.head? = some ends.source ∧ pts.getLast? = some ends.target
 
 /-! ## Generic `mapM`/`find?` helpers -/
