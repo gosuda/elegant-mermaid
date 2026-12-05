@@ -318,10 +318,15 @@ function onTabKey(event: KeyboardEvent): void {
   tabButtons[TABS.findIndex((spec) => spec.id === target)]?.focus();
 }
 
+/** Puts outside text into the editor and makes `source` the text as the editor holds it, with its line endings. */
+function load(text: string): void {
+  source = editor?.setText(text) ?? text;
+}
+
 function chooseSample(kind: string): void {
   const entry = samples.find((candidate) => candidate.kind === kind);
   if (entry !== undefined) {
-    editor?.setText(entry.source);
+    load(entry.source);
   }
 }
 
@@ -381,7 +386,7 @@ async function applyFix(): Promise<void> {
       return;
     }
     if (editor?.getText() === text && response.output !== text) {
-      editor.setText(response.output);
+      load(response.output);
     }
     message =
       response.applied === 0
@@ -449,8 +454,7 @@ function applyShare(payload: SharePayload | null): string {
   charset = shared.opt.charset;
   background = shared.opt.background;
   maxWidth = shared.opt.max_width;
-  editor?.setText(shared.src);
-  source = shared.src;
+  load(shared.src);
   return payload === null ? INVALID_LINK_MESSAGE : '';
 }
 
