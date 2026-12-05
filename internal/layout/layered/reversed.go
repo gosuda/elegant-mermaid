@@ -77,7 +77,8 @@ func (g routeGeometry) slotLine(gap, index int32) (int32, error) {
 
 func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement) error {
 	p, y, r := g.p, g.y, g.r
-	for _, run := range r.Reversed {
+	lines := make([]laneLines, len(r.Reversed))
+	for k, run := range r.Reversed {
 		cs, err := g.slotLine(run.SourceGap, run.SourceSegment)
 		if err != nil {
 			return err
@@ -86,13 +87,17 @@ func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement
 		if err != nil {
 			return err
 		}
+		lines[k] = laneLines{source: cs, target: ct}
+	}
+	for k, run := range r.Reversed {
+		cs, ct := lines[k].source, lines[k].target
 		e := p.Original[run.Edge]
 		bottom, err := coordinate(int64(y[e.Head]) + int64(semanticHeight(p, e.Head)))
 		if err != nil {
 			return err
 		}
 		routes[run.Edge].Points = appendRoutePoints(nil, []geom.Point{{X: run.SourceX, Y: y[e.Tail]}, {X: run.SourceX, Y: cs}, {X: run.Lane, Y: cs}, {X: run.Lane, Y: ct}, {X: run.TargetRunX, Y: ct}, {X: run.TargetRunX, Y: bottom}, {X: run.TargetX, Y: bottom}})
-		if err := reversedLabel(p, run, laneLines{source: cs, target: ct}, labels); err != nil {
+		if err := reversedLabel(p, r.Reversed, lines, k, labels); err != nil {
 			return err
 		}
 	}
@@ -101,12 +106,53 @@ func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement
 
 type laneLines struct{ source, target int32 }
 
-func reversedLabel(p *Proper, run ReversedRun, lines laneLines, labels *labelPlacement) error {
+func laneCrossings(runs []ReversedRun, lines []laneLines, left, right int64) []int64 {
+	var ys []int64
+	for k, run := range runs {
+		for _, h := range [...][2]int32{{run.SourceX, lines[k].source}, {run.TargetX, lines[k].target}} {
+			if int64(min(h[0], run.Lane)) < right && int64(max(h[0], run.Lane)) >= left {
+				ys = append(ys, int64(h[1]))
+			}
+		}
+	}
+	return ys
+}
+
+func labelClear(top, height, clearance int64, lines []int64) bool {
+	for _, line := range lines {
+		if top-clearance <= line && line < top+height+clearance {
+			return false
+		}
+	}
+	return true
+}
+
+func clearLabelTop(center, height, clearance int64, lines []int64) int64 {
+	if labelClear(center, height, clearance, lines) {
+		return center
+	}
+	best, found := center, false
+	for _, line := range lines {
+		for _, top := range [...]int64{line + clearance + 1, line - height - clearance} {
+			distance, bestDistance := max(top-center, center-top), max(best-center, center-best)
+			if labelClear(top, height, clearance, lines) && (!found || distance < bestDistance || distance == bestDistance && top < best) {
+				best, found = top, true
+			}
+		}
+	}
+	return best
+}
+
+func reversedLabel(p *Proper, runs []ReversedRun, lines []laneLines, k int, labels *labelPlacement) error {
+	run := runs[k]
 	label := p.Original[run.Edge].Label
 	if label == nil {
 		return nil
 	}
-	rect, err := rectangle(int64(run.Lane)+int64(p.Slot), (int64(lines.source)+int64(lines.target))/2-int64(label.H)/2, int64(label.W), int64(label.H))
+	x := int64(run.Lane) + int64(p.Slot)
+	center := (int64(lines[k].source)+int64(lines[k].target))/2 - int64(label.H)/2
+	top := clearLabelTop(center, int64(label.H), int64(p.Slot)/2, laneCrossings(runs, lines, x, x+int64(label.W)))
+	rect, err := rectangle(x, top, int64(label.W), int64(label.H))
 	if err != nil {
 		return err
 	}

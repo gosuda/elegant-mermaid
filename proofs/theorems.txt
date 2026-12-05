@@ -96,6 +96,7 @@ Elegant.Layered.Labels.stackEnvelope_contained
 Elegant.Layered.componentRun_labels_disjoint
 Elegant.Layered.Loops.loops_result_outside_node
 Elegant.Layered.RouteImpl.label_junction_misses_label
+Elegant.Layered.RouteImpl.reversedLabelRect_clear
 Elegant.Layered.layoutFamily_geometry_ok
 Elegant.Layered.Loops.outer_label_extent
 Elegant.Layered.breakCyclesGreedy_acyclic

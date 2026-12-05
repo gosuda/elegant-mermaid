@@ -609,7 +609,7 @@ theorem stackRect_width_le {x y gap : Int} {sizes : List (Int × Int)} {r : Rect
        (routeLabels labels e.decl).head? = some first ∧
        run.lanes.runs.find? (fun lane => lane.original == k) = some lane ∧
        env = RouteImpl.reversedLabelRect cg.slot run.top
-         (run.layers.map (RouteImpl.layerHeight run.proper)) run.routing lane
+         (run.layers.map (RouteImpl.layerHeight run.proper)) run.routing run.lanes.runs lane
          (stackSize cg.slot (routeLabels labels e.decl)).width
          (stackSize cg.slot (routeLabels labels e.decl)).height := by
    unfold labelEnvelope at henv

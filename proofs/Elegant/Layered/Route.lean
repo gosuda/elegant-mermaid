@@ -2555,12 +2555,98 @@ def reverseRunMid (slot : Int) (top heights : List Int) (r : Routing)
     slot * (((r.gaps.getD gap default).segments.getD segment default).slot + 1) +
       Int.fdiv slot 2
 
+def laneCrossings (slot : Int) (top heights : List Int) (r : Routing) (runs : List ReversedLane)
+    (left right : Int) : List Int :=
+  runs.flatMap fun run =>
+    [(run.sourceX, reverseRunMid slot top heights r run.sourceGap run.sourceSegment),
+      (run.targetX, reverseRunMid slot top heights r run.targetGap run.targetSegment)].filterMap
+      fun h => if min h.1 run.lane < right ∧ left ≤ max h.1 run.lane then some h.2 else none
+
+def labelTopFree (height clearance : Int) (lines : List Int) (t : Int) : Bool :=
+  lines.all fun l => decide (l < t - clearance ∨ t + height + clearance ≤ l)
+
+def closerTop (center best t : Int) : Int :=
+  if (t - center).natAbs < (best - center).natAbs ∨
+      ((t - center).natAbs = (best - center).natAbs ∧ t < best) then t else best
+
+def clearLabelTop (center height clearance : Int) (lines : List Int) : Int :=
+  if labelTopFree height clearance lines center then center
+  else
+    match (lines.flatMap fun l => [l + clearance + 1, l - height - clearance]).filter
+        (labelTopFree height clearance lines) with
+    | [] => center
+    | t :: ts => ts.foldl (closerTop center) t
+
 def reversedLabelRect (slot : Int) (top heights : List Int) (r : Routing)
-    (run : ReversedLane) (width height : Int) : Rect :=
+    (runs : List ReversedLane) (run : ReversedLane) (width height : Int) : Rect :=
   { x := run.lane + slot
-    y := Int.fdiv (reverseRunMid slot top heights r run.sourceGap run.sourceSegment +
-      reverseRunMid slot top heights r run.targetGap run.targetSegment) 2 - Int.fdiv height 2
+    y := clearLabelTop (Int.fdiv (reverseRunMid slot top heights r run.sourceGap run.sourceSegment +
+      reverseRunMid slot top heights r run.targetGap run.targetSegment) 2 - Int.fdiv height 2)
+      height (Int.fdiv slot 2)
+      (laneCrossings slot top heights r runs (run.lane + slot) (run.lane + slot + width))
     w := width, h := height }
+
+theorem foldl_closerTop_mem (center : Int) :
+    ∀ (ts : List Int) (acc : Int), ts.foldl (closerTop center) acc ∈ acc :: ts
+  | [], acc => by simp
+  | t :: ts, acc => by
+    simp only [List.foldl_cons]
+    have ih := foldl_closerTop_mem center ts (closerTop center acc t)
+    have hc : closerTop center acc t = t ∨ closerTop center acc t = acc := by
+      unfold closerTop
+      split <;> simp
+    rcases List.mem_cons.mp ih with h | h
+    · rcases hc with hc | hc <;> rw [h, hc] <;> simp
+    · simp [h]
+
+theorem exists_max_mem : ∀ (l : Int) (ls : List Int), ∃ m ∈ l :: ls, ∀ k ∈ l :: ls, k ≤ m
+  | l, [] => ⟨l, by simp, fun k hk => by simp at hk; omega⟩
+  | l, l' :: ls => by
+    obtain ⟨m, hm, hle⟩ := exists_max_mem l' ls
+    by_cases h : l ≤ m
+    · refine ⟨m, List.mem_cons_of_mem _ hm, fun k hk => ?_⟩
+      rcases List.mem_cons.mp hk with rfl | hk
+      · exact h
+      · exact hle k hk
+    · refine ⟨l, by simp, fun k hk => ?_⟩
+      rcases List.mem_cons.mp hk with rfl | hk
+      · exact Int.le_refl _
+      · have := hle k hk; omega
+
+theorem clearLabelTop_free (center height clearance : Int) (lines : List Int) :
+    labelTopFree height clearance lines (clearLabelTop center height clearance lines) = true := by
+  unfold clearLabelTop
+  split
+  · assumption
+  · rename_i hcenter
+    split
+    · rename_i hnil
+      cases lines with
+      | nil => simp [labelTopFree] at hcenter
+      | cons l ls =>
+        obtain ⟨m, hm, hle⟩ := exists_max_mem l ls
+        have hfree : labelTopFree height clearance (l :: ls) (m + clearance + 1) = true := by
+          simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq]
+          intro k hk
+          have := hle k hk
+          omega
+        have hin : m + clearance + 1 ∈ ((l :: ls).flatMap fun l =>
+            [l + clearance + 1, l - height - clearance]).filter
+              (labelTopFree height clearance (l :: ls)) :=
+          List.mem_filter.mpr ⟨List.mem_flatMap.mpr ⟨m, hm, by simp⟩, hfree⟩
+        rw [hnil] at hin
+        simp at hin
+    · rename_i t ts hcons
+      have hmem := foldl_closerTop_mem center ts t
+      rw [← hcons] at hmem
+      exact (List.mem_filter.mp hmem).2
+
+theorem reversedLabelRect_clear (slot : Int) (top heights : List Int) (r : Routing)
+    (runs : List ReversedLane) (run : ReversedLane) (width height : Int) :
+    labelTopFree height (Int.fdiv slot 2)
+      (laneCrossings slot top heights r runs (run.lane + slot) (run.lane + slot + width))
+      (reversedLabelRect slot top heights r runs run width height).y = true :=
+  clearLabelTop_free _ _ _ _
 
 def laneSegment (p : Proper) (o order : Nat) (px lane : Int) : RoutingSegment :=
   { tail := p.nodes.length + 2 * o + order, head := p.nodes.length + 2 * o + order
