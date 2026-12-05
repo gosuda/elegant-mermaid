@@ -27,16 +27,26 @@ private def stubEnds : RouteEnds :=
 
 -- The searched middle lies between the reservations. Either fixed stub can
 -- still intersect a glyph, and therefore must invalidate the complete route.
-#guard match findRoute .y stubEnds [textObstacle .y ⟨29, 5, 1, 1⟩] 5 [2, 0] with
+#guard match findRoute .y stubEnds [textObstacle .y ⟨29, 5, 1, 1⟩] 5 (routeAttempts 2 []) with
   | .error .domain => true
   | _ => false
-#guard match findRoute .y stubEnds [textObstacle .y ⟨39, 5, 1, 1⟩] 5 [2, 0] with
+#guard match findRoute .y stubEnds [textObstacle .y ⟨39, 5, 1, 1⟩] 5 (routeAttempts 2 []) with
   | .error .domain => true
   | _ => false
 
 -- Vector routing retains its original obstacle inventory and complete route.
 #guard (textObstacles .y { textScene with options := { profile := .vector } }).isEmpty
-#guard match findRoute .y stubEnds [] 5 [2, 0] with
+#guard match findRoute .y stubEnds [] 5 (routeAttempts 2 []) with
+  | .ok pts => decide (pts = [⟨29, 5⟩, ⟨40, 5⟩])
+  | .error _ => false
+
+-- A reserved search rejects the only line running along another route; the attempts
+-- then fall back to the obstacle-only search.
+private def stubReserved : List Reservation := [⟨⟨5, 33⟩, ⟨5, 36⟩⟩]
+#guard match findRoute .y stubEnds [] 5 [(2, stubReserved), (0, stubReserved)] with
+  | .error .domain => true
+  | _ => false
+#guard match findRoute .y stubEnds [] 5 (routeAttempts 2 stubReserved) with
   | .ok pts => decide (pts = [⟨29, 5⟩, ⟨40, 5⟩])
   | .error _ => false
 

@@ -6,7 +6,7 @@ use super::{Axis, Band, narrow};
 use crate::geom::{Point, Rect};
 use crate::scene::{self, GroupRole, Item, Profile};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct GridPoint {
     cross: i64,
     rank: i64,
@@ -66,14 +66,43 @@ impl Obstacle {
     }
 }
 
+/// A segment of another route. A candidate segment may cross it but may not
+/// run along it: collinear overlap merges two routes into one line.
+#[derive(Clone, Copy)]
+struct Reservation {
+    a: GridPoint,
+    b: GridPoint,
+}
+
+impl Reservation {
+    fn overlaps(&self, a: GridPoint, b: GridPoint) -> bool {
+        if a.rank == b.rank && self.a.rank == self.b.rank && a.rank == self.a.rank {
+            return a.cross.min(b.cross).max(self.a.cross.min(self.b.cross))
+                <= a.cross.max(b.cross).min(self.a.cross.max(self.b.cross));
+        }
+        if a.cross == b.cross && self.a.cross == self.b.cross && a.cross == self.a.cross {
+            return a.rank.min(b.rank).max(self.a.rank.min(self.b.rank))
+                <= a.rank.max(b.rank).min(self.a.rank.max(self.b.rank));
+        }
+        false
+    }
+}
+
 struct Grid<'a> {
     cross: Vec<i64>,
     rank: Vec<i64>,
     obstacles: &'a [Obstacle],
+    reserved: &'a [Reservation],
 }
 
 impl<'a> Grid<'a> {
-    fn new(obstacles: &'a [Obstacle], inflate: i64, entry: GridPoint, exit: GridPoint) -> Self {
+    fn new(
+        obstacles: &'a [Obstacle],
+        reserved: &'a [Reservation],
+        inflate: i64,
+        ends: (GridPoint, GridPoint),
+    ) -> Self {
+        let (entry, exit) = ends;
         let mut cross = vec![entry.cross, exit.cross];
         let mut rank = vec![entry.rank, exit.rank];
         for o in obstacles {
@@ -88,6 +117,7 @@ impl<'a> Grid<'a> {
             cross,
             rank,
             obstacles,
+            reserved,
         }
     }
     fn vertex(&self, p: GridPoint) -> usize {
@@ -113,6 +143,7 @@ impl<'a> Grid<'a> {
     }
     fn free(&self, a: GridPoint, b: GridPoint) -> bool {
         !self.obstacles.iter().any(|o| o.hits(a, b))
+            && !self.reserved.iter().any(|r| r.overlaps(a, b))
     }
 }
 
@@ -256,15 +287,22 @@ impl Router {
         })
     }
 
+    /// Searches with the reservations first; when no route clears them, falls
+    /// back to the search that only avoids boxes and text.
     fn points(
         &self,
-        boxes: &[Obstacle],
-        text: &[Obstacle],
+        obstacles: &[Obstacle],
+        reserved: &[Reservation],
         ends: &Ends,
     ) -> Result<Vec<Point>, LayoutError> {
-        let obstacles: Vec<_> = boxes.iter().chain(text).copied().collect();
-        for inflate in [self.slot, 0] {
-            let grid = Grid::new(&obstacles, inflate, ends.entry, ends.exit);
+        let attempts = [
+            (self.slot, reserved),
+            (0, reserved),
+            (self.slot, &[][..]),
+            (0, &[][..]),
+        ];
+        for (inflate, reserved) in attempts {
+            let grid = Grid::new(obstacles, reserved, inflate, (ends.entry, ends.exit));
             let search = Search {
                 grid: &grid,
                 goal: grid.vertex(ends.exit),
@@ -279,17 +317,84 @@ impl Router {
                 continue;
             };
             let points = polyline(self.axis, &grid, &path, ends)?;
-            if points.windows(2).all(|pair| {
-                !obstacles
-                    .iter()
-                    .any(|obstacle| obstacle.hits(self.axis.grid(pair[0]), self.axis.grid(pair[1])))
-            }) {
+            if points
+                .windows(2)
+                .all(|pair| grid.free(self.axis.grid(pair[0]), self.axis.grid(pair[1])))
+            {
                 return Ok(points);
             }
         }
         Err(LayoutError::Domain)
     }
 
+    fn plan(
+        &self,
+        dump: &scene::Dump,
+        bands: &[Band],
+        route: &scene::SceneRoute,
+        old: &[Point],
+    ) -> Result<Option<Ends>, LayoutError> {
+        let band = |id: &str| {
+            bands
+                .iter()
+                .position(|b| b.id == id || b.members.iter().any(|m| m == id))
+        };
+        let (Some(from), Some(to)) = (band(&route.from), band(&route.to)) else {
+            return Ok(None);
+        };
+        if from == to || old.len() < 2 {
+            return Ok(None);
+        }
+        let (Some(fb), Some(tb)) = (
+            dump.boxes.iter().find(|b| b.id == route.from),
+            dump.boxes.iter().find(|b| b.id == route.to),
+        ) else {
+            return Ok(None);
+        };
+        self.ends(
+            fb.rect,
+            tb.rect,
+            (old, (bands[from].shift, bands[to].shift)),
+        )
+        .map(Some)
+    }
+
+    /// The segments route `i` may not run along: the final points of earlier
+    /// routes, the kept points of routes the router does not reroute, and the
+    /// fixed end stubs of later routes, skipping every route that shares an
+    /// endpoint with route `i`.
+    fn reservations(
+        &self,
+        routes: &[scene::SceneRoute],
+        plans: &[Option<Ends>],
+        i: usize,
+    ) -> Vec<Reservation> {
+        let route = &routes[i];
+        let mut out = Vec::new();
+        for (j, other) in routes.iter().enumerate() {
+            if j == i
+                || route.from == other.from
+                || route.from == other.to
+                || route.to == other.from
+                || route.to == other.to
+            {
+                continue;
+            }
+            if let (true, Some(ends)) = (j > i, &plans[j]) {
+                reserve(&mut out, self.axis.grid(ends.source), ends.entry);
+                reserve(&mut out, ends.exit, self.axis.grid(ends.target));
+                continue;
+            }
+            for pair in other.points.windows(2) {
+                reserve(&mut out, self.axis.grid(pair[0]), self.axis.grid(pair[1]));
+            }
+        }
+        out
+    }
+
+    /// Reroutes every cross-band route in route order. In the cell profile,
+    /// where two collinear routes merge into one line of glyphs, a route also
+    /// avoids running along the routes it shares no endpoint with.
     pub(super) fn run(
         &self,
         dump: &mut scene::Dump,
@@ -297,44 +402,45 @@ impl Router {
         input: (&[Band], &[Vec<Point>]),
     ) -> Result<(), LayoutError> {
         let (bands, original) = input;
-        let text: Vec<_> = if dump.options.profile == Profile::Cell {
+        let cell = dump.options.profile == Profile::Cell;
+        let text: Vec<_> = if cell {
             text_obstacles(self.axis, items)?
         } else {
             Vec::new()
         };
-        for (route, old) in dump.routes.iter_mut().zip(original) {
-            let band = |id: &str| {
-                bands
-                    .iter()
-                    .position(|b| b.id == id || b.members.iter().any(|m| m == id))
-            };
-            let (Some(from), Some(to)) = (band(&route.from), band(&route.to)) else {
+        let mut plans = Vec::with_capacity(dump.routes.len());
+        for (route, old) in dump.routes.iter().zip(original) {
+            plans.push(self.plan(dump, bands, route, old)?);
+        }
+        for (i, plan) in plans.iter().enumerate() {
+            let Some(ends) = plan else {
                 continue;
             };
-            if from == to || old.len() < 2 {
-                continue;
-            }
-            let Some(fb) = dump.boxes.iter().find(|b| b.id == route.from) else {
-                continue;
-            };
-            let Some(tb) = dump.boxes.iter().find(|b| b.id == route.to) else {
-                continue;
-            };
-            let ends = self.ends(
-                fb.rect,
-                tb.rect,
-                (old, (bands[from].shift, bands[to].shift)),
-            )?;
+            let route = &dump.routes[i];
             let obstacles: Vec<Obstacle> = dump
                 .boxes
                 .iter()
                 .filter(|b| b.exclusive && b.id != route.from && b.id != route.to)
                 .map(|b| Obstacle::new(self.axis, b.rect))
+                .chain(text.iter().copied())
                 .collect();
-            replace(items, route, self.points(&obstacles, &text, &ends)?);
+            let reserved = if cell {
+                self.reservations(&dump.routes, &plans, i)
+            } else {
+                Vec::new()
+            };
+            let points = self.points(&obstacles, &reserved, ends)?;
+            replace(items, &mut dump.routes[i], points);
         }
         Ok(())
     }
+}
+
+fn reserve(out: &mut Vec<Reservation>, a: GridPoint, b: GridPoint) {
+    if a == b || (a.rank != b.rank && a.cross != b.cross) {
+        return;
+    }
+    out.push(Reservation { a, b });
 }
 
 fn text_obstacles(axis: Axis, items: &[scene::Group]) -> Result<Vec<Obstacle>, LayoutError> {

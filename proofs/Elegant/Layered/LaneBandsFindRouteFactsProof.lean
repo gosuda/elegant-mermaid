@@ -33,13 +33,16 @@ private theorem frfT_last_append (xs : List Point) (p : Point) : (xs ++ [p]).get
       exact ih
 
 theorem findRouteOrthoPin_holds : FindRouteOrthoPin := by
-  intro axis sp pin fb tb original ends obs bend pts hends hfind
+  intro axis sp pin fb tb original ends obs bend pts hends hband
+  obtain ⟨_, hfind⟩ := hband
   have hpair := findRoute_orthogonal axis sp pin fb tb original ends hends obs bend pts hfind
   exact frfT_orth_of_pairs pts hpair
 
 theorem findRouteEndsPin_holds : FindRouteEndsPin := by
-  intro axis sp pin fb tb original ends obs bend pts hends hfind
-  obtain ⟨_, _, _, _, _, _, _, hpoly, _⟩ := findRoute_ok_node axis ends obs bend [sp.slot, 0] pts hfind
+  intro axis sp pin fb tb original ends obs bend pts hends hband
+  obtain ⟨reserved, hfind⟩ := hband
+  obtain ⟨_, _, _, _, _, _, _, _, hpoly, _⟩ :=
+    findRoute_ok_node axis ends obs bend (routeAttempts sp.slot reserved) pts hfind
   rw [routePolyline.eq_def] at hpoly
   obtain ⟨middle, _hmap, hrest⟩ := bindOk_inv hpoly
   simp only [Pure.pure, Except.pure, Except.ok.injEq] at hrest
