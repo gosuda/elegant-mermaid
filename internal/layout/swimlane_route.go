@@ -53,12 +53,27 @@ func (o obstacle) crossesCrossLine(cross, rank0, rank1 int64) bool {
 	return o.cross0 < cross && cross < o.cross1 && rank0 < o.rank1 && o.rank0 < rank1
 }
 
+// A reservation is a segment of another route. A candidate segment may cross it
+// but may not run along it: collinear overlap merges two routes into one line.
+type reservation struct{ a, b gridPoint }
+
+func (r reservation) overlaps(a, b gridPoint) bool {
+	if a.rank == b.rank && r.a.rank == r.b.rank && a.rank == r.a.rank {
+		return max(min(a.cross, b.cross), min(r.a.cross, r.b.cross)) <= min(max(a.cross, b.cross), max(r.a.cross, r.b.cross))
+	}
+	if a.cross == b.cross && r.a.cross == r.b.cross && a.cross == r.a.cross {
+		return max(min(a.rank, b.rank), min(r.a.rank, r.b.rank)) <= min(max(a.rank, b.rank), max(r.a.rank, r.b.rank))
+	}
+	return false
+}
+
 type routeGrid struct {
 	cross, rank []int64
 	obstacles   []obstacle
+	reserved    []reservation
 }
 
-func newRouteGrid(obstacles []obstacle, inflate int64, entry, exit gridPoint) *routeGrid {
+func newRouteGrid(obstacles []obstacle, reserved []reservation, inflate int64, entry, exit gridPoint) *routeGrid {
 	cross := []int64{entry.cross, exit.cross}
 	rank := []int64{entry.rank, exit.rank}
 	for _, o := range obstacles {
@@ -67,7 +82,7 @@ func newRouteGrid(obstacles []obstacle, inflate int64, entry, exit gridPoint) *r
 	}
 	slices.Sort(cross)
 	slices.Sort(rank)
-	return &routeGrid{cross: slices.Compact(cross), rank: slices.Compact(rank), obstacles: obstacles}
+	return &routeGrid{cross: slices.Compact(cross), rank: slices.Compact(rank), obstacles: obstacles, reserved: reserved}
 }
 
 func (g *routeGrid) vertex(p gridPoint) int {
@@ -112,6 +127,11 @@ func (g *routeGrid) free(a, b gridPoint) bool {
 			return false
 		}
 		if a.cross == b.cross && o.crossesCrossLine(a.cross, min(a.rank, b.rank), max(a.rank, b.rank)) {
+			return false
+		}
+	}
+	for _, r := range g.reserved {
+		if r.overlaps(a, b) {
 			return false
 		}
 	}
@@ -244,19 +264,78 @@ type bandRouter struct {
 	bend  int64
 }
 
+// routeBetweenBands reroutes every cross-band route in route order. In the cell
+// profile, where two collinear routes merge into one line of glyphs, a route
+// avoids running along the routes it shares no endpoint with: the final points
+// of earlier routes, the kept points of routes it does not reroute, and the
+// fixed end stubs of later routes.
 func routeBetweenBands(s *scene.Scene, axis laneAxis, spacing laneSpacing, bands []laneBand, original [][]geom.Point) error {
 	router := bandRouter{scene: s, axis: axis, slot: spacing.slot, bend: spacing.bend}
+	plans := make([]*routeEnds, len(s.Routes))
 	for i := range s.Routes {
-		route := &s.Routes[i]
-		from, to := bandIndex(bands, route.From), bandIndex(bands, route.To)
-		if from < 0 || to < 0 || from == to || len(original[i]) < 2 {
+		ends, ok, err := router.plan(&s.Routes[i], original[i], bands)
+		if err != nil {
+			return err
+		}
+		if ok {
+			plans[i] = &ends
+		}
+	}
+	for i, ends := range plans {
+		if ends == nil {
 			continue
 		}
-		if err := router.route(route, original[i], bands[from].shift, bands[to].shift); err != nil {
+		if err := router.route(&s.Routes[i], *ends, router.reservations(i, plans)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (r *bandRouter) plan(route *scene.Route, original []geom.Point, bands []laneBand) (routeEnds, bool, error) {
+	from, to := bandIndex(bands, route.From), bandIndex(bands, route.To)
+	if from < 0 || to < 0 || from == to || len(original) < 2 {
+		return routeEnds{}, false, nil
+	}
+	fromBox, toBox := sceneBoxIndex(r.scene, route.From), sceneBoxIndex(r.scene, route.To)
+	if fromBox < 0 || toBox < 0 {
+		return routeEnds{}, false, nil
+	}
+	ends, err := r.ends(r.scene.Boxes[fromBox].Rect, r.scene.Boxes[toBox].Rect, original, bands[from].shift, bands[to].shift)
+	return ends, err == nil, err
+}
+
+func sharesEnd(a, b *scene.Route) bool {
+	return a.From == b.From || a.From == b.To || a.To == b.From || a.To == b.To
+}
+
+func (r *bandRouter) reservations(i int, plans []*routeEnds) []reservation {
+	if r.scene.Options.Profile != scene.ProfileCell {
+		return nil
+	}
+	var out []reservation
+	for j := range r.scene.Routes {
+		other := &r.scene.Routes[j]
+		if j == i || sharesEnd(&r.scene.Routes[i], other) {
+			continue
+		}
+		if j > i && plans[j] != nil {
+			out = appendReservation(out, r.gridPoint(plans[j].source), plans[j].entry)
+			out = appendReservation(out, plans[j].exit, r.gridPoint(plans[j].target))
+			continue
+		}
+		for k := 1; k < len(other.Points); k++ {
+			out = appendReservation(out, r.gridPoint(other.Points[k-1]), r.gridPoint(other.Points[k]))
+		}
+	}
+	return out
+}
+
+func appendReservation(out []reservation, a, b gridPoint) []reservation {
+	if a == b || (a.rank != b.rank && a.cross != b.cross) {
+		return out
+	}
+	return append(out, reservation{a, b})
 }
 
 func (r *bandRouter) gridPoint(p geom.Point) gridPoint {
@@ -360,21 +439,20 @@ func appendLineObstacles(out []obstacle, axis laneAxis, lines []cells.Positioned
 	return out
 }
 
-func (r *bandRouter) route(route *scene.Route, original []geom.Point, fromShift, toShift int64) error {
-	from, to := sceneBoxIndex(r.scene, route.From), sceneBoxIndex(r.scene, route.To)
-	if from < 0 || to < 0 {
-		return nil
-	}
-	ends, err := r.ends(r.scene.Boxes[from].Rect, r.scene.Boxes[to].Rect, original, fromShift, toShift)
-	if err != nil {
-		return err
-	}
+type routeAttempt struct {
+	inflate  int64
+	reserved []reservation
+}
+
+// route searches with the reservations first; when no route clears them, it
+// falls back to the search that only avoids boxes and text.
+func (r *bandRouter) route(route *scene.Route, ends routeEnds, reserved []reservation) error {
 	obstacles, err := r.obstacles(route.From, route.To)
 	if err != nil {
 		return err
 	}
-	for _, inflate := range [2]int64{r.slot, 0} {
-		grid := newRouteGrid(obstacles, inflate, ends.entry, ends.exit)
+	for _, attempt := range [4]routeAttempt{{r.slot, reserved}, {0, reserved}, {r.slot, nil}, {0, nil}} {
+		grid := newRouteGrid(obstacles, attempt.reserved, attempt.inflate, ends.entry, ends.exit)
 		search := routeSearch{grid: grid, start: grid.vertex(ends.entry), goal: grid.vertex(ends.exit), startMove: ends.startMove, endMove: ends.endMove, bend: r.bend}
 		vertices, found := search.run()
 		if !found {

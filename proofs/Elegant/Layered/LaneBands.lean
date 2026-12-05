@@ -664,19 +664,40 @@ def Obstacle.hits (o : Obstacle) (a b : GridPoint) : Bool :=
 #guard (textObstacle .x ⟨3, 4, 5, 1⟩).hits ⟨0, 4⟩ ⟨10, 4⟩
 #guard (textObstacle .x ⟨3, 4, 5, 1⟩).hits ⟨3, 0⟩ ⟨3, 8⟩
 
+/-- A segment of another route. A candidate segment may cross it but may not run along it:
+collinear overlap merges two routes into one line. -/
+structure Reservation where
+  a : GridPoint
+  b : GridPoint
+
+def Reservation.overlaps (r : Reservation) (a b : GridPoint) : Bool :=
+  if a.rank == b.rank && r.a.rank == r.b.rank && a.rank == r.a.rank then
+    decide (max (min a.cross b.cross) (min r.a.cross r.b.cross) ≤
+      min (max a.cross b.cross) (max r.a.cross r.b.cross))
+  else if a.cross == b.cross && r.a.cross == r.b.cross && a.cross == r.a.cross then
+    decide (max (min a.rank b.rank) (min r.a.rank r.b.rank) ≤
+      min (max a.rank b.rank) (max r.a.rank r.b.rank))
+  else false
+
+-- Touching end to end is overlap; crossing is not.
+#guard (Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩).overlaps ⟨10, 4⟩ ⟨20, 4⟩
+#guard !(Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩).overlaps ⟨5, 0⟩ ⟨5, 8⟩
+
 structure RouteGrid where
   cross : Array Int
   rank : Array Int
   obstacles : List Obstacle
+  reserved : List Reservation
 
 def sortedCoordinates (xs : List Int) : Array Int :=
   ((xs.mergeSort (fun a b => decide (a ≤ b))).eraseDups).toArray
 
-def routeGrid (obs : List Obstacle) (inflate : Int) (entry exit : GridPoint) : RouteGrid :=
+def routeGrid (obs : List Obstacle) (reserved : List Reservation) (inflate : Int)
+    (entry exit : GridPoint) : RouteGrid :=
   ⟨sortedCoordinates ([entry.cross, exit.cross] ++ obs.flatMap (fun o =>
       [o.cross0 - inflate, o.cross1 + inflate])),
     sortedCoordinates ([entry.rank, exit.rank] ++ obs.flatMap (fun o =>
-      [o.rank0 - inflate, o.rank1 + inflate])), obs⟩
+      [o.rank0 - inflate, o.rank1 + inflate])), obs, reserved⟩
 
 def RouteGrid.vertex (g : RouteGrid) (p : GridPoint) : Nat :=
   (g.cross.toList.takeWhile (fun v => decide (v < p.cross))).length * g.rank.size +
@@ -696,7 +717,7 @@ def RouteGrid.neighbour (g : RouteGrid) (v move : Nat) : Option Nat := do
   if decide (i < g.cross.size ∧ j < g.rank.size) then some (i * g.rank.size + j) else none
 
 def RouteGrid.free (g : RouteGrid) (a b : GridPoint) : Bool :=
-  !(g.obstacles.any (fun o => o.hits a b))
+  !(g.obstacles.any (fun o => o.hits a b)) && !(g.reserved.any (fun r => r.overlaps a b))
 
 structure SearchNode where
   state : Nat
@@ -819,11 +840,12 @@ theorem clearPolyline_no_hits {g : RouteGrid} {axis : Axis} {points : List Point
     have free := List.all_eq_true.mp h (a, b) hp
     simp [RouteGrid.free, present] at free
 
+/-- Search the grid of each attempt in turn: its inflate and the reservations it honours. -/
 def findRoute (axis : Axis) (ends : RouteEnds) (obs : List Obstacle) (bend : Int) :
-    List Int → Except LayoutError (List Point)
+    List (Int × List Reservation) → Except LayoutError (List Point)
   | [] => .error .domain
-  | inflate :: rest =>
-    let g := routeGrid obs inflate ends.entry ends.exit
+  | (inflate, reserved) :: rest =>
+    let g := routeGrid obs reserved inflate ends.entry ends.exit
     let start := g.vertex ends.entry
     let goal := g.vertex ends.exit
     let found := searchGrid g goal ends.endMove bend
@@ -838,15 +860,28 @@ def findRoute (axis : Axis) (ends : RouteEnds) (obs : List Obstacle) (bend : Int
         if clearPolyline g axis points then .ok points
         else findRoute axis ends obs bend rest
 
+/-- A polyline clear of the obstacles and the reservations is clear of the obstacles. -/
+theorem clearPolyline_obstacles {g : RouteGrid} {axis : Axis} {points : List Point}
+    (h : clearPolyline g axis points = true) :
+    clearPolyline ⟨#[], #[], g.obstacles, []⟩ axis points = true := by
+  unfold clearPolyline at h ⊢
+  rw [List.all_eq_true] at h ⊢
+  intro pair hp
+  have hfree := h pair hp
+  simp only [RouteGrid.free, Bool.and_eq_true] at hfree
+  simp only [RouteGrid.free, List.any_nil, Bool.not_false, Bool.and_true]
+  exact hfree.1
+
 /-- Successful routing certifies the complete polyline, including both fixed stubs,
-against the same reservations that constrained the grid search. -/
+against the same obstacles that constrained the grid search. -/
 theorem findRoute_clear {axis : Axis} {ends : RouteEnds} {obs : List Obstacle}
-    {bend : Int} {inflates : List Int} {points : List Point}
-    (h : findRoute axis ends obs bend inflates = .ok points) :
-    clearPolyline ⟨#[], #[], obs⟩ axis points = true := by
-  induction inflates generalizing points with
+    {bend : Int} {attempts : List (Int × List Reservation)} {points : List Point}
+    (h : findRoute axis ends obs bend attempts = .ok points) :
+    clearPolyline ⟨#[], #[], obs, []⟩ axis points = true := by
+  induction attempts generalizing points with
   | nil => cases h
-  | cons inflate rest ih =>
+  | cons attempt rest ih =>
+    obtain ⟨inflate, reserved⟩ := attempt
     simp only [findRoute] at h
     split at h
     · exact ih h
@@ -855,7 +890,7 @@ theorem findRoute_clear {axis : Axis} {ends : RouteEnds} {obs : List Obstacle}
       · split at h
         · rename_i clear
           cases h
-          exact clear
+          exact clearPolyline_obstacles clear
         · exact ih h
 
 def replaceRouteItem (old points : List Point) : Primitive → Primitive
@@ -866,21 +901,66 @@ def replaceRouteItem (old points : List Point) : Primitive → Primitive
     else .markerRef name pt axis
   | item => item
 
+/-- The band ends of a route the router rebuilds, or `none` for a route it keeps. -/
+def routePlan (axis : Axis) (sp : Spacing) (bands : List Band) (pin : Pin) (s : Scene)
+    (r old : Route) : Except LayoutError (Option RouteEnds) := do
+  let band := fun id => bands.findIdx? (fun b => b.id == id || b.members.contains id)
+  match band r.fromId, band r.toId, s.boxes.find? (·.id == r.fromId),
+      s.boxes.find? (·.id == r.toId) with
+  | some fi, some ti, some fb, some tb =>
+    if fi == ti || old.points.length < 2 then pure none
+    else pure (some (← routeEnds axis sp pin fb tb old.points))
+  | _, _, _, _ => pure none
+
+/-- A rebuilt route avoids every other exclusive box and, in the cell profile, every glyph. -/
+def routeObstacles (axis : Axis) (s : Scene) (r : Route) : List Obstacle :=
+  (s.boxes.filter (fun b => b.exclusive && b.id != r.fromId && b.id != r.toId)).map
+    (fun b => obstacleOf axis b.rect) ++ textObstacles axis s
+
+def reservationOf (a b : GridPoint) : List Reservation :=
+  if a == b || (a.rank != b.rank && a.cross != b.cross) then [] else [⟨a, b⟩]
+
+def pointReservations (axis : Axis) (points : List Point) : List Reservation :=
+  (points.zip points.tail).flatMap fun (p, q) => reservationOf (axis.grid p) (axis.grid q)
+
+def stubReservations (axis : Axis) (ends : RouteEnds) : List Reservation :=
+  reservationOf (axis.grid ends.source) ends.entry ++ reservationOf ends.exit (axis.grid ends.target)
+
+def sharesEnd (r q : Route) : Bool :=
+  r.fromId == q.fromId || r.fromId == q.toId || r.toId == q.fromId || r.toId == q.toId
+
+/-- In the cell profile, where two collinear routes merge into one line of glyphs, route `r`
+may not run along a route it shares no endpoint with: the final points of the routes before it,
+and for each route after it the kept points or the fixed end stubs of its planned rebuild. -/
+def reservationsFor (axis : Axis) (s : Scene) (r : Route) (done : List Route)
+    (pending : List (Route × Option RouteEnds)) : List Reservation :=
+  if s.options.profile == .cell then
+    (done.filter (fun q => !sharesEnd r q)).flatMap (fun q => pointReservations axis q.points) ++
+      (pending.filter (fun p => !sharesEnd r p.1)).flatMap fun p =>
+        match p.2 with
+        | some ends => stubReservations axis ends
+        | none => pointReservations axis p.1.points
+  else []
+
+/-- Reserved searches first; when none clears the reservations, the obstacle-only searches. -/
+def routeAttempts (slot : Int) (reserved : List Reservation) : List (Int × List Reservation) :=
+  [(slot, reserved), (0, reserved), (slot, []), (0, [])]
+
+/-- Rebuild the planned routes in route order; `done` holds the finished routes, last first. -/
+def routePlanned (axis : Axis) (sp : Spacing) (bend : Int) (s : Scene) :
+    List Route → List (Route × Option RouteEnds) → Except LayoutError (List Route)
+  | done, [] => pure done.reverse
+  | done, (r, none) :: rest => routePlanned axis sp bend s (r :: done) rest
+  | done, (r, some ends) :: rest => do
+    let pts ← findRoute axis ends (routeObstacles axis s r) bend
+      (routeAttempts sp.slot (reservationsFor axis s r done rest))
+    routePlanned axis sp bend s ({ r with points := pts } :: done) rest
+
 def rerouteBands (axis : Axis) (sp : Spacing) (bend : Int) (bands : List Band)
     (pin : Pin) (original : List Route) (s : Scene) : Except LayoutError Scene := do
-  let routes ← (s.routes.zip original).mapM fun (r, old) => do
-    let band := fun id => bands.findIdx? (fun b => b.id == id || b.members.contains id)
-    match band r.fromId, band r.toId, s.boxes.find? (·.id == r.fromId),
-        s.boxes.find? (·.id == r.toId) with
-    | some fi, some ti, some fb, some tb =>
-      if fi == ti || old.points.length < 2 then pure r
-      else
-        let ends ← routeEnds axis sp pin fb tb old.points
-        let boxes := (s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
-          b.id != r.toId)).map (fun b => obstacleOf axis b.rect)
-        let obs := boxes ++ textObstacles axis s
-        pure { r with points := ← findRoute axis ends obs bend [sp.slot, 0] }
-    | _, _, _, _ => pure r
+  let planned ← (s.routes.zip original).mapM fun (r, old) => do
+    pure (r, ← routePlan axis sp bands pin s r old)
+  let routes ← routePlanned axis sp bend s [] planned
   let items := s.items.map fun g =>
     match s.routes.find? (·.id == g.owner), routes.find? (·.id == g.owner) with
     | some old, some r =>
@@ -888,6 +968,151 @@ def rerouteBands (axis : Axis) (sp : Spacing) (bend : Int) (bands : List Band)
       else g
     | _, _ => g
   pure { s with routes := routes, items := items }
+
+private theorem reroute_bind_ok {α β : Type} {x : Except LayoutError α}
+    {f : α → Except LayoutError β} {y : β}
+    (h : x >>= f = .ok y) : ∃ a, x = .ok a ∧ f a = .ok y := by
+  cases x with
+  | error e => simp [Bind.bind, Except.bind] at h
+  | ok a => exact ⟨a, rfl, h⟩
+
+private theorem reroute_mapM_mem {α β : Type} (f : α → Except LayoutError β) :
+    ∀ (xs : List α) (ys : List β), xs.mapM f = .ok ys → ∀ y ∈ ys, ∃ x ∈ xs, f x = .ok y
+  | [], ys, h, y, hy => by
+    simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    cases hy
+  | x :: xs, ys, h, y, hy => by
+    rw [List.mapM_cons] at h
+    obtain ⟨b, hb, h⟩ := reroute_bind_ok h
+    obtain ⟨bs, hbs, h⟩ := reroute_bind_ok h
+    simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    rcases List.mem_cons.mp hy with heq | hy
+    · exact ⟨x, List.mem_cons_self, heq ▸ hb⟩
+    · obtain ⟨x', hx', hf⟩ := reroute_mapM_mem f xs bs hbs y hy
+      exact ⟨x', List.mem_cons_of_mem _ hx', hf⟩
+
+/-- `pts` is a polyline the band router builds from `ends`: one `findRoute` search over the
+band attempts, with whatever reservations the other routes impose. -/
+def BandRoute (axis : Axis) (sp : Spacing) (ends : RouteEnds) (obs : List Obstacle)
+    (bend : Int) (pts : List Point) : Prop :=
+  ∃ reserved, findRoute axis ends obs bend (routeAttempts sp.slot reserved) = .ok pts
+
+/-- Every rebuilt route is a pending route, kept or rebuilt by one `findRoute` call. -/
+theorem routePlanned_mem {axis : Axis} {sp : Spacing} {bend : Int} {s : Scene} :
+    ∀ (done : List Route) (pending : List (Route × Option RouteEnds)) (out : List Route),
+      routePlanned axis sp bend s done pending = .ok out →
+      ∀ r' ∈ out, r' ∈ done ∨ ∃ p ∈ pending,
+        (p.2 = none ∧ r' = p.1) ∨
+        (∃ (ends : RouteEnds) (pts : List Point), p.2 = some ends ∧
+          BandRoute axis sp ends (routeObstacles axis s p.1) bend pts ∧
+          r' = { p.1 with points := pts })
+  | done, [], out, h, r', hr' => by
+    simp only [routePlanned, Pure.pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact Or.inl (List.mem_reverse.mp hr')
+  | done, (r, none) :: rest, out, h, r', hr' => by
+    simp only [routePlanned] at h
+    rcases routePlanned_mem (r :: done) rest out h r' hr' with hd | ⟨p, hp, hcase⟩
+    · rcases List.mem_cons.mp hd with heq | hd
+      · exact Or.inr ⟨(r, none), List.mem_cons_self, Or.inl ⟨rfl, heq⟩⟩
+      · exact Or.inl hd
+    · exact Or.inr ⟨p, List.mem_cons_of_mem _ hp, hcase⟩
+  | done, (r, some ends) :: rest, out, h, r', hr' => by
+    simp only [routePlanned] at h
+    obtain ⟨pts, hf, h⟩ := reroute_bind_ok h
+    rcases routePlanned_mem _ rest out h r' hr' with hd | ⟨p, hp, hcase⟩
+    · rcases List.mem_cons.mp hd with heq | hd
+      · exact Or.inr ⟨(r, some ends), List.mem_cons_self, Or.inr ⟨ends, pts, rfl, ⟨_, hf⟩, heq⟩⟩
+      · exact Or.inl hd
+    · exact Or.inr ⟨p, List.mem_cons_of_mem _ hp, hcase⟩
+
+/-- Each route `rerouteBands` returns comes from one route of the scene and its preimage:
+kept when `routePlan` keeps it, else rebuilt by one `findRoute` call from the planned ends. -/
+theorem rerouteBands_routes {axis : Axis} {sp : Spacing} {bend : Int} {bands : List Band}
+    {pin : Pin} {original : List Route} {s routed : Scene}
+    (h : rerouteBands axis sp bend bands pin original s = .ok routed) :
+    ∀ r' ∈ routed.routes, ∃ r old, (r, old) ∈ s.routes.zip original ∧
+      ∃ plan, routePlan axis sp bands pin s r old = .ok plan ∧
+        ((plan = none ∧ r' = r) ∨
+          (∃ (ends : RouteEnds) (pts : List Point), plan = some ends ∧
+            BandRoute axis sp ends (routeObstacles axis s r) bend pts ∧
+            r' = { r with points := pts })) := by
+  unfold rerouteBands at h
+  obtain ⟨planned, hplanned, h⟩ := reroute_bind_ok h
+  obtain ⟨routes, hroutes, h⟩ := reroute_bind_ok h
+  simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  intro r' hr'
+  rcases routePlanned_mem [] planned routes hroutes r' hr' with hd | ⟨p, hp, hcase⟩
+  · cases hd
+  · obtain ⟨⟨r, old⟩, hpair, hf⟩ := reroute_mapM_mem _ _ planned hplanned p hp
+    obtain ⟨plan, hplan, hf⟩ := reroute_bind_ok hf
+    simp only [Pure.pure, Except.pure, Except.ok.injEq] at hf
+    subst hf
+    exact ⟨r, old, hpair, plan, hplan, hcase⟩
+
+/-- A kept route has its keep reason; a planned rebuild has its band, box, and end witnesses. -/
+theorem routePlan_spec {axis : Axis} {sp : Spacing} {bands : List Band} {pin : Pin}
+    {s : Scene} {r old : Route} {plan : Option RouteEnds}
+    (h : routePlan axis sp bands pin s r old = .ok plan) :
+    (plan = none ∧
+      ((∃ fi ti : Nat,
+        bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) = some fi ∧
+        bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) = some ti ∧
+        (fi = ti ∨ old.points.length < 2)) ∨
+      bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) = none ∨
+      bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) = none ∨
+      s.boxes.find? (fun b => b.id == r.fromId) = none ∨
+      s.boxes.find? (fun b => b.id == r.toId) = none)) ∨
+    (∃ (fi ti : Nat) (fb tb : Box) (ends : RouteEnds), plan = some ends ∧
+      bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) = some fi ∧
+      bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) = some ti ∧
+      s.boxes.find? (fun b => b.id == r.fromId) = some fb ∧
+      s.boxes.find? (fun b => b.id == r.toId) = some tb ∧
+      routeEnds axis sp pin fb tb old.points = .ok ends) := by
+  unfold routePlan at h
+  simp only at h
+  cases hfi : bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) with
+  | none =>
+    rw [hfi] at h
+    simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+    exact Or.inl ⟨h.symm, Or.inr (Or.inl rfl)⟩
+  | some fi =>
+    cases hti : bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) with
+    | none =>
+      rw [hfi, hti] at h
+      simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inl ⟨h.symm, Or.inr (Or.inr (Or.inl rfl))⟩
+    | some ti =>
+      cases hfb : s.boxes.find? (fun b => b.id == r.fromId) with
+      | none =>
+        rw [hfi, hti, hfb] at h
+        simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+        exact Or.inl ⟨h.symm, Or.inr (Or.inr (Or.inr (Or.inl rfl)))⟩
+      | some fb =>
+        cases htb : s.boxes.find? (fun b => b.id == r.toId) with
+        | none =>
+          rw [hfi, hti, hfb, htb] at h
+          simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+          exact Or.inl ⟨h.symm, Or.inr (Or.inr (Or.inr (Or.inr rfl)))⟩
+        | some tb =>
+          rw [hfi, hti, hfb, htb] at h
+          simp only at h
+          by_cases hcond : (fi == ti || old.points.length < 2) = true
+          · rw [hcond] at h
+            simp only [↓reduceIte, Pure.pure, Except.pure, Except.ok.injEq] at h
+            have hcondP : fi = ti ∨ old.points.length < 2 := by
+              rw [Bool.or_eq_true] at hcond
+              rcases hcond with hc | hc
+              · exact Or.inl (beq_iff_eq.mp hc)
+              · exact Or.inr (of_decide_eq_true hc)
+            exact Or.inl ⟨h.symm, Or.inl ⟨fi, ti, rfl, rfl, hcondP⟩⟩
+          · rw [ite_eq_right hcond] at h
+            obtain ⟨ends, hends, h⟩ := reroute_bind_ok h
+            simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
+            exact Or.inr ⟨fi, ti, fb, tb, ends, h.symm, rfl, rfl, rfl, rfl, hends⟩
 
 /-- Pin the top-level lanes of a laid-out scene to their cross-axis bands. A scene with no lane
 is returned unchanged. -/
