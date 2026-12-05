@@ -24,7 +24,7 @@ func Resolve(src []byte, document *syn.TreeView) (*Model, []diag.Diagnostic) {
 	for _, node := range document.Nodes {
 		r.insert(node)
 	}
-	m.Title, m.AccTitle, m.AccDescr = value(document.Title), value(document.AccTitle), value(document.AccDescr)
+	m.Title, m.AccTitle, m.AccDescr = syntax.DecodeEntities(value(document.Title)), value(document.AccTitle), value(document.AccDescr)
 	return m, r.diags
 }
 
@@ -77,7 +77,7 @@ func nodeOf(ast syn.TreeNode, level int) Node {
 	if rest, ok := strings.CutSuffix(name, "/"); ok {
 		name, node.Directory = rest, true
 	}
-	node.Name = name
+	node.Name = syntax.DecodeEntities(name)
 	if ast.Class != nil {
 		node.Class = ast.Class.Value
 	}
@@ -88,7 +88,7 @@ func nodeOf(ast syn.TreeNode, level int) Node {
 		}
 	}
 	if ast.Desc != nil {
-		node.Description = ast.Desc.Value
+		node.Description = syntax.DecodeEntities(ast.Desc.Value)
 	}
 	return node
 }

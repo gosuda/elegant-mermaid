@@ -1,0 +1,5 @@
+entity-missing-semicolon.html.mmd:2:10: warning[common/entity-missing-semicolon]: entity code &quot has no closing semicolon
+  |
+2 |   A["say &quot hi"] --> B
+  |          ^~~~~
+  = help: End the code with a semicolon, as in #quot; or &quot;.

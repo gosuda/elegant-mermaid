@@ -118,7 +118,7 @@ fn plain_labels_match_wrap_parity() -> Result<(), GeomError> {
         for (text, target) in cases {
             let plain = wrap(text, target, metric)?;
             let styled = styled_lines(text, target, metric)?;
-            let plain: Vec<_> = plain.iter().map(|l| (l.text, l.width)).collect();
+            let plain: Vec<_> = plain.iter().map(|l| (l.text.as_str(), l.width)).collect();
             let styled: Vec<_> = styled.iter().map(|l| (l.text.as_str(), l.width)).collect();
             assert_eq!(styled, plain, "plain parity for {text:?} at {target}");
         }
@@ -192,6 +192,9 @@ fn br_and_escape_edges() -> Result<(), GeomError> {
         escaped[0].width,
         oracle_width(&[("a*b _c", Weight::Semibold)])?
     );
+    let literal = styled_lines(r"\(p\) \\srv C:\dir\ \<br> \<b>", i32::MAX, label_metric())?;
+    assert_eq!(literal.len(), 1);
+    assert_eq!(literal[0].text, r"\(p\) \\srv C:\dir\ <br> \<b>");
     Ok(())
 }
 

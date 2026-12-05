@@ -6,6 +6,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/state"
 )
 
@@ -132,7 +133,7 @@ func (r *resolver) description(state int, token syn.Token) {
 	if value == "" {
 		return
 	}
-	r.model.States[state].Descriptions = append(r.model.States[state].Descriptions, Text{Value: value, Span: token.Span})
+	r.model.States[state].Descriptions = append(r.model.States[state].Descriptions, Text{Value: syntax.DecodeEntities(value), Span: token.Span})
 }
 
 func (r *resolver) document(document *syn.Document, at location) {
@@ -169,7 +170,7 @@ func (r *resolver) transition(statement *syn.Statement, node *syn.Transition, at
 	transition := Transition{From: from, To: to, Span: statement.Span, ArrowSpan: node.Arrow.Span, Scope: at.scope}
 	if node.Description != nil {
 		value := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(node.Description.Text), ":"))
-		transition.Label = &Text{Value: value, Span: node.Description.Span}
+		transition.Label = &Text{Value: syntax.DecodeEntities(value), Span: node.Description.Span}
 	}
 	r.model.Transitions = append(r.model.Transitions, transition)
 }
@@ -194,7 +195,7 @@ func (r *resolver) note(statement *syn.Statement, node *syn.Note, at location) {
 	r.model.Notes = append(r.model.Notes, Note{
 		Target:       index,
 		Position:     strings.ReplaceAll(node.Position.Value, "_", " "),
-		Text:         text(node.Text),
+		Text:         Text{Value: syntax.DecodeEntities(strings.TrimSpace(node.Text.Text)), Span: node.Text.Span},
 		Span:         statement.Span,
 		TargetSpan:   node.Target.Span,
 		PositionSpan: node.Position.Span,

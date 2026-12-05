@@ -2,4 +2,4 @@ entity-missing-semicolon.mmd:2:10: warning[common/entity-missing-semicolon]: ent
   |
 2 |   A["say #quot hi"] --> B
   |          ^~~~~
-  = help: End the code with a semicolon, as in #quot;.
+  = help: End the code with a semicolon, as in #quot; or &quot;.

@@ -103,6 +103,7 @@ MyNumber = NUMBER2 ;
 - treemap-31: Several items without an INDENTATION token MUST all become roots without a diagnostic; `mermaid.parse` of the pinned upstream accepts them, and the oracle verdict of the corpus is authoritative over the single-root validator. [just oracle]
 - treemap-32: An empty diagram and multiple indented root items MUST NOT fail a root check; no positivity, duplicate-name, missing-class, or indentation-step check MUST be added. [just oracle]
 - treemap-33: Nesting beyond 64 structural levels MUST use the shared `limit/nesting-depth` diagnostic and MUST NOT recurse further. [just go-check]
+- treemap-37: Item names and the diagram title MUST decode under the entity rule of `spec/preprocessing.md`, because upstream `Diagram.fromText` encodes entities for every kind; numeric values, selectors, class names, style values, config values, and accessibility fields MUST NOT decode. [just parity]
 
 ## Diagnostics
 

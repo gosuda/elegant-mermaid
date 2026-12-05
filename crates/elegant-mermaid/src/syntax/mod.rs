@@ -37,6 +37,8 @@ pub mod venn;
 pub mod wardley;
 pub mod xychart;
 
+pub use entities::plain_text;
+
 #[cfg(test)]
 mod layered_corpus_tests;
 

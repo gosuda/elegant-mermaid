@@ -115,12 +115,12 @@ impl Text {
             .max()
             .unwrap_or(0);
         let cell_width = wrapped.iter().try_fold(0_i64, |widest, line| {
-            measure::cell_width(line.text).map(|width| widest.max(i64::from(width) * 512))
+            measure::cell_width(&line.text).map(|width| widest.max(i64::from(width) * 512))
         })?;
         let height = i64::try_from(wrapped.len()).map_err(|_| GeomError::Overflow)?
             * i64::from(role.line_height_px())
             * 64;
-        let lines = wrapped.iter().map(|line| line.text.to_string()).collect();
+        let lines = wrapped.into_iter().map(|line| line.text).collect();
         Ok(Self {
             text,
             lines,

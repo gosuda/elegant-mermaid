@@ -488,3 +488,27 @@ fn empty_json_metadata_is_still_invalid() -> Result<(), &'static str> {
     assert_eq!(error.message, "invalid metadata metadata for json J");
     Ok(())
 }
+
+#[test]
+fn labels_decode_entities_and_keep_identities_raw() -> Result<(), &'static str> {
+    let (model, diagnostics) = resolved(
+        "usecase-beta\nactor Hero(\"#quot;hero#quot; #35;\")\nQuest(\"#quot;quest#quot; #35;\") <<#35;Core>>\nHero -- \"#quot;edge#quot; #35;\" --> Quest\nnote for Quest \"#quot;note#quot; #35;\"\nstyle Hero stroke:#000\n",
+    );
+    assert_eq!(diagnostics.len(), 0);
+    assert_eq!(model.nodes.len(), 2);
+    assert_eq!(model.nodes[0].id, "Hero");
+    assert_eq!(model.nodes[0].label, "\"hero\" #");
+    assert_eq!(model.nodes[1].id, "Quest");
+    assert_eq!(model.nodes[1].label, "\"quest\" #");
+    assert_eq!(model.nodes[1].stereotype, "#Core");
+    assert_eq!(
+        model.relations.first().ok_or("missing edge")?.label,
+        "\"edge\" #"
+    );
+    assert_eq!(
+        model.notes.first().ok_or("missing note")?.text,
+        "\"note\" #"
+    );
+    assert_eq!(model.nodes[0].styles, ["stroke:#000"]);
+    Ok(())
+}

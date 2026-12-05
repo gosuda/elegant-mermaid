@@ -14,6 +14,7 @@ use crate::syntax::architecture::ast::{
 };
 use crate::syntax::architecture::diagnostic;
 use crate::syntax::config_value::ConfigValue;
+use crate::syntax::entities::decode_entities;
 use crate::syntax::preprocess::preprocess;
 
 const MAX_PADDING: i64 = 1024;
@@ -223,7 +224,7 @@ impl Resolver {
             };
             for item in &items.items {
                 match item.field {
-                    "title" => self.model.title = item.value.clone(),
+                    "title" => self.model.title = decode_entities(&item.value),
                     "accTitle" => self.model.acc_title = item.value.clone(),
                     _ => self.model.acc_descr = item.value.clone(),
                 }
@@ -296,7 +297,7 @@ impl Resolver {
             self.model.groups.push(Group {
                 id: node.id.text.clone(),
                 icon: text(&node.icon),
-                title: text(&node.title),
+                title: decode_entities(&text(&node.title)),
                 parent: parent_id(&node.parent),
                 span: statement.span,
                 id_span: node.id.span,
@@ -321,8 +322,8 @@ impl Resolver {
     fn service(&mut self, span: Span, service: &Service) {
         let node = Node {
             icon: text(&service.icon),
-            icon_text: text(&service.icon_text),
-            title: text(&service.title),
+            icon_text: decode_entities(&text(&service.icon_text)),
+            title: decode_entities(&text(&service.title)),
             ..Node::blank()
         };
         self.add_node(span, &service.id, &service.parent, node);
@@ -444,7 +445,7 @@ impl Resolver {
             to_into: node.rhs_into.is_some(),
             from_group: node.lhs_group.is_some(),
             to_group: node.rhs_group.is_some(),
-            title: text(&node.title),
+            title: decode_entities(&text(&node.title)),
             span,
         });
     }

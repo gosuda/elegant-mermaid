@@ -1,4 +1,5 @@
 use super::{Node, Resolver, UNBOUNDED, parse_count, trim_zeros};
+use crate::syntax::entities::decode_entities as decode;
 use crate::syntax::railroad::ast::{
     AbnfAlternation, AbnfConcatenation, AbnfElement, AbnfPrimary, EbnfChoice, EbnfPostfix,
     EbnfPrimary, EbnfSequence, EbnfTerm, Expression, PegOrderedChoice, PegPrefix, PegPrimary,
@@ -68,9 +69,9 @@ impl Resolver {
             Expression::RailroadZeroOrMore(v) => {
                 repetition(self.lower_body(&v.element), 0, UNBOUNDED)
             }
-            Expression::RailroadTerminal(v) => Node::Terminal(v.value.text.clone()),
-            Expression::RailroadNonTerminal(v) => Node::NonTerminal(v.name.text.clone()),
-            Expression::RailroadSpecial(v) => Node::Special(v.text.text.clone()),
+            Expression::RailroadTerminal(v) => Node::Terminal(decode(&v.value.text)),
+            Expression::RailroadNonTerminal(v) => Node::NonTerminal(decode(&v.name.text)),
+            Expression::RailroadSpecial(v) => Node::Special(decode(&v.text.text)),
         }
     }
 
@@ -119,9 +120,9 @@ impl Resolver {
 
     fn ebnf_primary(&mut self, primary: &EbnfPrimary) -> Node {
         match primary {
-            EbnfPrimary::Terminal(v) => Node::Terminal(v.value.text.clone()),
-            EbnfPrimary::NonTerminal(v) => Node::NonTerminal(v.name.text.clone()),
-            EbnfPrimary::Special(v) => Node::Special(v.text.text.clone()),
+            EbnfPrimary::Terminal(v) => Node::Terminal(decode(&v.value.text)),
+            EbnfPrimary::NonTerminal(v) => Node::NonTerminal(decode(&v.name.text)),
+            EbnfPrimary::Special(v) => Node::Special(decode(&v.text.text)),
             EbnfPrimary::Group(v) => self.ebnf_choice(&v.element),
             EbnfPrimary::Optional(v) => optional(self.ebnf_choice(&v.element)),
             EbnfPrimary::Repetition(v) => repetition(self.ebnf_choice(&v.element), 0, UNBOUNDED),
@@ -163,9 +164,9 @@ impl Resolver {
 
     fn abnf_primary(&mut self, primary: &AbnfPrimary) -> Node {
         match primary {
-            AbnfPrimary::StringLiteral(v) => Node::Terminal(v.value.text.clone()),
-            AbnfPrimary::NumVal(v) => Node::Terminal(v.value.text.clone()),
-            AbnfPrimary::RuleName(v) => Node::NonTerminal(v.name.text.clone()),
+            AbnfPrimary::StringLiteral(v) => Node::Terminal(decode(&v.value.text)),
+            AbnfPrimary::NumVal(v) => Node::Terminal(decode(&v.value.text)),
+            AbnfPrimary::RuleName(v) => Node::NonTerminal(decode(&v.name.text)),
             AbnfPrimary::Group(v) => self.abnf_alternation(&v.element),
             AbnfPrimary::OptionalGroup(v) => optional(self.abnf_alternation(&v.element)),
         }
@@ -211,8 +212,8 @@ impl Resolver {
 
     fn peg_primary(&mut self, primary: &PegPrimary) -> Node {
         match primary {
-            PegPrimary::Literal(v) => Node::Terminal(v.value.text.clone()),
-            PegPrimary::Identifier(v) => Node::NonTerminal(v.name.text.clone()),
+            PegPrimary::Literal(v) => Node::Terminal(decode(&v.value.text)),
+            PegPrimary::Identifier(v) => Node::NonTerminal(decode(&v.name.text)),
             PegPrimary::Group(v) => self.peg_choice(&v.element),
             PegPrimary::Any(_) => Node::Special(".".into()),
         }

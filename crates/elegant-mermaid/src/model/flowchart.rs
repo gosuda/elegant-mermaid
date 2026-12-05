@@ -214,9 +214,11 @@ fn walk(source: &str, lines: &[Line], model: &mut Model, parent: &str) {
                 model.link_styles.push(value.clone());
             }
             Statement::Click(value) => model.clicks.push(value.clone()),
-            Statement::AccTitle(value) => model.acc_title = value.text.trim().into(),
-            Statement::AccDescr(value) => model.acc_descr = value.text.trim().into(),
-            Statement::AccDescrBlock(value) => model.acc_descr = value.text.trim().into(),
+            Statement::AccTitle(value) => model.acc_title = resolve_accessibility(&value.text),
+            Statement::AccDescr(value) => model.acc_descr = resolve_accessibility(&value.text),
+            Statement::AccDescrBlock(value) => {
+                model.acc_descr = resolve_accessibility(&value.text);
+            }
             Statement::Direction(value) => {
                 if let Some(group) = model.groups.iter_mut().find(|group| group.id == parent) {
                     group.direction = direction(
@@ -517,6 +519,12 @@ fn resolve_label(text: &str) -> String {
         .and_then(|text| text.strip_suffix('"'))
         .unwrap_or(trimmed);
     crate::syntax::entities::decode_entities(text)
+}
+
+/// Decodes the accessible title or description. The quote rule of flowchart-061 is for
+/// node and edge labels only, so the quotes stay.
+fn resolve_accessibility(text: &str) -> String {
+    crate::syntax::entities::decode_entities(text.trim())
 }
 
 fn shape(form: &LabelForm) -> &'static str {

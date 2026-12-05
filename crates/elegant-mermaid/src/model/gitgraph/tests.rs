@@ -332,3 +332,22 @@ fn metadata_last_occurrence_wins() {
         ["two", "b", "d"]
     );
 }
+
+#[test]
+fn labels_decode_entities_and_identities_stay_raw() {
+    let (model, diagnostics) = resolved(
+        "gitGraph\ntitle t#35;t\ncommit id: \"c#35;c\" msg: \"m#quot;x #35;\" tag: \"g#9829;h\"\nbranch \"b#35;ranch\"\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(model.title, "t#t");
+    assert_eq!(model.commits[0].id, "c#35;c");
+    assert_eq!(model.commits[0].message, "m\"x #");
+    assert_eq!(model.commits[0].tags, ["g\u{2665}h"]);
+    assert_eq!(model.branches[1].name, "b#35;ranch");
+    let (picked, diagnostics) = resolved(
+        "gitGraph\ncommit id: \"s#35;src\"\nbranch side\ncheckout side\ncherry-pick id: \"s#35;src\"\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(picked.commits[0].id, "s#35;src");
+    assert_eq!(picked.commits[1].tags, ["cherry-pick:s#src"]);
+}

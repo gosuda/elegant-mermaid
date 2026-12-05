@@ -334,6 +334,8 @@ def splitForced (text : List Char) : List (List Char) :=
 where
   go : List Char → List Char → List (List Char) → List (List Char)
     | [], current, parts => parts ++ [current.reverse]
+    | ['\uFDD0'], current, parts => parts ++ [current.reverse]
+    | '\uFDD0' :: c :: rest, current, parts => go rest (c :: current) parts
     | '<' :: b :: r :: '>' :: rest, current, parts =>
       if b.toLower = 'b' ∧ r.toLower = 'r' then
         go rest [] (parts ++ [current.reverse])

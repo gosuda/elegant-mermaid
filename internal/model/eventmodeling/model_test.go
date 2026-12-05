@@ -161,3 +161,13 @@ func TestEntitiesNotesAndGwtCreateNothing(t *testing.T) {
 	require.Len(t, m.Frames, 1)
 	require.Empty(t, m.Relations)
 }
+
+func TestPayloadDecodesEntities(t *testing.T) {
+	m, _ := resolve(t, "eventmodeling\ntf 01 ui A { a: #35; b #quot;c }\n")
+	require.True(t, m.Frames[0].HasData)
+	require.Equal(t, "01", m.Frames[0].Name)
+	require.Equal(t, " a: # b \"c", m.Frames[0].Data)
+	m, _ = resolve(t, "eventmodeling\ntf 01 ui A [[D]]\ndata D {\n x: #35;y\n}\n")
+	require.True(t, m.Frames[0].HasData)
+	require.Equal(t, " x: #y\n", m.Frames[0].Data)
+}

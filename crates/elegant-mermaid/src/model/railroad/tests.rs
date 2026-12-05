@@ -78,9 +78,9 @@ const REJECT: &str = "<reject>";
 
 const UPSTREAM_CASES: &[(&str, &str, &str)] = &[
     (
-        "constructor entity literal",
+        "constructor entity decodes",
         "railroad-beta\nr = terminal(\"a#amp;b\") ;",
-        r#"r=T("a#amp;b")"#,
+        r#"r=T("a&b")"#,
     ),
     (
         "constructor string spans lines",
@@ -718,5 +718,24 @@ fn header_case_folds() {
             !has_error(&diagnostics) && got == r#"r=T("a")"#,
             "{header}: {got} {diagnostics:?}"
         );
+    }
+}
+
+#[test]
+fn labels_decode_entities() {
+    for (src, want) in [
+        (
+            "railroad-beta\ntitle T#35;T\nr = terminal(\"a#quot;b\") ;\nq = nonterminal(\"c#35;d\") ;\ns = special(\"e#9829;f\") ;",
+            "title=\"T#T\" ; r=T(\"a\\\"b\") ; q=N(c#d) ; s=S(\"e\u{2665}f\")",
+        ),
+        (
+            "railroad-ebnf-beta\nr = \"t#35;t\" \"u#9829;v\" ;",
+            "r=seq[T(\"t#t\") T(\"u\u{2665}v\")]",
+        ),
+        ("railroad-abnf-beta\nr = \"u#quot;v\" ;", "r=T(\"u\\\"v\")"),
+    ] {
+        let (got, diagnostics) = resolve_source(src);
+        assert!(!has_error(&diagnostics), "{src}: {diagnostics:?}");
+        assert_eq!(got, want, "{src}");
     }
 }

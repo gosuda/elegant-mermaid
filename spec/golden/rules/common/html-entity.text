@@ -1,11 +1,11 @@
-html-entity.mmd:2:10: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+html-entity.mmd:2:11: warning[common/html-entity]: HTML character reference &#35; shows wrongly in Mermaid
   |
-2 |   A["say &quot;hi&quot;"] --> B
-  |          ^~~~~~
-  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.
+2 |   A["hash &#35; and heart &#x2665;"] --> B
+  |           ^~~~~
+  = help: Write the Mermaid entity code with the decimal value instead, such as #35; for &#35; or &#x23;.
 
-html-entity.mmd:2:18: warning[common/html-entity]: HTML entity &quot; is not a Mermaid entity code
+html-entity.mmd:2:27: warning[common/html-entity]: HTML character reference &#x2665; shows wrongly in Mermaid
   |
-2 |   A["say &quot;hi&quot;"] --> B
-  |                  ^~~~~~
-  = help: Write the character itself inside a quoted label, or a Mermaid entity code such as #quot; or #35; in a kind whose labels decode them, such as flowchart.
+2 |   A["hash &#35; and heart &#x2665;"] --> B
+  |                           ^~~~~~~~
+  = help: Write the Mermaid entity code with the decimal value instead, such as #35; for &#35; or &#x23;.

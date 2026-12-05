@@ -174,7 +174,7 @@ func TestTitleAndAccessibility(t *testing.T) {
 	require.Equal(t, "T", m.AccTitle)
 	require.Equal(t, "D", m.AccDescr)
 	m, _ = resolve("---\ntitle: Front\n---\nwardley-beta\ntitle One\ntitle Two &amp; #35;x\n")
-	require.Equal(t, "Two &amp; #x", m.Title)
+	require.Equal(t, "Two & #x", m.Title)
 	m, _ = resolve("---\ntitle: Front\n---\nwardley-beta\ntitle One\ntitle\n")
 	require.Equal(t, "Front", m.Title)
 }

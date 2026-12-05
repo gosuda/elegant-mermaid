@@ -7,6 +7,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/usecase"
 )
 
@@ -191,5 +192,5 @@ func edgeLabel(label *syn.EdgeLabel) string {
 	if label == nil {
 		return ""
 	}
-	return label.Label.Text
+	return syntax.DecodeEntities(label.Label.Text)
 }

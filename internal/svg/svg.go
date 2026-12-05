@@ -11,6 +11,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/interaction"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 	"github.com/gosuda/elegant-mermaid/internal/scenelink"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	"github.com/gosuda/elegant-mermaid/internal/theme"
 )
 
@@ -132,9 +133,9 @@ func (r *renderer) header(opts Options, width, height string) {
 		fmt.Fprintf(&r.Builder, " aria-describedby='%sdesc'", opts.IDPrefix)
 	}
 	r.WriteString(">\n")
-	fmt.Fprintf(&r.Builder, "<title id='%stitle'>%s</title>\n", opts.IDPrefix, escape(title))
+	fmt.Fprintf(&r.Builder, "<title id='%stitle'>%s</title>\n", opts.IDPrefix, escapeDecoded(title))
 	if opts.Description != "" {
-		fmt.Fprintf(&r.Builder, "<desc id='%sdesc'>%s</desc>\n", opts.IDPrefix, escape(opts.Description))
+		fmt.Fprintf(&r.Builder, "<desc id='%sdesc'>%s</desc>\n", opts.IDPrefix, escapeDecoded(opts.Description))
 	}
 }
 
@@ -163,6 +164,11 @@ func number(v int64) string {
 	}
 	return sign + out
 }
+
+// escapeDecoded escapes model text that reaches the document without the styled-label
+// reader, the title, the description, and the link tooltips, and drops each literal
+// mark as plain wrapping does, so no mark reaches the SVG.
+func escapeDecoded(s string) string { return escape(syntax.PlainText(s)) }
 
 func escape(s string) string {
 	var b strings.Builder

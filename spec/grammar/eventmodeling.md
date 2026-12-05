@@ -39,6 +39,7 @@ This file fixes syntax and model resolution for `eventmodeling`.
 - eventmodeling-29: The lexer MUST NOT produce `EM_ACC_DESCR`, `EM_ACC_TITLE`, or `EM_TITLE`. Upstream lists `EM_ID` first, so the words `accDescr`, `accTitle`, and `title` lex as identifiers, and a line that starts with one is an unknown statement. The implementation MUST follow that behaviour, because upstream rejects such input. [just oracle]
 
 - eventmodeling-07: Shared preprocessing MUST handle frontmatter, directives, Mermaid comments, and line endings before this grammar; block and inline payloads MUST remain opaque text, not JSON or executable HTML. [just parity]
+- eventmodeling-30: Inline and referenced data payloads MUST decode under the entity rule of `spec/preprocessing.md` after they are unwrapped, because upstream `Diagram.fromText` encodes entities for every kind; frame names, entity names, display names, namespaces, identifiers, data types, and lane labels MUST NOT decode. [just parity]
 
 ## Grammar
 

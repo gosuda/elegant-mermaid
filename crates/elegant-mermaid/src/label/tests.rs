@@ -67,7 +67,7 @@ fn unicode_intraword_underscores_are_not_emphasis() {
 
 #[test]
 fn escapes_keep_exact_provenance_without_copying_text() {
-    let label = parse(r"é\*\_\\\$\a");
+    let label = parse(r"é\*\_\\\$\a\<br>\(");
     let values: Vec<_> = label.lines[0]
         .segments
         .iter()
@@ -82,11 +82,13 @@ fn escapes_keep_exact_provenance_without_copying_text() {
             ("é", Span { start: 0, end: 2 }, false, false),
             ("*", Span { start: 2, end: 4 }, false, false),
             ("_", Span { start: 4, end: 6 }, false, false),
-            ("\\", Span { start: 6, end: 8 }, false, false),
+            (r"\\", Span { start: 6, end: 8 }, false, false),
             ("$", Span { start: 8, end: 10 }, false, false),
             (r"\a", Span { start: 10, end: 12 }, false, false),
+            ("<", Span { start: 12, end: 14 }, false, false),
+            (r"br>\(", Span { start: 14, end: 19 }, false, false),
         ],
-        "each removed slash must remain recoverable from its content span"
+        "only a construct opener loses its slash; every other slash stays text"
     );
 }
 
@@ -204,4 +206,19 @@ fn unmatched_and_escaped_dollars_do_not_disappear() {
         ],
         "escaped delimiter must not close emphasis"
     );
+}
+
+#[test]
+fn marked_characters_never_act_as_syntax() {
+    let source = "\u{fdd0}*b\u{fdd0}* \u{fdd0}<br>x $$y\u{fdd0}$$$ \u{fdd0}\\*s*";
+    assert_eq!(parse(source).lines.len(), 1, "a marked < must not break");
+    let runs = runs(source);
+    let text: String = runs.iter().map(|(text, _, _)| text.as_str()).collect();
+    assert_eq!(text, "*b* <br>x $$y$$$ \\s");
+    let styled: Vec<&str> = runs
+        .iter()
+        .filter(|(text, bold, italic)| *bold || *italic || text.starts_with("MATH:"))
+        .map(|(text, _, _)| text.as_str())
+        .collect();
+    assert_eq!(styled, ["s"], "only the source emphasis may style text");
 }

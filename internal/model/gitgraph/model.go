@@ -190,7 +190,7 @@ func (r *resolver) statement(statement syn.Statement) {
 func (r *resolver) metadata(node *syn.Metadata) {
 	switch node.Field {
 	case "title":
-		r.model.Title = node.Value
+		r.model.Title = syntax.DecodeEntities(node.Value)
 	case "accTitle":
 		r.model.AccTitle = node.Value
 	default:
@@ -214,7 +214,7 @@ func commitType(value *syn.Value) CommitType {
 func values(tags []syn.Value) []string {
 	out := make([]string, len(tags))
 	for i, tag := range tags {
-		out[i] = tag.Text
+		out[i] = syntax.DecodeEntities(tag.Text)
 	}
 	return out
 }

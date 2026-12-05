@@ -3,43 +3,44 @@ package railroad
 import (
 	"strings"
 
-	syntax "github.com/gosuda/elegant-mermaid/internal/syntax/railroad"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
+	syn "github.com/gosuda/elegant-mermaid/internal/syntax/railroad"
 )
 
-func (r *resolver) lowerBody(body syntax.Expression) Node {
+func (r *resolver) lowerBody(body syn.Expression) Node {
 	switch v := body.(type) {
-	case *syntax.EbnfChoice:
+	case *syn.EbnfChoice:
 		return r.ebnfChoice(v)
-	case *syntax.AbnfAlternation:
+	case *syn.AbnfAlternation:
 		return r.abnfAlternation(v)
-	case *syntax.PegOrderedChoice:
+	case *syn.PegOrderedChoice:
 		return r.pegChoice(v)
 	}
 	return r.lowerConstructor(body)
 }
 
-func (r *resolver) lowerConstructor(body syntax.Expression) Node {
+func (r *resolver) lowerConstructor(body syn.Expression) Node {
 	switch v := body.(type) {
-	case *syntax.RailroadSequenceExpr:
+	case *syn.RailroadSequenceExpr:
 		return collapseSequence(r.lowerAll(v.Elements))
-	case *syntax.RailroadChoiceExpr:
+	case *syn.RailroadChoiceExpr:
 		return collapseChoice(r.lowerAll(v.Alternatives))
-	case *syntax.RailroadOptionalExpr:
+	case *syn.RailroadOptionalExpr:
 		return &Optional{Element: r.lowerBody(v.Element)}
-	case *syntax.RailroadOneOrMoreExpr:
+	case *syn.RailroadOneOrMoreExpr:
 		return &Repetition{Element: r.lowerBody(v.Element), Min: 1, Max: Unbounded}
-	case *syntax.RailroadZeroOrMoreExpr:
+	case *syn.RailroadZeroOrMoreExpr:
 		return &Repetition{Element: r.lowerBody(v.Element), Min: 0, Max: Unbounded}
-	case *syntax.RailroadTerminalExpr:
-		return &Terminal{Value: v.Value.Text}
-	case *syntax.RailroadNonTerminalExpr:
-		return &NonTerminal{Name: v.Name.Text}
+	case *syn.RailroadTerminalExpr:
+		return &Terminal{Value: syntax.DecodeEntities(v.Value.Text)}
+	case *syn.RailroadNonTerminalExpr:
+		return &NonTerminal{Name: syntax.DecodeEntities(v.Name.Text)}
 	}
-	special := body.(*syntax.RailroadSpecialExpr)
-	return &Special{Text: special.Text.Text}
+	special := body.(*syn.RailroadSpecialExpr)
+	return &Special{Text: syntax.DecodeEntities(special.Text.Text)}
 }
 
-func (r *resolver) lowerAll(items []syntax.Expression) []Node {
+func (r *resolver) lowerAll(items []syn.Expression) []Node {
 	out := make([]Node, len(items))
 	for i, item := range items {
 		out[i] = r.lowerBody(item)
@@ -61,7 +62,7 @@ func collapseChoice(alternatives []Node) Node {
 	return &Choice{Alternatives: alternatives}
 }
 
-func (r *resolver) ebnfChoice(c *syntax.EbnfChoice) Node {
+func (r *resolver) ebnfChoice(c *syn.EbnfChoice) Node {
 	alternatives := make([]Node, len(c.Alternatives))
 	for i := range c.Alternatives {
 		alternatives[i] = r.ebnfSequence(&c.Alternatives[i])
@@ -69,7 +70,7 @@ func (r *resolver) ebnfChoice(c *syntax.EbnfChoice) Node {
 	return collapseChoice(alternatives)
 }
 
-func (r *resolver) ebnfSequence(s *syntax.EbnfSequence) Node {
+func (r *resolver) ebnfSequence(s *syn.EbnfSequence) Node {
 	elements := make([]Node, len(s.Elements))
 	for i := range s.Elements {
 		elements[i] = r.ebnfTerm(&s.Elements[i])
@@ -77,7 +78,7 @@ func (r *resolver) ebnfSequence(s *syntax.EbnfSequence) Node {
 	return collapseSequence(elements)
 }
 
-func (r *resolver) ebnfTerm(t *syntax.EbnfTerm) Node {
+func (r *resolver) ebnfTerm(t *syn.EbnfTerm) Node {
 	node := r.ebnfPrimary(t.Base)
 	for _, postfix := range t.Postfixes {
 		node = r.ebnfPostfix(node, postfix)
@@ -85,37 +86,37 @@ func (r *resolver) ebnfTerm(t *syntax.EbnfTerm) Node {
 	return node
 }
 
-func (r *resolver) ebnfPostfix(node Node, postfix syntax.EbnfPostfix) Node {
+func (r *resolver) ebnfPostfix(node Node, postfix syn.EbnfPostfix) Node {
 	switch postfix.(type) {
-	case *syntax.EbnfOptionalPostfix:
+	case *syn.EbnfOptionalPostfix:
 		return &Optional{Element: node}
-	case *syntax.EbnfZeroOrMorePostfix:
+	case *syn.EbnfZeroOrMorePostfix:
 		return &Repetition{Element: node, Min: 0, Max: Unbounded}
-	case *syntax.EbnfOneOrMorePostfix:
+	case *syn.EbnfOneOrMorePostfix:
 		return &Repetition{Element: node, Min: 1, Max: Unbounded}
 	}
-	exception := postfix.(*syntax.EbnfExceptionPostfix)
+	exception := postfix.(*syn.EbnfExceptionPostfix)
 	return &Sequence{Elements: []Node{node, &Terminal{Value: "-"}, r.ebnfPrimary(exception.Except)}}
 }
 
-func (r *resolver) ebnfPrimary(primary syntax.EbnfPrimary) Node {
+func (r *resolver) ebnfPrimary(primary syn.EbnfPrimary) Node {
 	switch v := primary.(type) {
-	case *syntax.EbnfTerminal:
-		return &Terminal{Value: v.Value.Text}
-	case *syntax.EbnfNonTerminal:
-		return &NonTerminal{Name: v.Name.Text}
-	case *syntax.EbnfSpecial:
-		return &Special{Text: v.Text.Text}
-	case *syntax.EbnfGroup:
+	case *syn.EbnfTerminal:
+		return &Terminal{Value: syntax.DecodeEntities(v.Value.Text)}
+	case *syn.EbnfNonTerminal:
+		return &NonTerminal{Name: syntax.DecodeEntities(v.Name.Text)}
+	case *syn.EbnfSpecial:
+		return &Special{Text: syntax.DecodeEntities(v.Text.Text)}
+	case *syn.EbnfGroup:
 		return r.ebnfChoice(v.Element)
-	case *syntax.EbnfOptional:
+	case *syn.EbnfOptional:
 		return &Optional{Element: r.ebnfChoice(v.Element)}
 	}
-	repetition := primary.(*syntax.EbnfRepetition)
+	repetition := primary.(*syn.EbnfRepetition)
 	return &Repetition{Element: r.ebnfChoice(repetition.Element), Min: 0, Max: Unbounded}
 }
 
-func (r *resolver) abnfAlternation(a *syntax.AbnfAlternation) Node {
+func (r *resolver) abnfAlternation(a *syn.AbnfAlternation) Node {
 	alternatives := make([]Node, len(a.Alternatives))
 	for i := range a.Alternatives {
 		alternatives[i] = r.abnfConcatenation(&a.Alternatives[i])
@@ -123,7 +124,7 @@ func (r *resolver) abnfAlternation(a *syntax.AbnfAlternation) Node {
 	return collapseChoice(alternatives)
 }
 
-func (r *resolver) abnfConcatenation(c *syntax.AbnfConcatenation) Node {
+func (r *resolver) abnfConcatenation(c *syn.AbnfConcatenation) Node {
 	elements := make([]Node, len(c.Elements))
 	for i := range c.Elements {
 		elements[i] = r.abnfElement(&c.Elements[i])
@@ -131,7 +132,7 @@ func (r *resolver) abnfConcatenation(c *syntax.AbnfConcatenation) Node {
 	return collapseSequence(elements)
 }
 
-func (r *resolver) abnfElement(e *syntax.AbnfElement) Node {
+func (r *resolver) abnfElement(e *syn.AbnfElement) Node {
 	inner := r.abnfPrimary(e.Primary)
 	if e.Repeat == nil {
 		return inner
@@ -159,22 +160,22 @@ func repeatBounds(text string) (lower, upper int64, upperText string) {
 	return parseCount(lowerDigits), upper, trimZeros(upperDigits)
 }
 
-func (r *resolver) abnfPrimary(primary syntax.AbnfPrimary) Node {
+func (r *resolver) abnfPrimary(primary syn.AbnfPrimary) Node {
 	switch v := primary.(type) {
-	case *syntax.AbnfStringLiteral:
-		return &Terminal{Value: v.Value.Text}
-	case *syntax.AbnfNumVal:
-		return &Terminal{Value: v.Value.Text}
-	case *syntax.AbnfRuleName:
-		return &NonTerminal{Name: v.Name.Text}
-	case *syntax.AbnfGroup:
+	case *syn.AbnfStringLiteral:
+		return &Terminal{Value: syntax.DecodeEntities(v.Value.Text)}
+	case *syn.AbnfNumVal:
+		return &Terminal{Value: syntax.DecodeEntities(v.Value.Text)}
+	case *syn.AbnfRuleName:
+		return &NonTerminal{Name: syntax.DecodeEntities(v.Name.Text)}
+	case *syn.AbnfGroup:
 		return r.abnfAlternation(v.Element)
 	}
-	optional := primary.(*syntax.AbnfOptionalGroup)
+	optional := primary.(*syn.AbnfOptionalGroup)
 	return &Optional{Element: r.abnfAlternation(optional.Element)}
 }
 
-func (r *resolver) pegChoice(c *syntax.PegOrderedChoice) Node {
+func (r *resolver) pegChoice(c *syn.PegOrderedChoice) Node {
 	alternatives := make([]Node, len(c.Alternatives))
 	for i := range c.Alternatives {
 		alternatives[i] = r.pegSequence(&c.Alternatives[i])
@@ -182,7 +183,7 @@ func (r *resolver) pegChoice(c *syntax.PegOrderedChoice) Node {
 	return collapseChoice(alternatives)
 }
 
-func (r *resolver) pegSequence(s *syntax.PegSequence) Node {
+func (r *resolver) pegSequence(s *syn.PegSequence) Node {
 	elements := make([]Node, len(s.Elements))
 	for i := range s.Elements {
 		elements[i] = r.pegPrefix(&s.Elements[i])
@@ -190,7 +191,7 @@ func (r *resolver) pegSequence(s *syntax.PegSequence) Node {
 	return collapseSequence(elements)
 }
 
-func (r *resolver) pegPrefix(p *syntax.PegPrefix) Node {
+func (r *resolver) pegPrefix(p *syn.PegPrefix) Node {
 	inner := r.pegSuffix(&p.Suffix)
 	if p.Operator == nil {
 		return inner
@@ -210,7 +211,7 @@ func label(node Node) string {
 	return "(...)"
 }
 
-func (r *resolver) pegSuffix(s *syntax.PegSuffix) Node {
+func (r *resolver) pegSuffix(s *syn.PegSuffix) Node {
 	inner := r.pegPrimary(s.Primary)
 	if s.Operator == nil {
 		return inner
@@ -224,13 +225,13 @@ func (r *resolver) pegSuffix(s *syntax.PegSuffix) Node {
 	return &Repetition{Element: inner, Min: 1, Max: Unbounded}
 }
 
-func (r *resolver) pegPrimary(primary syntax.PegPrimary) Node {
+func (r *resolver) pegPrimary(primary syn.PegPrimary) Node {
 	switch v := primary.(type) {
-	case *syntax.PegLiteral:
-		return &Terminal{Value: v.Value.Text}
-	case *syntax.PegIdentifier:
-		return &NonTerminal{Name: v.Name.Text}
-	case *syntax.PegGroup:
+	case *syn.PegLiteral:
+		return &Terminal{Value: syntax.DecodeEntities(v.Value.Text)}
+	case *syn.PegIdentifier:
+		return &NonTerminal{Name: syntax.DecodeEntities(v.Name.Text)}
+	case *syn.PegGroup:
 		return r.pegChoice(v.Element)
 	}
 	return &Special{Text: "."}

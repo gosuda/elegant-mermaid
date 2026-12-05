@@ -97,7 +97,7 @@ func TestHeaderOnlyIsAnEmptyModel(t *testing.T) {
 func TestLabelsAreTrimmedAndDecodedAndNeverMerged(t *testing.T) {
 	m, ds := resolve("ishikawa-beta\n  Tea #9829; time   \n    x\n    x\n    #amp; &#38; #nope; #0;\n    accTitle: name\n")
 	require.Empty(t, ds)
-	require.Equal(t, []string{"Tea ♥ time", "x", "x", "& && #nope; #0;", "accTitle: name"}, labels(m))
+	require.Equal(t, []string{"Tea ♥ time", "x", "x", "& & #nope; #0;", "accTitle: name"}, labels(m))
 	require.Empty(t, m.AccTitle)
 }
 

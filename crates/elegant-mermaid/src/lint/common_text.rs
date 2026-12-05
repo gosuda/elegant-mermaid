@@ -246,6 +246,14 @@ fn after_ampersand(src: &[u8], at: usize) -> bool {
 pub(crate) fn unknown_entity(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
     let src = b.source.as_bytes();
     let mut out = Vec::new();
+    let mut report = |code: &str, at: usize, end: usize| {
+        out.push(diagnostic(
+            row,
+            with_value(row, "ENTITY", code),
+            span(at, end),
+            Vec::new(),
+        ));
+    };
     code_bytes(b, b'#', |at, _| {
         let Some((name, end)) = mermaid_entity(b.source, at) else {
             return at;
@@ -253,13 +261,19 @@ pub(crate) fn unknown_entity(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
         if after_ampersand(src, at) {
             return at;
         }
-        if !entity_decodes(name) && !is_hex_color(name) {
-            out.push(diagnostic(
-                row,
-                with_value(row, "ENTITY", &format!("#{name};")),
-                span(at, end),
-                Vec::new(),
-            ));
+        let code = format!("#{name};");
+        if !entity_decodes(&code) && !is_hex_color(name) {
+            report(&code, at, end);
+        }
+        end
+    });
+    code_bytes(b, b'&', |at, _| {
+        let Some((text, end)) = html_entity(b.source, at) else {
+            return at;
+        };
+        let code = format!("&{text};");
+        if !entity_decodes(&code) {
+            report(&code, at, end);
         }
         end
     });
@@ -278,35 +292,30 @@ const COMMON_ENTITY_NAMES: &[&str] = &[
 pub(crate) fn entity_missing_semicolon(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
     let src = b.source.as_bytes();
     let mut out = Vec::new();
-    code_bytes(b, b'#', |at, line| {
-        let mut end = at + 1;
-        while end < line.1 && src[end].is_ascii_alphabetic() {
-            end += 1;
-        }
-        if after_ampersand(src, at) || end < line.1 && (is_word_byte(src[end]) || src[end] == b';')
-        {
-            return at;
-        }
-        let name = &b.source[at + 1..end];
-        if COMMON_ENTITY_NAMES.contains(&name) {
-            out.push(diagnostic(
-                row,
-                with_value(row, "ENTITY", &format!("#{name}")),
-                span(at, end),
-                Vec::new(),
-            ));
-        }
-        end
-    });
-    out
-}
-
-fn stereotype_bracket(src: &str, at: usize, end: usize) -> bool {
-    let text = &src[at..end];
-    if text != "&lt;" && text != "&gt;" {
-        return false;
+    for opener in *b"#&" {
+        code_bytes(b, opener, |at, line| {
+            let mut end = at + 1;
+            while end < line.1 && src[end].is_ascii_alphabetic() {
+                end += 1;
+            }
+            if after_ampersand(src, at)
+                || end < line.1 && (is_word_byte(src[end]) || src[end] == b';')
+            {
+                return at;
+            }
+            let name = &b.source[at + 1..end];
+            if COMMON_ENTITY_NAMES.contains(&name) {
+                out.push(diagnostic(
+                    row,
+                    with_value(row, "ENTITY", &format!("{}{name}", char::from(opener))),
+                    span(at, end),
+                    Vec::new(),
+                ));
+            }
+            end
+        });
     }
-    src[end..].starts_with(text) || src[..at].ends_with(text)
+    out
 }
 
 pub(crate) fn html_entity_rule(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
@@ -315,15 +324,18 @@ pub(crate) fn html_entity_rule(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic>
         let Some((text, end)) = html_entity(b.source, at) else {
             return at;
         };
-        if stereotype_bracket(b.source, at, end) {
+        if !text.starts_with('#') {
             return at;
         }
-        out.push(diagnostic(
-            row,
-            with_value(row, "ENTITY", &format!("&{text};")),
-            span(at, end),
-            Vec::new(),
-        ));
+        let code = format!("&{text};");
+        if entity_decodes(&code) {
+            out.push(diagnostic(
+                row,
+                with_value(row, "ENTITY", &code),
+                span(at, end),
+                Vec::new(),
+            ));
+        }
         end
     });
     out
@@ -362,6 +374,14 @@ fn shape_or_arrow_backslash(src: &[u8], at: usize, limit: usize) -> bool {
     src[at + 1] == b'|' && at + 2 < limit && src[at + 2] == b'-'
 }
 
+fn break_tag_at(src: &[u8], at: usize, limit: usize) -> bool {
+    ["<br>", "<br/>", "<br />"].iter().any(|tag| {
+        src.get(at..at + tag.len()).is_some_and(|text| {
+            at + tag.len() <= limit && text.eq_ignore_ascii_case(tag.as_bytes())
+        })
+    })
+}
+
 pub(crate) fn backslash_escape(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic> {
     let src = b.source.as_bytes();
     let mut out = Vec::new();
@@ -370,7 +390,7 @@ pub(crate) fn backslash_escape(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic>
             return at;
         }
         let c = src[at + 1];
-        if c == b'\\' {
+        if c == b'\\' || c == b'<' && break_tag_at(src, at + 1, line.1) {
             return at + 2;
         }
         let Some(code) = backslash_entity(c) else {
@@ -420,7 +440,6 @@ fn closes_entity(src: &str, from: usize, at: usize) -> bool {
     for j in (from..at).rev() {
         match bytes[j] {
             b'#' => return mermaid_entity(src, j).is_some_and(|(_, end)| end == at + 1),
-            b'&' => return html_entity(src, j).is_some_and(|(_, end)| end == at + 1),
             c if !is_word_byte(c) => return false,
             _ => {}
         }

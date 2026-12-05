@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/state"
 )
 
@@ -46,7 +47,7 @@ func (r *resolver) inlineDescription(state int, id syn.Token, segments []string)
 	}
 	value := segments[1]
 	start := id.Span.Start + strings.IndexByte(id.Text, ':') + 1
-	r.model.States[state].Descriptions = append(r.model.States[state].Descriptions, Text{Value: strings.TrimSpace(value), Span: source.Span{Start: start, End: start + len(value)}})
+	r.model.States[state].Descriptions = append(r.model.States[state].Descriptions, Text{Value: syntax.DecodeEntities(strings.TrimSpace(value)), Span: source.Span{Start: start, End: start + len(value)}})
 }
 
 func (r *resolver) compositeBody(frame compositeFrame, delimiters *syn.Delimiters) {

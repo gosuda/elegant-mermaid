@@ -7,6 +7,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/usecase"
 )
 
@@ -243,7 +244,7 @@ func appendUnique(target []string, values ...string) []string {
 
 func newNode(token syn.Token, label *syn.NodeLabel, kind Kind, span source.Span) Node {
 	node := Node{
-		ID: identity(token), Label: content(token), Kind: kind, Shape: "usecaseEllipse", ActorType: "normal", BoundaryType: "rect",
+		ID: identity(token), Label: syntax.DecodeEntities(content(token)), Kind: kind, Shape: "usecaseEllipse", ActorType: "normal", BoundaryType: "rect",
 		Span: span, FirstSpan: span, Generated: isQuoted(token),
 	}
 	switch token.Kind {
@@ -253,7 +254,7 @@ func newNode(token syn.Token, label *syn.NodeLabel, kind Kind, span source.Span)
 		node.LabelKind = syn.LabelMarkdown
 	}
 	if label != nil {
-		node.Label, node.LabelKind = label.Text, label.Kind
+		node.Label, node.LabelKind = syntax.DecodeEntities(label.Text), label.Kind
 	}
 	return node
 }
@@ -273,7 +274,7 @@ func stereotype(s *syn.Stereotype) string {
 	if s == nil {
 		return ""
 	}
-	return strings.TrimSpace(s.Content.Text)
+	return syntax.DecodeEntities(strings.TrimSpace(s.Content.Text))
 }
 
 func explicit(name *syn.EntityName) bool {

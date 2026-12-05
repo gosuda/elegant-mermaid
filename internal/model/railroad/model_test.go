@@ -78,7 +78,7 @@ const reject = "<reject>"
 var upstreamCases = []struct {
 	name, src, want string
 }{
-	{"constructor entity literal", "railroad-beta\nr = terminal(\"a#amp;b\") ;", `r=T("a#amp;b")`},
+	{"constructor entity decodes", "railroad-beta\nr = terminal(\"a#amp;b\") ;", `r=T("a&b")`},
 	{"constructor string spans lines", "railroad-beta\nr = terminal(\"a\nb\") ;", `r=T("a\nb")`},
 	{"constructor escaped quote", "railroad-beta\nr = terminal(\"a\\\"b\") ;", `r=T("a\"b")`},
 	{"constructor escaped newline", "railroad-beta\nr = terminal('a\\nb') ;", `r=T("a\nb")`},
@@ -333,6 +333,22 @@ func TestHeaderCaseFolds(t *testing.T) {
 		got, ds := resolve(header + "\nr = terminal(\"a\") ;")
 		if hasError(ds) || got != `r=T("a")` {
 			t.Fatalf("%s: %s %v", header, got, ds)
+		}
+	}
+}
+
+func TestLabelsDecodeEntities(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{"railroad-beta\ntitle T#35;T\nr = terminal(\"a#quot;b\") ;\nq = nonterminal(\"c#35;d\") ;\ns = special(\"e#9829;f\") ;", `title="T#T" ; r=T("a\"b") ; q=N(c#d) ; s=S("e♥f")`},
+		{"railroad-ebnf-beta\nr = \"t#35;t\" \"u#9829;v\" ;", `r=seq[T("t#t") T("u♥v")]`},
+		{"railroad-abnf-beta\nr = \"u#quot;v\" ;", `r=T("u\"v")`},
+	} {
+		got, ds := resolve(c.src)
+		if hasError(ds) {
+			t.Fatalf("%s rejected: %v", c.src, ds)
+		}
+		if got != c.want {
+			t.Fatalf("got  %s\nwant %s", got, c.want)
 		}
 	}
 }

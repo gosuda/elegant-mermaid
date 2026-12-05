@@ -63,11 +63,13 @@ func TestMermaidEntityFollowsTheUpstreamToken(t *testing.T) {
 }
 
 func TestEntityDecodesMatchesTheRenderer(t *testing.T) {
-	for name, want := range map[string]bool{
-		"quot": true, "9829": true, "35": true, "infin": true,
-		"foo": false, "x41": false, "0": false, "99999999": false, "55296": false,
+	for code, want := range map[string]bool{
+		"#quot;": true, "#9829;": true, "#35;": true, "#infin;": true,
+		"&quot;": true, "&#35;": true, "&#x23;": true,
+		"#foo;": false, "#x41;": false, "#0;": false, "#99999999;": false, "#55296;": false,
+		"&foo;": false, "&#0;": false, "&#xD800;": false,
 	} {
-		require.Equal(t, want, entityDecodes(name), name)
+		require.Equal(t, want, entityDecodes(code), code)
 	}
 }
 

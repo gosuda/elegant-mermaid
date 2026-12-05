@@ -176,7 +176,7 @@ func (r *resolver) metadata(document *syn.Architecture) {
 		for _, item := range items.Items {
 			switch item.Field {
 			case "title":
-				r.model.Title = item.Value
+				r.model.Title = syntax.DecodeEntities(item.Value)
 			case "accTitle":
 				r.model.AccTitle = item.Value
 			default:
@@ -239,7 +239,7 @@ func (r *resolver) groups(document *syn.Architecture) {
 			continue
 		}
 		r.record(node.ID, true)
-		r.model.Groups = append(r.model.Groups, Group{ID: node.ID.Text, Icon: text(node.Icon), Title: text(node.Title), Parent: parentID(node.In), Span: statement.Span, IDSpan: node.ID.Span})
+		r.model.Groups = append(r.model.Groups, Group{ID: node.ID.Text, Icon: text(node.Icon), Title: syntax.DecodeEntities(text(node.Title)), Parent: parentID(node.In), Span: statement.Span, IDSpan: node.ID.Span})
 	}
 }
 
@@ -262,7 +262,7 @@ func (r *resolver) node(statement syn.Statement, junction bool) {
 			return
 		}
 		id, parent = kind.ID, kind.In
-		node = Node{Icon: text(kind.Icon), IconText: text(kind.IconText), Title: text(kind.Title)}
+		node = Node{Icon: text(kind.Icon), IconText: syntax.DecodeEntities(text(kind.IconText)), Title: syntax.DecodeEntities(text(kind.Title))}
 	case *syn.Junction:
 		if !junction {
 			return
@@ -331,7 +331,7 @@ func (r *resolver) edge(span source.Span, node *syn.Edge) {
 	r.model.Edges = append(r.model.Edges, Edge{
 		From: node.LhsID.Text, To: node.RhsID.Text, FromSide: node.LhsDir.Text, ToSide: node.RhsDir.Text,
 		FromInto: node.LhsInto != nil, ToInto: node.RhsInto != nil, FromGroup: node.LhsGroup != nil, ToGroup: node.RhsGroup != nil,
-		Title: text(node.Title), Span: span,
+		Title: syntax.DecodeEntities(text(node.Title)), Span: span,
 	})
 }
 

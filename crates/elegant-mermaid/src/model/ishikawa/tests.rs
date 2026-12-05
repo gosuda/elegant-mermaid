@@ -129,7 +129,7 @@ fn labels_are_trimmed_and_decoded_and_never_merged() {
             "Tea \u{2665} time",
             "x",
             "x",
-            "& && #nope; #0;",
+            "& & #nope; #0;",
             "accTitle: name"
         ]
     );

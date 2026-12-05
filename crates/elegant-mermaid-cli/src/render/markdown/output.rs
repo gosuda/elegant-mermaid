@@ -3,6 +3,7 @@ use super::links::{alt_text, relative_url, resolved_target};
 use crate::error::CliError;
 use crate::options::Options;
 use elegant_mermaid::markdown::Block;
+use elegant_mermaid::syntax::plain_text;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -171,7 +172,8 @@ fn rewrite(
         let span = &source[block.span.start..block.span.end];
         out.extend_from_slice(opener_prefix(span).map_err(|source| write_error(path, source))?);
         let url = relative_url(target, path).map_err(|source| write_error(path, source))?;
-        out.extend_from_slice(format!("![{}]({url})", alt_text(&image.title)).as_bytes());
+        let alt = alt_text(&plain_text(&image.title));
+        out.extend_from_slice(format!("![{alt}]({url})").as_bytes());
         out.extend_from_slice(consumed_ending(span));
         at = block.span.end;
     }

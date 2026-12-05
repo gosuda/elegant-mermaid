@@ -254,14 +254,14 @@ fn emphasis_crossing_a_wrap_boundary_stays_bold_without_delimiters() -> Result<(
 }
 
 #[test]
-fn escaped_punctuation_resolves_in_scene_without_backslashes() -> Result<(), &'static str> {
+fn escaped_delimiters_resolve_in_scene_and_other_backslashes_stay() -> Result<(), &'static str> {
     let input = input("usecase-beta\nU(a\\*b \\_c\\\\d)\n", Profile::Cell)?;
     let (scene, _) = layout(&input).map_err(|_| "layout failed")?;
     let runs = caption_runs(&scene, "U");
     assert_eq!(
         runs.iter().map(|run| run.text.as_str()).collect::<String>(),
-        "a*b _c\\d",
-        "the scene must show the resolved punctuation with no backslashes: {runs:?}"
+        "a*b _c\\\\d",
+        "escaped delimiters lose their backslash and every other backslash stays: {runs:?}"
     );
     assert!(
         runs.iter().all(|run| !run.bold && !run.italic),

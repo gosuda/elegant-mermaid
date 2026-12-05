@@ -197,7 +197,7 @@ func (r *resolver) statement(statement syn.Statement) {
 func (r *resolver) metadata(node *syn.Metadata) {
 	switch node.Field {
 	case "title":
-		r.model.Title = node.Value
+		r.model.Title = syntax.DecodeEntities(node.Value)
 	case "accTitle":
 		r.model.AccTitle = node.Value
 	case "accDescr":
@@ -221,7 +221,7 @@ func (r *resolver) block(span source.Span, node *syn.PacketBlock) {
 }
 
 func newField(index int, span source.Span, node *syn.PacketBlock) Field {
-	f := Field{Index: index, Label: node.Label.Text, Span: span, LabelSpan: node.Label.Span}
+	f := Field{Index: index, Label: syntax.DecodeEntities(node.Label.Text), Span: span, LabelSpan: node.Label.Span}
 	if o := node.Start; o != nil {
 		f.Start, f.StartSpan, f.HasStart = o.Value, o.Span, true
 	}
