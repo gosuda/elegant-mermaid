@@ -156,13 +156,13 @@ theorem laneRun_slot_bounds {slot : Int} {p : Proper} {layers : List (List Nat)}
   have htarget : run.targetGap < base.gaps.length := by omega
   have hget (gap : Nat) (hgap : gap < base.gaps.length) :
       lr.routing.gaps.getD gap default =
-        numberGap (laneGapSegments p base reversed
-          (plannedLanes slot p base x reversed widths) gap) := by
+        numberGap (jogGap (laneGapSegments p base reversed
+          (plannedLanes slot p base x reversed widths) gap)) := by
     rw [hlr]
     simp [assembleLaneRouting, List.getD_eq_getElem?_getD, hgap]
   rw [hget _ hsource, hget _ htarget]
-  exact ⟨numberGap_at_bounds hraw.1 hneSource,
-    numberGap_at_bounds hraw.2 hneTarget⟩
+  exact ⟨numberGap_at_bounds (jogGap_lane hraw.1 rfl) hneSource,
+    numberGap_at_bounds (jogGap_lane hraw.2 rfl) hneTarget⟩
 
 theorem laneRun_mid_bounds {slot : Int} {rankGap : Nat → Int} {p : Proper}
     {layers : List (List Nat)} {x top : List Int} {reversed : List Bool}
@@ -193,7 +193,8 @@ theorem laneRun_numbered_segments {slot : Int} {p : Proper} {layers : List (List
     (hr : routeWithLanes slot p layers x reversed widths = .ok lr)
     {run : ReversedLane} (hm : run ∈ lr.runs) :
     ∃ base, route p layers x = .ok base ∧
-      let raw := laneGapSegments p base reversed (plannedLanes slot p base x reversed widths)
+      let raw := fun gap =>
+        jogGap (laneGapSegments p base reversed (plannedLanes slot p base x reversed widths) gap)
       (lr.routing.gaps.getD run.sourceGap default).segments.getD run.sourceSegment default =
         { laneSegment p run.original 0 run.sourceX run.lane with
           slot := numberSlots (raw run.sourceGap) run.sourceSegment } ∧
@@ -210,14 +211,14 @@ theorem laneRun_numbered_segments {slot : Int} {p : Proper} {layers : List (List
     simp
   have hget (k : Nat) (hk : k + 1 < layers.length) :
       lr.routing.gaps.getD k default =
-        numberGap (laneGapSegments p base reversed
-          (plannedLanes slot p base x reversed widths) k) := by
+        numberGap (jogGap (laneGapSegments p base reversed
+          (plannedLanes slot p base x reversed widths) k)) := by
     have hlt : k < base.gaps.length := by omega
     rw [hlr]
     simp [assembleLaneRouting, List.getD_eq_getElem?_getD, hlt]
   refine ⟨base, hb, ?_⟩
   dsimp only
   rw [hget _ hg.1, hget _ hg.2]
-  exact ⟨numberGap_at hraw.1, numberGap_at hraw.2⟩
+  exact ⟨numberGap_at (jogGap_lane hraw.1 rfl), numberGap_at (jogGap_lane hraw.2 rfl)⟩
 
 end Elegant.Layered.RouteImpl

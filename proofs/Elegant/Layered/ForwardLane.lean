@@ -7,15 +7,15 @@ namespace Elegant.Layered.RouteImpl
  theorem lane_selected_numbered {p : Proper} {base : Routing} {reversed : List Bool}
     {runs : List ReversedLane} {i : Nat} (hi : i < p.edges.length)
     (hg : gapOf p i < base.gaps.length)
-    (hm : ∃ s ∈ laneGapSegments p base reversed runs (gapOf p i), i ∈ s.edges) :
-    let raw := laneGapSegments p base reversed runs (gapOf p i)
+    (hm : ∃ s ∈ jogGap (laneGapSegments p base reversed runs (gapOf p i)), i ∈ s.edges) :
+    let raw := jogGap (laneGapSegments p base reversed runs (gapOf p i))
     let j := (raw.findIdx? fun s => s.edges.contains i).getD 0
     j < raw.length ∧
       ((assembleLaneRouting p base reversed runs).routing.gaps.getD (gapOf p i) default).segments.getD
         ((assembleLaneRouting p base reversed runs).routing.segment.getD i 0) default =
           { raw.getD j default with slot := numberSlots raw j } := by
   dsimp only
-  let raw := laneGapSegments p base reversed runs (gapOf p i)
+  let raw := jogGap (laneGapSegments p base reversed runs (gapOf p i))
   have hex : ∃ s ∈ raw, (s.edges.contains i) = true := by
     obtain ⟨s, hs, he⟩ := hm
     exact ⟨s, hs, by simpa using he⟩
@@ -42,9 +42,9 @@ theorem lane_mid_bounds_of_retained {slot rankGap : Int} {p : Proper}
     (hstep : top.getD (gapOf p i) 0 + (layers.map (layerHeight p)).getD (gapOf p i) 0 +
       rankGap + slot * ((assembleLaneRouting p base reversed runs).routing.gaps.getD
         (gapOf p i) default).slots ≤ top.getD (gapOf p i + 1) 0)
-    (hm : ∃ s ∈ laneGapSegments p base reversed runs (gapOf p i), i ∈ s.edges)
-    (hs : segStraight ((laneGapSegments p base reversed runs (gapOf p i)).getD
-      (((laneGapSegments p base reversed runs (gapOf p i)).findIdx?
+    (hm : ∃ s ∈ jogGap (laneGapSegments p base reversed runs (gapOf p i)), i ∈ s.edges)
+    (hs : segStraight ((jogGap (laneGapSegments p base reversed runs (gapOf p i))).getD
+      (((jogGap (laneGapSegments p base reversed runs (gapOf p i))).findIdx?
         fun s => s.edges.contains i).getD 0) default) = false) :
     top.getD (gapOf p i) 0 + (layers.map (layerHeight p)).getD (gapOf p i) 0 ≤
       midOf p slot top (layers.map (layerHeight p))
@@ -54,7 +54,7 @@ theorem lane_mid_bounds_of_retained {slot rankGap : Int} {p : Proper}
   obtain ⟨hj, he⟩ := lane_selected_numbered hi hg hm
   have bounds := numberGap_slot_bounds hj hs
   have hgap : (assembleLaneRouting p base reversed runs).routing.gaps.getD (gapOf p i) default =
-      numberGap (laneGapSegments p base reversed runs (gapOf p i)) :=
+      numberGap (jogGap (laneGapSegments p base reversed runs (gapOf p i))) :=
     getD_map_range _ _ _ hg _
   have key := reverseRunMid_bounds (top := top) (heights := layers.map (layerHeight p))
     (r := (assembleLaneRouting p base reversed runs).routing) (gap := gapOf p i)
@@ -71,24 +71,35 @@ namespace Elegant.Layered.RouteImpl
 theorem forward_retained {p : Proper} {base : Routing} {rev : List Bool}
     {runs : List ReversedLane} {i : Nat} (hi : i < p.edges.length)
     (hr : reversedEdge rev p i = false) :
-    ∃ s ∈ laneGapSegments p base rev runs (gapOf p i), i ∈ s.edges := by
-  let s := buildSegment p base.sourceRun base.targetX (gapOf p i) (segKey p i)
-  have he : i ∈ s.edges := by simp [s, buildSegment, gapEdges, hi]
-  have hm : s ∈ gapSegments p base.sourceRun base.targetX (gapOf p i) := by
-    apply List.mem_map.mpr
-    refine ⟨segKey p i, ?_, rfl⟩
-    simp only [gapKeys, List.mem_eraseDups, List.mem_map]
-    exact ⟨i, by simp [gapEdges, hi], rfl⟩
-  have hf : i ∈ s.edges.filter (fun j => !reversedEdge rev p j) := by simp [he, hr]
-  refine ⟨{s with
-    edges := s.edges.filter (fun j => !reversedEdge rev p j)
-    decl := minDecl ((s.edges.filter (fun j => !reversedEdge rev p j)).map
-      (fun j => (edgeAt p j).decl))}, ?_, hf⟩
-  apply List.mem_append_left
-  apply List.mem_filter.mpr
-  refine ⟨List.mem_map.mpr ⟨s, hm, rfl⟩, ?_⟩
-  simp only [Bool.not_eq_true', List.isEmpty_eq_false_iff]
-  exact List.ne_nil_of_mem hf
+    ∃ s ∈ jogGap (laneGapSegments p base rev runs (gapOf p i)), i ∈ s.edges := by
+  have hold : ∃ s ∈ laneGapSegments p base rev runs (gapOf p i), i ∈ s.edges := by
+    let s := buildSegment p base.sourceRun base.targetX (gapOf p i) (segKey p i)
+    have he : i ∈ s.edges := by simp [s, buildSegment, gapEdges, hi]
+    have hm : s ∈ gapSegments p base.sourceRun base.targetX (gapOf p i) := by
+      apply List.mem_map.mpr
+      refine ⟨segKey p i, ?_, rfl⟩
+      simp only [gapKeys, List.mem_eraseDups, List.mem_map]
+      exact ⟨i, by simp [gapEdges, hi], rfl⟩
+    have hf : i ∈ s.edges.filter (fun j => !reversedEdge rev p j) := by simp [he, hr]
+    refine ⟨{s with
+      edges := s.edges.filter (fun j => !reversedEdge rev p j)
+      decl := minDecl ((s.edges.filter (fun j => !reversedEdge rev p j)).map
+        (fun j => (edgeAt p j).decl))}, ?_, hf⟩
+    apply List.mem_append_left
+    apply List.mem_filter.mpr
+    refine ⟨List.mem_map.mpr ⟨s, hm, rfl⟩, ?_⟩
+    simp only [Bool.not_eq_true', List.isEmpty_eq_false_iff]
+    exact List.ne_nil_of_mem hf
+  obtain ⟨s, hs, he⟩ := hold
+  obtain ⟨m, hm, hget⟩ := List.mem_iff_getElem.mp hs
+  have hd : (laneGapSegments p base rev runs (gapOf p i)).getD m default = s := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm, Option.getD_some, hget]
+  have hm' : m < (jogGap (laneGapSegments p base rev runs (gapOf p i))).length := by
+    rw [jogGap_length]
+    exact hm
+  refine ⟨_, getD_mem_of_lt hm', ?_⟩
+  rw [(jogGap_getD hm).1, hd]
+  exact he
 
 end Elegant.Layered.RouteImpl
 
@@ -96,9 +107,10 @@ namespace Elegant.Layered.RouteImpl
 
 theorem retained_ports {p : Proper} {base : Routing} {rev : List Bool}
     {runs : List ReversedLane} {x : List Int} {layers : List (List Nat)}
-    (hb : route p layers x = .ok base) {i : Nat} {s : RoutingSegment}
-    (hm : s ∈ laneGapSegments p base rev runs (gapOf p i)) (he : i ∈ s.edges) :
-    s.sourceX = base.sourceRun.getD i 0 ∧ s.targetX = base.targetX.getD i 0 := by
+    (hb : route p layers x = .ok base) {g i : Nat} {s : RoutingSegment}
+    (hm : s ∈ laneGapSegments p base rev runs g) (he : i ∈ s.edges) :
+    gapOf p i = g ∧ i < p.edges.length ∧ s.tail = (edgeAt p i).tail ∧
+      s.sourceX = base.sourceRun.getD i 0 ∧ s.targetX = base.targetX.getD i 0 := by
   unfold laneGapSegments at hm
   rcases List.mem_append.mp hm with hf | hl
   · unfold forwardGapSegments at hf
@@ -109,11 +121,14 @@ theorem retained_ports {p : Proper} {base : Routing} {rev : List Bool}
     have hei := (List.mem_filter.mp he).1
     have hki : segKey p i = k := by
       simpa [buildSegment] using (List.mem_filter.mp hei).2
-    have hi : i < p.edges.length := by
-      have h := (List.mem_filter.mp hei).1
-      exact List.mem_range.mp (List.mem_filter.mp h).1
+    have hgi := List.mem_filter.mp (List.mem_filter.mp hei).1
+    have hi : i < p.edges.length := List.mem_range.mp hgi.1
+    have hg : gapOf p i = g := by simpa using hgi.2
+    subst hg
     subst k
-    exact buildSegment_ports (route_keyConst hb).2.2 (route_keyConst hb).2.1 hi
+    obtain ⟨hs1, hs2⟩ :=
+      buildSegment_ports (route_keyConst hb).2.2 (route_keyConst hb).2.1 hi
+    exact ⟨rfl, hi, rfl, hs1, hs2⟩
   · simp only [List.mem_flatMap, List.mem_append] at hl
     obtain ⟨run, _, hs⟩ := hl
     rcases hs with hs | hs <;> split at hs <;> simp_all [laneSegment]
@@ -145,29 +160,97 @@ theorem forward_mid_bounds {slot rankGap : Int} {p : Proper}
   have hm := forward_retained (base := base)
     (runs := plannedLanes slot p base x rev widths) hi hrev
   apply lane_mid_bounds_of_retained hi hg hslot hhalf hstep hm
-  let raw := laneGapSegments p base rev (plannedLanes slot p base x rev widths) (gapOf p i)
-  have hex : ∃ s ∈ raw, s.edges.contains i = true := by
+  let segs := laneGapSegments p base rev (plannedLanes slot p base x rev widths) (gapOf p i)
+  have hex : ∃ s ∈ jogGap segs, s.edges.contains i = true := by
     obtain ⟨s, hs, he⟩ := hm
     exact ⟨s, hs, by simpa using he⟩
   have hj := List.findIdx_lt_length_of_exists hex
   have hf := List.findIdx?_eq_some_of_exists hex
   have hp := List.findIdx_getElem (w := hj)
-  have ee : raw.getD (raw.findIdx fun s => s.edges.contains i) default =
-      raw[raw.findIdx fun s => s.edges.contains i] := by
+  have ee : (jogGap segs).getD ((jogGap segs).findIdx fun s => s.edges.contains i) default =
+      (jogGap segs)[(jogGap segs).findIdx fun s => s.edges.contains i] := by
     simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
-  have he : i ∈ (raw.getD (raw.findIdx fun s => s.edges.contains i) default).edges := by
-    rw [ee]; simpa using hp
-  have hm' : raw.getD (raw.findIdx fun s => s.edges.contains i) default ∈ raw := by
-    rw [ee]; exact List.getElem_mem hj
-  have pr := retained_ports hb hm' he
+  have hJ : ((jogGap segs).findIdx fun s => s.edges.contains i) < segs.length := by
+    rw [← jogGap_length]
+    exact hj
+  obtain ⟨hje, _, hjt, _⟩ := jogGap_getD hJ
+  have he : i ∈ (segs.getD ((jogGap segs).findIdx fun s => s.edges.contains i) default).edges := by
+    rw [← hje, ee]
+    simpa using hp
+  have pr := retained_ports hb (getD_mem_of_lt hJ) he
+  have hrun := lane_run_eq (base := base) (reversed := rev)
+    (runs := plannedLanes slot p base x rev widths) hi hf
   rw [hf]
   simp only [Option.getD_some]
-  rw [segStraight_false, pr.1, pr.2]
+  rw [segStraight_false, ← hrun, hjt, pr.2.2.2.2]
   exact hne
 
 end Elegant.Layered.RouteImpl
 
 namespace Elegant.Layered.RouteImpl
+
+theorem forward_run_cases {slot : Int} {p : Proper} {layers : List (List Nat)} {x : List Int}
+    {rev : List Bool} {widths : List Int} {lr : LaneRouting}
+    (hr : routeWithLanes slot p layers x rev widths = .ok lr) {i : Nat}
+    (hi : i < p.edges.length) (hrev : rev.getD (edgeAt p i).original false = false) :
+    (frameKind p (edgeAt p i).tail ≠ -2 ∧
+        xAt x (edgeAt p i).tail - Int.fdiv (nodeW p (edgeAt p i).tail) 2 ≤ runOf lr.routing i ∧
+        runOf lr.routing i ≤ xAt x (edgeAt p i).tail - Int.fdiv (nodeW p (edgeAt p i).tail) 2 +
+          nodeW p (edgeAt p i).tail) ∨
+      (frameKind p (edgeAt p i).tail = -2 ∧
+        runOf lr.routing i = xAt x (edgeAt p i).tail - Int.fdiv (nodeW p (edgeAt p i).tail) 2) := by
+  obtain ⟨base, hb, _, rfl⟩ := routeWithLanes_spec hr
+  have hm := forward_retained (base := base)
+    (runs := plannedLanes slot p base x rev widths) hi hrev
+  let segs := laneGapSegments p base rev (plannedLanes slot p base x rev widths) (gapOf p i)
+  have hex : ∃ s ∈ jogGap segs, s.edges.contains i = true := by
+    obtain ⟨s, hs, he⟩ := hm
+    exact ⟨s, hs, by simpa using he⟩
+  have hj := List.findIdx_lt_length_of_exists hex
+  have hf := List.findIdx?_eq_some_of_exists hex
+  have hp := List.findIdx_getElem (w := hj)
+  have ee : (jogGap segs).getD ((jogGap segs).findIdx fun s => s.edges.contains i) default =
+      (jogGap segs)[(jogGap segs).findIdx fun s => s.edges.contains i] := by
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
+  have hJ : ((jogGap segs).findIdx fun s => s.edges.contains i) < segs.length := by
+    rw [← jogGap_length]
+    exact hj
+  obtain ⟨hje, _, _, hsrc⟩ := jogGap_getD hJ
+  have he : i ∈ (segs.getD ((jogGap segs).findIdx fun s => s.edges.contains i) default).edges := by
+    rw [← hje, ee]
+    simpa using hp
+  obtain ⟨_, _, ht0, hs0, _⟩ := retained_ports hb (getD_mem_of_lt hJ) he
+  rw [lane_run_eq (base := base) (reversed := rev)
+    (runs := plannedLanes slot p base x rev widths) hi hf]
+  have hr0 := run_ranges hb hi
+  unfold runOf at hr0
+  rcases hsrc with hsame | ⟨k, hk, hke, hkt, hkne, hkv⟩
+  · rw [hsame, hs0]
+    rcases run_cases hb hi with ⟨h1, _⟩ | ⟨h1, h2⟩
+    · exact Or.inl ⟨h1, hr0⟩
+    · exact Or.inr ⟨h1, h2⟩
+  · obtain ⟨e, hke'⟩ := List.exists_mem_of_ne_nil _ hke
+    obtain ⟨_, hel, htk, hsk, _⟩ := retained_ports hb (getD_mem_of_lt hk) hke'
+    have hte : (edgeAt p e).tail = (edgeAt p i).tail := by rw [← htk, hkt, ht0]
+    have hre := run_ranges hb hel
+    unfold runOf at hre
+    rw [hte] at hre
+    have hne : base.sourceRun.getD e 0 ≠ base.sourceRun.getD i 0 := by
+      rw [← hsk, ← hs0]
+      exact hkne
+    rw [hkv, hs0, hsk]
+    refine Or.inl ⟨fun hfr => ?_, ?_⟩
+    · rcases run_cases hb hi with ⟨h1, _⟩ | ⟨_, h2⟩
+      · exact h1 hfr
+      · rcases run_cases hb hel with ⟨h1, _⟩ | ⟨_, h3⟩
+        · rw [hte] at h1
+          exact h1 hfr
+        · rw [hte] at h3
+          unfold runOf at h2 h3
+          exact hne (by rw [h2, h3])
+    · rw [Int.fdiv_eq_ediv_of_nonneg (base.sourceRun.getD i 0 + base.sourceRun.getD e 0)
+        (by decide)]
+      omega
 
 theorem forward_piece_pairs {slot gap : Int} {rankGap : Nat → Int} {p : Proper}
     {layers : List (List Nat)} {x y top : List Int} {rev : List Bool}
@@ -188,15 +271,7 @@ theorem forward_piece_pairs {slot gap : Int} {rankGap : Nat → Int} {p : Proper
   have pr := port_ranges hb hi
   have hs : lr.routing.sourceX = base.sourceX := by rw [heq]; rfl
   have htgt : lr.routing.targetX = base.targetX := by rw [heq]; rfl
-  have hrunr : lr.routing.sourceRun = base.sourceRun := by rw [heq]; rfl
-  have hrn : runOf lr.routing i = runOf base i := by unfold runOf; rw [hrunr]
-  have hrun : (frameKind p (edgeAt p i).tail ≠ -2 ∧
-        runOf lr.routing i = lr.routing.sourceX.getD i 0) ∨
-      (frameKind p (edgeAt p i).tail = -2 ∧
-        runOf lr.routing i = xAt x (edgeAt p i).tail -
-          Int.fdiv (nodeW p (edgeAt p i).tail) 2) := by
-    rw [hrn, hs]
-    exact run_cases hb hi
+  have hrun := forward_run_cases hr hi hrev
   rw [← hs, ← htgt] at pr
   have hrk' : (routeGeo p layers x y top).rk (edgeAt p i).head =
       (routeGeo p layers x y top).rk (edgeAt p i).tail + 1 := by

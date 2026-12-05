@@ -346,3 +346,41 @@ func TestFanSlotOrder(t *testing.T) {
 		})
 	}
 }
+
+func openOverlap(a1, a2, b1, b2 int32) bool {
+	return max(min(a1, a2), min(b1, b2)) < min(max(a1, a2), max(b1, b2))
+}
+
+func collinearStretch(a, b, c, d geom.Point) bool {
+	if a.X == b.X && c.X == d.X && a.X == c.X {
+		return openOverlap(a.Y, b.Y, c.Y, d.Y)
+	}
+	return a.Y == b.Y && c.Y == d.Y && a.Y == c.Y && openOverlap(a.X, b.X, c.X, d.X)
+}
+
+func sharedStretch(p, q []geom.Point) bool {
+	for i := 1; i < len(p); i++ {
+		for j := 1; j < len(q); j++ {
+			if collinearStretch(p[i-1], p[i], q[j-1], q[j]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestRouteBreaksColumnCycle(t *testing.T) {
+	p, l := handProper(t, 4, [][2]int32{{0, 2}, {0, 3}, {1, 2}, {1, 3}})
+	c := routeWith(t, p, l, []int32{0, 4000, 0, 4000}, nil)
+	for _, route := range c.routes {
+		checkRoute(t, c, route)
+		tail := c.p.Chains[route.Original][0]
+		left := c.x[tail] - c.p.Nodes[tail].W/2
+		if run := route.Points[1]; run.Y == route.Points[0].Y && (run.X < left || run.X > left+c.p.Nodes[tail].W) {
+			t.Fatalf("route %v leaves its tail's bottom edge", route)
+		}
+	}
+	if sharedStretch(c.routes[1].Points, c.routes[2].Points) {
+		t.Fatalf("crossing routes %v and %v share a stretch", c.routes[1].Points, c.routes[2].Points)
+	}
+}

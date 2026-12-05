@@ -197,6 +197,7 @@ fn compound_gutter_uses_frame_edge_not_border_centre() -> Result<(), Box<dyn std
         source_x: vec![20],
         target_x: vec![30],
         segment: vec![0],
+        source_run: Vec::new(),
     };
     gutters::number(
         &[Cluster {

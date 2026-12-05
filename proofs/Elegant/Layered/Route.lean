@@ -1523,13 +1523,13 @@ theorem bottomEdge_hseg_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {u v : Nat} (
     geo_omega
 
 theorem run_vseg_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t v : Nat} (ht : t < n)
-    (hv : v < n) (hne : v ≠ t) (hrk : G.rk v = G.rk t) (hpos : 0 < G.hv v) {sx run : Int}
-    (hsx : G.left t ≤ sx ∧ sx ≤ G.left t + G.wid t)
-    (hrun : (G.bd t ≠ -2 ∧ run = sx) ∨ (G.bd t = -2 ∧ run = G.left t)) (ya yb : Int) :
+    (hv : v < n) (hne : v ≠ t) (hrk : G.rk v = G.rk t) (hpos : 0 < G.hv v) {run : Int}
+    (hrun : (G.bd t ≠ -2 ∧ G.left t ≤ run ∧ run ≤ G.left t + G.wid t) ∨
+      (G.bd t = -2 ∧ run = G.left t)) (ya yb : Int) :
     Polyline.segMisses ⟨run, ya⟩ ⟨run, yb⟩ (G.rect v) := by
   have nf := hG.nonframe hv hpos
-  rcases hrun with ⟨hnt, rfl⟩ | ⟨hbt, rfl⟩
-  · exact range_miss (hG.range_apart ht hv hrk.symm (Ne.symm hne) hnt hpos) hsx hsx
+  rcases hrun with ⟨hnt, hr⟩ | ⟨hbt, rfl⟩
+  · exact range_miss (hG.range_apart ht hv hrk.symm (Ne.symm hne) hnt hpos) hr hr
   · rcases hG.top_clear t v ht hv hbt hrk hne nf.1 nf.2 hpos with h | h
     · apply miss_right
       geo_omega
@@ -1559,7 +1559,8 @@ theorem junction_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {d v : Nat} (hd : d 
 theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t < n)
     (hh : h < n) (hv : v < n) (hrk : G.rk h = G.rk t + 1) (hvt : v ≠ t) (hvh : v ≠ h)
     (hpos : 0 < G.hv v) {sx run tx : Int} (hsx : G.left t ≤ sx ∧ sx ≤ G.left t + G.wid t)
-    (hrun : (G.bd t ≠ -2 ∧ run = sx) ∨ (G.bd t = -2 ∧ run = G.left t))
+    (hrun : (G.bd t ≠ -2 ∧ G.left t ≤ run ∧ run ≤ G.left t + G.wid t) ∨
+      (G.bd t = -2 ∧ run = G.left t))
     (htx : G.left h ≤ tx ∧ tx ≤ G.left h + G.wid h) {pc : List Point}
     (hpc : (pc = [⟨sx, if G.bd t = -2 then G.yv t else G.yv t + G.hv t⟩,
         ⟨run, if G.bd t = -2 then G.yv t else G.yv t + G.hv t⟩, ⟨tx, G.yv h⟩] ∧ run = tx) ∨
@@ -1600,8 +1601,8 @@ theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t <
   have hstep := hG.mono (G.rk t) (G.rk h) (by omega) hKh
   have hrunr : G.left t ≤ run ∧ run ≤ G.left t + G.wid t := by
     have hw := hG.wid_nn t ht
-    rcases hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · exact hsx
+    rcases hrun with ⟨_, hr⟩ | ⟨_, rfl⟩
+    · exact hr
     · omega
   have s1 := bottomEdge_hseg_miss hG ht hv hvt hpos hsx hrunr
   rw [hrk] at bh hH1 hstep
@@ -1612,7 +1613,7 @@ theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t <
     · exact ⟨s1, miss_below (by geo_omega), trivial⟩
     · exact ⟨s1, miss_below (by geo_omega), miss_below (by geo_omega),
         miss_below (by geo_omega), trivial⟩
-  · have s2 := run_vseg_miss hG ht hv hvt c hpos hsx hrun
+  · have s2 := run_vseg_miss hG ht hv hvt c hpos hrun
     rw [c] at bv
     rcases hpc with ⟨rfl, hs⟩ | ⟨mid, hm1, hm2, rfl⟩
     · subst hs
@@ -2199,7 +2200,8 @@ theorem piece_pairs {slot gap : Int} {rankGap : Nat → Int} {p : Proper} {layer
   have hc := pieceOf_cases hpc
   have key := piece_miss (G := routeGeo p layers x y top) hG ht hh hv hrk' (Ne.symm hvt)
     (Ne.symm hvh) hvpos (sx := r.sourceX.getD i 0) (run := runOf r i)
-    (tx := r.targetX.getD i 0) ⟨pr.1, pr.2.1⟩ (run_cases hr hi)
+    (tx := r.targetX.getD i 0) ⟨pr.1, pr.2.1⟩
+    ((run_cases hr hi).imp (fun h => ⟨h.1, run_ranges hr hi⟩) id)
     ⟨pr.2.2.1, pr.2.2.2⟩ (pc := pc) (by
       rcases hc with ⟨h1, h2⟩ | ⟨h1, h2⟩
       · refine Or.inl ⟨?_, h2⟩
@@ -2701,14 +2703,237 @@ def laneGapSegments (p : Proper) (base : Routing) (reversed : List Bool)
     (if run.sourceGap = gap then [laneSegment p run.original 0 run.sourceX run.lane] else []) ++
     (if run.targetGap = gap then [laneSegment p run.original 1 run.targetRun run.lane] else [])
 
+def columnCycle (segs : List RoutingSegment) (k : Nat) : Bool :=
+  (List.range segs.length).any fun j =>
+    j != k && slotAbove (segs.getD k default) (segs.getD j default) &&
+      slotAbove (segs.getD j default) (segs.getD k default)
+
+def columnFree (segs : List RoutingSegment) (c : Int) : Bool :=
+  segs.all fun s => s.sourceX != c && s.targetX != c
+
+def jogNeighbour (sources : List Int) (segs : List RoutingSegment) (k : Nat) (left : Bool) :
+    Int :=
+  (List.range segs.length).foldl (fun n i =>
+    if !(segs.getD i default).edges.isEmpty &&
+        (segs.getD i default).tail == (segs.getD k default).tail &&
+        (left && decide (sources.getD i 0 < sources.getD k 0) &&
+            (n == sources.getD k 0 || decide (n < sources.getD i 0)) ||
+          !left && decide (sources.getD k 0 < sources.getD i 0) &&
+            (n == sources.getD k 0 || decide (sources.getD i 0 < n)))
+    then sources.getD i 0 else n) (sources.getD k 0)
+
+def jogAt (segs : List RoutingSegment) (own n : Int) : Option Int :=
+  if Int.fdiv (own + n) 2 ≠ own ∧ Int.fdiv (own + n) 2 ≠ n ∧
+      columnFree segs (Int.fdiv (own + n) 2) = true then
+    some (Int.fdiv (own + n) 2)
+  else none
+
+def jogColumn (sources : List Int) (segs : List RoutingSegment) (k : Nat) : Option Int :=
+  match jogAt segs (sources.getD k 0)
+      (jogNeighbour sources segs k !(decide (sources.getD k 0 < (segs.getD k default).targetX))) with
+  | some c => some c
+  | none => jogAt segs (sources.getD k 0)
+      (jogNeighbour sources segs k (decide (sources.getD k 0 < (segs.getD k default).targetX)))
+
+def jogStep (sources : List Int) (segs : List RoutingSegment) (k : Nat) : List RoutingSegment :=
+  if columnCycle segs k then
+    match jogColumn sources segs k with
+    | some c => segs.set k { segs.getD k default with sourceX := c }
+    | none => segs
+  else segs
+
+def jogOrder (segs : List RoutingSegment) : List Nat :=
+  ((List.range segs.length).filter fun k => !(segs.getD k default).edges.isEmpty).mergeSort
+    fun a b => decide (segBefore segs b a)
+
+def jogGap (segs : List RoutingSegment) : List RoutingSegment :=
+  (jogOrder segs).foldl (jogStep (segs.map (·.sourceX))) segs
+
+def segmentRun (segs : List RoutingSegment) (i : Nat) (run : Int) : Int :=
+  match segs.findIdx? (fun s => s.edges.contains i) with
+  | some j => (segs.getD j default).sourceX
+  | none => run
+
 def assembleLaneRouting (p : Proper) (base : Routing) (reversed : List Bool)
     (runs : List ReversedLane) : LaneRouting :=
-  let raw := laneGapSegments p base reversed runs
+  let raw := fun gap => jogGap (laneGapSegments p base reversed runs gap)
   { routing := { base with
       gaps := (List.range base.gaps.length).map fun gap => numberGap (raw gap)
+      sourceRun := (List.range p.edges.length).map fun i =>
+        segmentRun (raw (gapOf p i)) i (base.sourceRun.getD i 0)
       segment := (List.range p.edges.length).map fun i =>
         ((raw (gapOf p i)).findIdx? fun s => s.edges.contains i).getD 0 }
     runs := runs }
+
+theorem jog_foldl {α β : Type} (P : α → Prop) (f : α → β → α) :
+    ∀ (l : List β) (a : α), P a → (∀ b ∈ l, ∀ c, P c → P (f c b)) → P (l.foldl f a)
+  | [], _, ha, _ => ha
+  | b :: l, a, ha, hf =>
+    jog_foldl P f l (f a b) (hf b (by simp) a ha) (fun b' hb' => hf b' (by simp [hb']))
+
+theorem getD_mem_of_lt {l : List RoutingSegment} {m : Nat} (hm : m < l.length) :
+    l.getD m default ∈ l := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm, Option.getD_some]
+  exact List.getElem_mem hm
+
+theorem jogNeighbour_cases (sources : List Int) (segs : List RoutingSegment) (k : Nat)
+    (left : Bool) :
+    jogNeighbour sources segs k left = sources.getD k 0 ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD k default).tail ∧
+        jogNeighbour sources segs k left = sources.getD i 0 := by
+  unfold jogNeighbour
+  refine jog_foldl (fun n => n = sources.getD k 0 ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD k default).tail ∧ n = sources.getD i 0)
+    _ _ _ (Or.inl rfl) ?_
+  intro i hi n hn
+  split
+  · next h =>
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+      beq_iff_eq] at h
+    exact Or.inr ⟨i, List.mem_range.mp hi, h.1.1, h.1.2, rfl⟩
+  · exact hn
+
+theorem jogAt_some {segs : List RoutingSegment} {own n c : Int} (h : jogAt segs own n = some c) :
+    c = Int.fdiv (own + n) 2 ∧ c ≠ own ∧ c ≠ n := by
+  unfold jogAt at h
+  split at h
+  · next hc =>
+    simp only [Option.some.injEq] at h
+    subst h
+    exact ⟨rfl, hc.1, hc.2.1⟩
+  · cases h
+
+theorem jogColumn_spec {sources : List Int} {segs : List RoutingSegment} {k : Nat} {c : Int}
+    (h : jogColumn sources segs k = some c) :
+    ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+      (segs.getD i default).tail = (segs.getD k default).tail ∧
+      sources.getD i 0 ≠ sources.getD k 0 ∧
+      c = Int.fdiv (sources.getD k 0 + sources.getD i 0) 2 := by
+  have hside : ∃ left, c = Int.fdiv (sources.getD k 0 + jogNeighbour sources segs k left) 2 ∧
+      c ≠ sources.getD k 0 := by
+    unfold jogColumn at h
+    split at h
+    · next c' hc =>
+      simp only [Option.some.injEq] at h
+      subst h
+      exact ⟨_, (jogAt_some hc).1, (jogAt_some hc).2.1⟩
+    · exact ⟨_, (jogAt_some h).1, (jogAt_some h).2.1⟩
+  obtain ⟨left, hc, hown⟩ := hside
+  rcases jogNeighbour_cases sources segs k left with he | ⟨i, hi, hed, ht, he⟩
+  · rw [he, Int.fdiv_eq_ediv_of_nonneg _ (by decide)] at hc
+    exact (hown (by omega)).elim
+  · rw [he] at hc
+    refine ⟨i, hi, hed, ht, fun heq => ?_, hc⟩
+    rw [heq, Int.fdiv_eq_ediv_of_nonneg _ (by decide)] at hc
+    exact hown (by omega)
+
+def JogShape (segs cur : List RoutingSegment) : Prop :=
+  cur.length = segs.length ∧ ∀ m, m < segs.length → ∃ c,
+    cur.getD m default = { segs.getD m default with sourceX := c } ∧
+    (c = (segs.getD m default).sourceX ∨
+      ((segs.getD m default).edges ≠ [] ∧ ∃ i, i < segs.length ∧
+        (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD m default).tail ∧
+        (segs.getD i default).sourceX ≠ (segs.getD m default).sourceX ∧
+        c = Int.fdiv ((segs.getD m default).sourceX + (segs.getD i default).sourceX) 2))
+
+theorem sources_getD {segs : List RoutingSegment} {m : Nat} (hm : m < segs.length) :
+    (segs.map (·.sourceX)).getD m 0 = (segs.getD m default).sourceX := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm]
+
+theorem jogStep_shape {segs cur : List RoutingSegment} {k : Nat} (hk : k < segs.length)
+    (hfw : (segs.getD k default).edges ≠ []) (h : JogShape segs cur) :
+    JogShape segs (jogStep (segs.map (·.sourceX)) cur k) := by
+  unfold jogStep
+  split
+  · split
+    · next c hc =>
+      obtain ⟨i, hi, hie, hit, hne, hcv⟩ := jogColumn_spec hc
+      obtain ⟨hlen, hall⟩ := h
+      have hi' : i < segs.length := by omega
+      obtain ⟨ci, hci, _⟩ := hall i hi'
+      obtain ⟨ck, hck, _⟩ := hall k hk
+      simp only [hci, hck] at hie hit
+      rw [sources_getD hi', sources_getD hk] at hne hcv
+      refine ⟨by rw [List.length_set, hlen], fun m hm => ?_⟩
+      have hkc : k < cur.length := by omega
+      by_cases hkm : k = m
+      · subst hkm
+        refine ⟨c, ?_, Or.inr ⟨hfw, i, hi', hie, hit, hne, hcv⟩⟩
+        rw [List.getD_eq_getElem?_getD, List.getElem?_set_self hkc, Option.getD_some, hck]
+      · obtain ⟨cm, hcm, hprop⟩ := hall m hm
+        refine ⟨cm, ?_, hprop⟩
+        rw [← hcm, List.getD_eq_getElem?_getD, List.getElem?_set_ne hkm,
+          ← List.getD_eq_getElem?_getD]
+    · exact h
+  · exact h
+
+theorem mem_jogOrder {segs : List RoutingSegment} {k : Nat} (h : k ∈ jogOrder segs) :
+    k < segs.length ∧ (segs.getD k default).edges ≠ [] := by
+  unfold jogOrder at h
+  rw [List.mem_mergeSort] at h
+  simp only [List.mem_filter, List.mem_range, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff] at h
+  exact h
+
+theorem jogGap_shape (segs : List RoutingSegment) : JogShape segs (jogGap segs) := by
+  unfold jogGap
+  refine jog_foldl (JogShape segs) _ _ _
+    ⟨rfl, fun m _ => ⟨(segs.getD m default).sourceX, rfl, Or.inl rfl⟩⟩ ?_
+  intro k hk cur hcur
+  obtain ⟨hkl, hfw⟩ := mem_jogOrder hk
+  exact jogStep_shape hkl hfw hcur
+
+theorem jogGap_length (segs : List RoutingSegment) : (jogGap segs).length = segs.length :=
+  (jogGap_shape segs).1
+
+theorem jogGap_getD {segs : List RoutingSegment} {m : Nat} (hm : m < segs.length) :
+    ((jogGap segs).getD m default).edges = (segs.getD m default).edges ∧
+    ((jogGap segs).getD m default).tail = (segs.getD m default).tail ∧
+    ((jogGap segs).getD m default).targetX = (segs.getD m default).targetX ∧
+    (((jogGap segs).getD m default).sourceX = (segs.getD m default).sourceX ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD m default).tail ∧
+        (segs.getD i default).sourceX ≠ (segs.getD m default).sourceX ∧
+        ((jogGap segs).getD m default).sourceX =
+          Int.fdiv ((segs.getD m default).sourceX + (segs.getD i default).sourceX) 2) := by
+  obtain ⟨c, hc, hcase⟩ := (jogGap_shape segs).2 m hm
+  rw [hc]
+  refine ⟨rfl, rfl, rfl, ?_⟩
+  rcases hcase with h | ⟨_, h⟩
+  · exact Or.inl h
+  · exact Or.inr h
+
+theorem jogGap_lane {segs : List RoutingSegment} {k : Nat} {s : RoutingSegment}
+    (hk : segs[k]? = some s) (he : s.edges = []) : (jogGap segs)[k]? = some s := by
+  have hlt : k < segs.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hd : segs.getD k default = s := by simp [List.getD_eq_getElem?_getD, hk]
+  obtain ⟨c, hc, hcase⟩ := (jogGap_shape segs).2 k hlt
+  rw [hd] at hc hcase
+  have hcs : c = s.sourceX := by
+    rcases hcase with h | ⟨hne, _⟩
+    · exact h
+    · exact absurd he hne
+  have hl : k < (jogGap segs).length := by rw [jogGap_length]; exact hlt
+  have hg : (jogGap segs)[k]? = some ((jogGap segs).getD k default) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some]
+  rw [hg, hc, hcs]
+
+theorem lane_run_eq {p : Proper} {base : Routing} {reversed : List Bool}
+    {runs : List ReversedLane} {i j : Nat} (hi : i < p.edges.length)
+    (hf : (jogGap (laneGapSegments p base reversed runs (gapOf p i))).findIdx?
+      (fun s => s.edges.contains i) = some j) :
+    runOf (assembleLaneRouting p base reversed runs).routing i =
+      ((jogGap (laneGapSegments p base reversed runs (gapOf p i))).getD j default).sourceX := by
+  have h : (assembleLaneRouting p base reversed runs).routing.sourceRun.getD i 0 =
+      segmentRun (jogGap (laneGapSegments p base reversed runs (gapOf p i))) i
+        (base.sourceRun.getD i 0) :=
+    getD_map_range _ _ _ hi _
+  unfold runOf
+  rw [h]
+  simp only [segmentRun, hf]
 
 def routeWithLanes (slot : Int) (p : Proper) (layers : List (List Nat)) (x : List Int)
     (reversed : List Bool) (labelWidths : List Int) : Except LayoutError LaneRouting :=

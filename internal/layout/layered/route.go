@@ -235,6 +235,96 @@ func numberRoutingGap(gap *RoutingGap) {
 	}
 }
 
+func columnCycle(segments []RoutingSegment, k int) bool {
+	for j := range segments {
+		if j != k && slotAbove(segments[k], segments[j]) && slotAbove(segments[j], segments[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+func freeColumn(segments []RoutingSegment, c int32) bool {
+	for _, s := range segments {
+		if s.SourceX == c || s.TargetX == c {
+			return false
+		}
+	}
+	return true
+}
+
+func tailNeighbours(sources []int32, segments []RoutingSegment, k int) (left, right int32) {
+	own, tail := sources[k], segments[k].Tail
+	left, right = own, own
+	for i, s := range segments {
+		if len(s.Edges) == 0 || s.Tail != tail {
+			continue
+		}
+		if x := sources[i]; x < own && (left == own || x > left) {
+			left = x
+		} else if x > own && (right == own || x < right) {
+			right = x
+		}
+	}
+	return left, right
+}
+
+func jogColumn(sources []int32, segments []RoutingSegment, k int) (int32, bool) {
+	own := sources[k]
+	left, right := tailNeighbours(sources, segments, k)
+	sides := [2]int32{left, right}
+	if segments[k].TargetX > own {
+		sides = [2]int32{right, left}
+	}
+	for _, n := range sides {
+		c := int32(geom.FloorDiv(int64(own)+int64(n), 2))
+		if c != own && c != n && freeColumn(segments, c) {
+			return c, true
+		}
+	}
+	return 0, false
+}
+
+func anyColumnCycle(segments []RoutingSegment) bool {
+	for k := range segments {
+		if len(segments[k].Edges) > 0 && columnCycle(segments, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func jogRoutingGap(r *Routing, gap *RoutingGap) {
+	segments := gap.Segments
+	if !anyColumnCycle(segments) {
+		return
+	}
+	sources := make([]int32, len(segments))
+	order := make([]int, 0, len(segments))
+	for k, s := range segments {
+		sources[k] = s.SourceX
+		if len(s.Edges) > 0 {
+			order = append(order, k)
+		}
+	}
+	slices.SortFunc(order, func(a, b int) int {
+		return cmp.Or(segmentOrder(segments[b], segments[a]), cmp.Compare(b, a))
+	})
+	for _, k := range order {
+		if !columnCycle(segments, k) {
+			continue
+		}
+		c, ok := jogColumn(sources, segments, k)
+		if !ok {
+			continue
+		}
+		segments[k].SourceX = c
+		for _, e := range segments[k].Edges {
+			setSourceRun(r, int(e), c)
+		}
+	}
+}
+
 func Route(p *Proper, layers [][]int32, x []int32) (*Routing, error) {
 	if _, err := coordinateLayers(p, layers); err != nil {
 		return nil, err
@@ -262,6 +352,7 @@ func Route(p *Proper, layers [][]int32, x []int32) (*Routing, error) {
 		return nil, err
 	}
 	for i := range r.Gaps {
+		jogRoutingGap(r, &r.Gaps[i])
 		numberRoutingGap(&r.Gaps[i])
 	}
 	return r, nil

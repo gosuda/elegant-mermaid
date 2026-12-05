@@ -26,6 +26,7 @@ pub struct Routing {
     pub source_x: Vec<i32>,
     pub target_x: Vec<i32>,
     pub segment: Vec<usize>,
+    pub source_run: Vec<i32>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EdgeRoute {
@@ -160,6 +161,74 @@ pub(crate) fn number_gap(g: &mut RoutingGap) -> Result<(), LayoutError> {
     }
     Ok(())
 }
+fn column_cycle(segments: &[RoutingSegment], k: usize) -> bool {
+    segments
+        .iter()
+        .enumerate()
+        .any(|(j, s)| j != k && slot_above(&segments[k], s) && slot_above(s, &segments[k]))
+}
+fn free_column(segments: &[RoutingSegment], c: i32) -> bool {
+    segments.iter().all(|s| s.source_x != c && s.target_x != c)
+}
+fn jog_column(
+    sources: &[i32],
+    segments: &[RoutingSegment],
+    k: usize,
+) -> Result<Option<i32>, LayoutError> {
+    let own = sources[k];
+    let tail = segments[k].tail;
+    let (mut left, mut right) = (own, own);
+    for (s, &x) in segments.iter().zip(sources) {
+        if s.edges.is_empty() || s.tail != tail {
+            continue;
+        }
+        if x < own && (left == own || x > left) {
+            left = x;
+        } else if x > own && (right == own || x < right) {
+            right = x;
+        }
+    }
+    let sides = if segments[k].target_x > own {
+        [right, left]
+    } else {
+        [left, right]
+    };
+    for n in sides {
+        let c = narrow(crate::geom::floor_div(i64::from(own) + i64::from(n), 2))?;
+        if c != own && c != n && free_column(segments, c) {
+            return Ok(Some(c));
+        }
+    }
+    Ok(None)
+}
+pub(crate) fn jog_gap(r: &mut Routing, gap: usize) -> Result<(), LayoutError> {
+    let segments = &r.gaps[gap].segments;
+    if !(0..segments.len()).any(|k| !segments[k].edges.is_empty() && column_cycle(segments, k)) {
+        return Ok(());
+    }
+    let sources: Vec<i32> = segments.iter().map(|s| s.source_x).collect();
+    let mut order: Vec<usize> = (0..segments.len())
+        .filter(|&k| !segments[k].edges.is_empty())
+        .collect();
+    order.sort_by_key(|&k| std::cmp::Reverse(arc_key(&segments[k], k)));
+    for k in order {
+        if !column_cycle(&r.gaps[gap].segments, k) {
+            continue;
+        }
+        let Some(c) = jog_column(&sources, &r.gaps[gap].segments, k)? else {
+            continue;
+        };
+        if r.source_run.is_empty() {
+            r.source_run.clone_from(&r.source_x);
+        }
+        let segment = &mut r.gaps[gap].segments[k];
+        segment.source_x = c;
+        for &e in &segment.edges {
+            r.source_run[e] = c;
+        }
+    }
+    Ok(())
+}
 pub fn route(p: &Proper, layers: &[Vec<usize>], x: &[i32]) -> Result<Routing, LayoutError> {
     route_selected(p, layers, x, &[])
 }
@@ -180,6 +249,7 @@ pub fn route_selected(
         source_x: vec![0; p.edges.len()],
         target_x: vec![0; p.edges.len()],
         segment: vec![usize::MAX; p.edges.len()],
+        source_run: Vec::new(),
     };
     let mut incoming = vec![Vec::new(); p.nodes.len()];
     let mut outgoing = vec![Vec::new(); p.nodes.len()];
@@ -246,6 +316,7 @@ pub fn route_points(
         || r.source_x.len() != p.edges.len()
         || r.target_x.len() != p.edges.len()
         || r.segment.len() != p.edges.len()
+        || !(r.source_run.is_empty() || r.source_run.len() == p.edges.len())
     {
         return Err(LayoutError::Domain);
     }
@@ -288,7 +359,12 @@ pub fn route_points(
                 }
             }
         }
-        let mut points = vec![a];
+        let run = if r.source_run.is_empty() {
+            a.x
+        } else {
+            r.source_run[i]
+        };
+        let mut points = vec![a, Point { x: run, y: a.y }];
         let rank = usize::try_from(p.rank[e.tail]).map_err(|_| LayoutError::Domain)?;
         let segment = r
             .gaps
@@ -302,7 +378,7 @@ pub fn route_points(
             let mid = narrow(
                 i64::from(rank_top[rank]) + i64::from(h[rank]) + offset + i64::from(d.slot) / 2,
             )?;
-            points.push(Point { x: a.x, y: mid });
+            points.push(Point { x: run, y: mid });
             points.push(Point { x: b.x, y: mid });
         }
         points.push(b);

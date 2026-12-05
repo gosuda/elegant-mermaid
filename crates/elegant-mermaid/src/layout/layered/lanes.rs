@@ -76,8 +76,9 @@ pub fn number(
         .unwrap_or(0);
     let mut lanes = Vec::new();
     collect_lanes(&mut lanes, input, r, all, (right, max_label))?;
-    for gap in &mut r.gaps {
-        route::number_gap(gap)?;
+    for gap in 0..r.gaps.len() {
+        route::jog_gap(r, gap)?;
+        route::number_gap(&mut r.gaps[gap])?;
     }
     Ok(lanes)
 }
