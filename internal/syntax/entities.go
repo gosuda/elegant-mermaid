@@ -8,9 +8,10 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 )
 
-// LiteralMark is written by DecodeEntities before each decoded character that the
-// styled-label reader could read as syntax; the reader shows the character after it as
-// text and drops the mark.
+// LiteralMark is written by DecodeEntities before each character that the styled-label
+// reader could read as syntax although it came from decoding: a decoded syntax
+// character, and the `<` of a break tag that holds a decoded character. The reader shows
+// the character after it as text and drops the mark.
 const LiteralMark = '\uFDD0'
 
 const literalMark = string(LiteralMark)
@@ -26,19 +27,19 @@ func DecodeEntities(text string) string {
 	}
 	var out strings.Builder
 	out.Grow(len(text))
-	var openers []int
+	var decoded []decodedSpan
 	for i := 0; i < len(text); {
-		decoded, size := referenceAt(text[i:])
+		value, size := referenceAt(text[i:])
 		switch {
 		case size > 0:
-			for _, r := range decoded {
-				if r == '<' {
-					openers = append(openers, out.Len())
-				} else if marksSyntax(r) {
+			start := out.Len()
+			for _, r := range value {
+				if marksSyntax(r) {
 					out.WriteString(literalMark)
 				}
 				out.WriteRune(r)
 			}
+			decoded = append(decoded, decodedSpan{start, out.Len()})
 			i += size
 		case strings.HasPrefix(text[i:], literalMark):
 			out.WriteString(literalMark + literalMark)
@@ -48,23 +49,38 @@ func DecodeEntities(text string) string {
 			i++
 		}
 	}
-	return markBreakTags(out.String(), openers)
+	return markBreakTags(out.String(), decoded)
 }
+
+type decodedSpan struct{ start, end int }
 
 func marksSyntax(r rune) bool {
 	return r == '*' || r == '_' || r == '$' || r == '\\' || r == LiteralMark
 }
 
-func markBreakTags(text string, openers []int) string {
+// markBreakTags marks the `<` of each break tag that overlaps a decoded span. Upstream
+// parses tags before it decodes, so an entity form never completes a break tag there.
+func markBreakTags(text string, decoded []decodedSpan) string {
 	var out strings.Builder
-	last, marked := 0, false
-	for _, at := range openers {
-		if !startsBreakTag(text[at:]) {
+	last, next, marked := 0, 0, false
+	for at := 0; next < len(decoded); at++ {
+		offset := strings.IndexByte(text[at:], '<')
+		if offset < 0 {
+			break
+		}
+		at += offset
+		size := breakTagSize(text[at:])
+		if size == 0 {
 			continue
 		}
-		out.WriteString(text[last:at])
-		out.WriteString(literalMark)
-		last, marked = at, true
+		for next < len(decoded) && decoded[next].end <= at {
+			next++
+		}
+		if next < len(decoded) && decoded[next].start < at+size {
+			out.WriteString(text[last:at])
+			out.WriteString(literalMark)
+			last, marked = at, true
+		}
 	}
 	if !marked {
 		return text
@@ -73,13 +89,13 @@ func markBreakTags(text string, openers []int) string {
 	return out.String()
 }
 
-func startsBreakTag(text string) bool {
+func breakTagSize(text string) int {
 	for _, tag := range []string{"<br>", "<br/>", "<br />"} {
 		if len(text) >= len(tag) && strings.EqualFold(text[:len(tag)], tag) {
-			return true
+			return len(tag)
 		}
 	}
-	return false
+	return 0
 }
 
 // PlainText drops each LiteralMark and keeps the character after it, for text that

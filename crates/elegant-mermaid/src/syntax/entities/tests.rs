@@ -40,6 +40,12 @@ fn decode_entities_cases() {
             "\u{fdd0}<br>x \u{fdd0}<br/>y \u{fdd0}<BR />z",
         ),
         (
+            "A<br&gt;B A<&#98;r>B A<#98;r>B A<b&#114;/>B A<br &#47;>B A<BR#62;B",
+            "A\u{fdd0}<br>B A\u{fdd0}<br>B A\u{fdd0}<br>B A\u{fdd0}<br/>B A\u{fdd0}<br />B A\u{fdd0}<BR>B",
+        ),
+        ("#42;<br>&amp;<br/>", "\u{fdd0}*<br>&<br/>"),
+        ("$#36;x$$ *#42;y**", "$\u{fdd0}$x$$ *\u{fdd0}*y**"),
+        (
             "&lt;b&gt; &lt;&lt;interface&gt;&gt; &lt;",
             "<b> <<interface>> <",
         ),

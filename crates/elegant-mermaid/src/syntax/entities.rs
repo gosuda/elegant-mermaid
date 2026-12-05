@@ -3,13 +3,17 @@
 //! their characters in one left-to-right pass, a decoded character is never read again,
 //! and [`LITERAL_MARK`] keeps a decoded character from acting as label syntax.
 
-/// Written before each decoded character that the styled-label reader could read as
-/// syntax; the reader shows the character after it as text and drops the mark.
+use std::ops::Range;
+
+/// Written before each character that the styled-label reader could read as syntax
+/// although it came from decoding: a decoded syntax character, and the `<` of a break tag
+/// that holds a decoded character. The reader shows the character after it as text and
+/// drops the mark.
 pub(crate) const LITERAL_MARK: char = '\u{FDD0}';
 
 pub(crate) fn decode_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut openers = Vec::new();
+    let mut decoded = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find(['#', '&', LITERAL_MARK]) {
         let (plain, tail) = rest.split_at(at);
@@ -22,14 +26,14 @@ pub(crate) fn decode_entities(text: &str) -> String {
         }
         match reference(tail) {
             Some((size, value)) => {
+                let start = out.len();
                 for character in value.chars() {
-                    if character == '<' {
-                        openers.push(out.len());
-                    } else if marks_syntax(character) {
+                    if marks_syntax(character) {
                         out.push(LITERAL_MARK);
                     }
                     out.push(character);
                 }
+                decoded.push(start..out.len());
                 rest = tail.get(size..).unwrap_or("");
             }
             None => {
@@ -39,19 +43,31 @@ pub(crate) fn decode_entities(text: &str) -> String {
         }
     }
     out.push_str(rest);
-    mark_break_tags(out, &openers)
+    mark_break_tags(out, &decoded)
 }
 
 fn marks_syntax(character: char) -> bool {
     matches!(character, '*' | '_' | '$' | '\\' | LITERAL_MARK)
 }
 
-fn mark_break_tags(text: String, openers: &[usize]) -> String {
-    let breaks: Vec<usize> = openers
-        .iter()
-        .copied()
-        .filter(|&at| text.get(at..).is_some_and(starts_break_tag))
-        .collect();
+/// Marks the `<` of each break tag that overlaps a decoded span. Upstream parses tags
+/// before it decodes, so an entity form never completes a break tag there.
+fn mark_break_tags(text: String, decoded: &[Range<usize>]) -> String {
+    let mut spans = decoded.iter().peekable();
+    let mut breaks = Vec::new();
+    for (at, _) in text.match_indices('<') {
+        while spans.next_if(|span| span.end <= at).is_some() {}
+        let Some(span) = spans.peek() else {
+            break;
+        };
+        if text
+            .get(at..)
+            .and_then(break_tag_size)
+            .is_some_and(|size| span.start < at + size)
+        {
+            breaks.push(at);
+        }
+    }
     if breaks.is_empty() {
         return text;
     }
@@ -66,10 +82,11 @@ fn mark_break_tags(text: String, openers: &[usize]) -> String {
     out
 }
 
-fn starts_break_tag(text: &str) -> bool {
-    ["<br>", "<br/>", "<br />"].iter().any(|tag| {
+fn break_tag_size(text: &str) -> Option<usize> {
+    ["<br>", "<br/>", "<br />"].iter().find_map(|tag| {
         text.get(..tag.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(tag))
+            .filter(|head| head.eq_ignore_ascii_case(tag))
+            .map(|_| tag.len())
     })
 }
 
