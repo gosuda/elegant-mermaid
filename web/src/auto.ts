@@ -46,11 +46,13 @@ const selector = script?.getAttribute('data-emd-selector') ?? SELECTOR;
 /** The attributes that can change whether an element matches the selector. */
 const MATCH_ATTRIBUTES = ['class', 'id', ...(selector.match(/(?<=\[\s*)[\w-]+/g) ?? [])];
 /**
- * Whether a host could change what the selector matches. Only sibling combinators and pseudo-classes, such as
- * `:last-child`, `:has()`, or `:empty`, look at siblings, descendants, or state; without them a selector reads only an
- * element's own attributes and its ancestors, which a host never changes because it is an empty sibling.
+ * Whether the selector reads structure: a sibling combinator or a pseudo-class, such as `:last-child`, `:has()`, or
+ * `:empty`. Without them a selector reads only an element's own attributes and its ancestors. A host, an empty sibling,
+ * cannot change those, and the page changes them only through the attribute or the inserted subtree that a mutation
+ * record names. With them, any change in the page and any host can change what matches, so each pass takes the hosts
+ * out and searches every root that the script serves.
  */
-const HOSTS_VISIBLE = /[+~:]/.test(selector);
+const STRUCTURAL = /[+~:]/.test(selector);
 /** Hides the element right in front of each host, so the script hides a block without changing it. */
 const HIDE = new CSSStyleSheet();
 HIDE.replaceSync(':has(+ div.emd-diagram[data-emd-state]) { display: none !important; }');
@@ -60,6 +62,8 @@ const blocks = new WeakMap<Node, Block>();
 const hosts = new WeakSet<Node>();
 /** Every block that has not been released. */
 const live = new Set<Block>();
+/** The document and every shadow root that `run` was given, which a pass searches when the selector reads structure. */
+const served = new Set<Document | ShadowRoot>();
 const observer = new MutationObserver((records) => reconcile(records, [], []));
 let ready: Promise<unknown> | null = null;
 
@@ -296,22 +300,23 @@ function collect(records: Iterable<MutationRecord>, roots: Set<ParentNode>, touc
 }
 
 /**
- * Brings the blocks in line with the page as authored. When hosts could change what the selector matches, the pass
- * first takes every host out of the page. It releases every block that no longer fits, adopts each standing match
- * without a block among the searched subtrees and the elements of released blocks, puts every host right after its
- * outer element, drops the mutation records of its own changes, and renders the touched blocks again if their source or
- * options changed.
+ * Brings the blocks in line with the page as authored. When the selector reads structure, the pass takes every host
+ * out of the page and searches every served root; otherwise it searches the subtrees that the mutations name. It
+ * releases every block that no longer fits, adopts each standing match without a block among the searched elements and
+ * the elements of released blocks, puts every host right after its outer element, drops the mutation records of its
+ * own changes, and renders the touched blocks again if their source or options changed.
  */
 function reconcile(
   records: readonly MutationRecord[],
   searched: Iterable<ParentNode>,
   rendered: Iterable<Block>,
 ): void {
-  const roots = new Set(searched);
+  const changed = new Set(searched);
   const touched = new Set(rendered);
-  collect(records, roots, touched);
-  collect(observer.takeRecords(), roots, touched);
-  if (HOSTS_VISIBLE) {
+  collect(records, changed, touched);
+  collect(observer.takeRecords(), changed, touched);
+  const roots: Iterable<ParentNode> = STRUCTURAL ? served : changed;
+  if (STRUCTURAL) {
     for (const block of live) {
       block.host.remove();
     }
@@ -351,6 +356,10 @@ function reconcile(
 
 /** Renders every block in `root` that is not rendered yet; blocks added to the document later render by themselves. */
 export function run(root: ParentNode = document): void {
+  const tree = root instanceof Node ? root.getRootNode() : null;
+  if (tree instanceof Document || tree instanceof ShadowRoot) {
+    served.add(tree);
+  }
   reconcile([], [root], []);
 }
 

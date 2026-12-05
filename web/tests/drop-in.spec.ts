@@ -45,8 +45,11 @@ function churn(page: Page): Promise<number> {
 
 const FENCE = '<pre id="block">flowchart LR\n  A --&gt; B\n</pre>';
 
-/** Custom selectors that each match `#block` in `html`, and a page change after which `#block` no longer matches. */
-const SELECTOR_CASES: readonly { selector: string; html: string; leave: () => void }[] = [
+/**
+ * Custom selectors that each match `#block` in `html`, a page change after which `#block` no longer matches, and a page
+ * change after which it matches again; most changes touch another element, so only a search of the page finds them.
+ */
+const SELECTOR_CASES: readonly { selector: string; html: string; leave: () => void; enter: () => void }[] = [
   {
     selector: 'main > pre',
     html: `<main>${FENCE}</main>`,
@@ -55,6 +58,7 @@ const SELECTOR_CASES: readonly { selector: string; html: string; leave: () => vo
       document.querySelector('main')?.append(section);
       section.append(...document.querySelectorAll('#block'));
     },
+    enter: () => document.querySelector('main')?.append(...document.querySelectorAll('#block')),
   },
   {
     selector: 'main > pre, main > div',
@@ -64,46 +68,91 @@ const SELECTOR_CASES: readonly { selector: string; html: string; leave: () => vo
       document.querySelector('main')?.append(section);
       section.append(...document.querySelectorAll('#block'));
     },
+    enter: () => document.querySelector('main')?.append(...document.querySelectorAll('#block')),
   },
   {
     selector: 'main > pre:last-child',
     html: `<main>${FENCE}</main>`,
-    leave: () => document.querySelector('main')?.append(document.createElement('p')),
+    leave: () => {
+      const extra = document.createElement('p');
+      extra.id = 'extra';
+      document.querySelector('main')?.append(extra);
+    },
+    enter: () => document.getElementById('extra')?.remove(),
   },
   {
     selector: 'pre:nth-child(2)',
     html: `<main><h2>Title</h2>${FENCE}</main>`,
-    leave: () => document.querySelector('main')?.prepend(document.createElement('p')),
+    leave: () => {
+      const extra = document.createElement('p');
+      extra.id = 'extra';
+      document.querySelector('main')?.prepend(extra);
+    },
+    enter: () => document.getElementById('extra')?.remove(),
   },
   {
     selector: 'pre:only-child',
     html: `<main>${FENCE}</main>`,
-    leave: () => document.querySelector('main')?.append(document.createElement('p')),
+    leave: () => {
+      const extra = document.createElement('p');
+      extra.id = 'extra';
+      document.querySelector('main')?.append(extra);
+    },
+    enter: () => document.getElementById('extra')?.remove(),
   },
   {
     selector: 'h2 + pre',
     html: `<main><h2>Title</h2>${FENCE}</main>`,
-    leave: () => document.querySelector('h2')?.after(document.createElement('p')),
+    leave: () => {
+      const extra = document.createElement('p');
+      extra.id = 'extra';
+      document.querySelector('h2')?.after(extra);
+    },
+    enter: () => document.getElementById('extra')?.remove(),
   },
   {
     selector: 'h2 ~ pre',
     html: `<main><h2>Title</h2>${FENCE}</main>`,
     leave: () => document.getElementById('block')?.after(...document.querySelectorAll('h2')),
+    enter: () => document.getElementById('block')?.before(...document.querySelectorAll('h2')),
   },
   {
     selector: 'main:has(> pre) > pre',
     html: `<main>${FENCE}</main>`,
     leave: () => document.body.append(...document.querySelectorAll('#block')),
+    enter: () => document.querySelector('main')?.append(...document.querySelectorAll('#block')),
   },
   {
     selector: 'main:not(:has(div)) > pre',
     html: `<main>${FENCE}</main>`,
-    leave: () => document.querySelector('main')?.append(document.createElement('div')),
+    leave: () => {
+      const extra = document.createElement('div');
+      extra.id = 'extra';
+      document.querySelector('main')?.append(extra);
+    },
+    enter: () => document.getElementById('extra')?.remove(),
   },
   {
     selector: 'pre:not(:last-child)',
-    html: `<main>${FENCE}<p>After</p></main>`,
-    leave: () => document.querySelector('main > p')?.remove(),
+    html: `<main>${FENCE}<p id="extra">After</p></main>`,
+    leave: () => document.getElementById('extra')?.remove(),
+    enter: () => {
+      const extra = document.createElement('p');
+      extra.id = 'extra';
+      document.querySelector('main')?.append(extra);
+    },
+  },
+  {
+    selector: '.on pre',
+    html: `<main class="on">${FENCE}</main>`,
+    leave: () => document.querySelector('main')?.classList.remove('on'),
+    enter: () => document.querySelector('main')?.classList.add('on'),
+  },
+  {
+    selector: 'main:has(.on) > pre',
+    html: `<main><span class="on"></span>${FENCE}</main>`,
+    leave: () => document.querySelector('span')?.classList.remove('on'),
+    enter: () => document.querySelector('span')?.classList.add('on'),
   },
 ];
 
@@ -477,8 +526,8 @@ test.describe('the drop-in script', () => {
     expect(await svgStyle(block)).toContain('.emd-bg{fill:#0d1117}');
   });
 
-  for (const { selector, html, leave } of SELECTOR_CASES) {
-    test(`settles with the selector ${selector} and releases when the page stops matching it`, async ({ page }) => {
+  for (const { selector, html, leave, enter } of SELECTOR_CASES) {
+    test(`settles with the selector ${selector} and follows the page in and out of a match`, async ({ page }) => {
       await page.goto('tests/fixtures/selector.html');
       await page.evaluate(
         ([body, chosen]) => {
@@ -501,6 +550,11 @@ test.describe('the drop-in script', () => {
       await page.evaluate(leave);
       await expect(hosts).toHaveCount(0);
       await expect(page.locator('#block')).toBeVisible();
+      expect(await churn(page)).toBe(0);
+      await page.evaluate(enter);
+      await expect(host(page, 'block').locator('svg title')).toHaveText('Mermaid flowchart diagram');
+      await expect(hosts).toHaveCount(1);
+      await expect(page.locator('#block')).toBeHidden();
       expect(await churn(page)).toBe(0);
     });
   }
