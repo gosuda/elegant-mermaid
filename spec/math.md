@@ -9,9 +9,10 @@ This file fixes the styled Markdown runs inside labels and the TeX subset that a
 - math-03: `**text**` MUST be a bold run with the weight 600 advances. [just parity]
 - math-04: `*text*` and `_text_` MUST be italic runs with the weight 400 advances. [just parity]
 - math-05: `<br>`, `<br/>`, and `<br />`, compared case-insensitively, MUST force a line break. [just parity]
-- math-06: A backslash before an ASCII punctuation character MUST stand for that character, as in `\*`, `\_`, `\\`, and `\$`. [just parity]
+- math-06: A backslash MUST stand for the next character only when that character opens a construct of this reader: `*`, `_`, `$`, or a `<` that starts an accepted break tag, as in `\*`, `\_`, `\$`, and `\<br>`. Every other backslash MUST stay literal text, so `\\`, `\(`, `\.`, and `C:\dir\` keep each backslash, as upstream Mermaid shows them in a label. Inside a math span a backslash before ASCII punctuation MUST stay with that character, so `\$` and `\\` MUST NOT end the span. [just parity]
 - math-07: Emphasis MUST NOT nest; an opener MUST close at the next identical delimiter on the same line; an unclosed opener MUST stay literal; and a `_` between two alphanumeric scalars MUST stay literal. Alphanumeric MUST be the union of `Alphabetic` and general categories `Nd`, `Nl`, and `No` from the pinned Unicode files in `spec/data/unicode/`; runtime Unicode tables MUST NOT determine this classification. [just parity]
-- math-08: Code spans, links, images, headings, list markers, other HTML tags, and entities MUST stay literal text, and entities MUST NOT be decoded. [just parity]
+- math-08: Code spans, links, images, headings, list markers, other HTML tags, and entities MUST stay literal text, and this reader MUST NOT decode entities, because the model stage decodes them once under preprocessing-119. [just parity]
+- math-34: U+FDD0, the literal mark of preprocessing-181, followed by a character MUST stand for that character as text, and the mark MUST NOT be shown; a mark at the end of the label MUST show nothing. A marked character MUST NOT open, close, or end emphasis, a line break, an escape, or a math span, and a `$$` span whose formula holds a mark MUST NOT be a math span, so its text stays literal. [just parity]
 
 ## Math spans
 

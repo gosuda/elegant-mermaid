@@ -25,7 +25,7 @@ func indexLinks(links []interaction.OwnerLink) map[linkKey]anchor {
 func (a anchor) open() string {
 	out := "<a href='" + escape(a.URL) + "'>\n"
 	if a.HasTooltip {
-		out += "<title>" + escape(a.Tooltip) + "</title>\n"
+		out += "<title>" + escapeDecoded(a.Tooltip) + "</title>\n"
 	}
 	return out
 }

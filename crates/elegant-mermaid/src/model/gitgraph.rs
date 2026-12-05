@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::diag::Diagnostic;
 use crate::source::Span;
 use crate::syntax::config_value::ConfigValue;
+use crate::syntax::entities::decode_entities as decode;
 use crate::syntax::gitgraph::ast::{
     Branch as BranchNode, Checkout, CherryPicking, Commit as CommitNode, Merge, Metadata, Start,
     Statement, StatementKind, Value,
@@ -130,7 +131,7 @@ fn commit_type(value: Option<&Value>) -> CommitType {
 }
 
 fn values(tags: &[Value]) -> Vec<String> {
-    tags.iter().map(|tag| tag.text.clone()).collect()
+    tags.iter().map(|tag| decode(&tag.text)).collect()
 }
 
 impl Resolver {
@@ -188,7 +189,7 @@ impl Resolver {
 
     fn metadata(&mut self, node: &Metadata) {
         match node.field {
-            "title" => self.model.title.clone_from(&node.value),
+            "title" => self.model.title = decode(&node.value),
             "accTitle" => self.model.acc_title.clone_from(&node.value),
             _ => self.model.acc_descr.clone_from(&node.value),
         }
@@ -266,7 +267,7 @@ impl Resolver {
         commit.commit_type = commit_type(node.commit_type.as_ref());
         commit.tags = values(&node.tags);
         if let Some(message) = &node.message {
-            commit.message.clone_from(&message.text);
+            commit.message = decode(&message.text);
         }
         self.identify(commit, node.id.as_ref(), node.keyword);
     }
@@ -493,7 +494,7 @@ fn pick_tag(picked: &Commit, parent: Option<&Value>) -> String {
     {
         tag.push_str(&format!("|parent:{}", parent.text));
     }
-    tag
+    decode(&tag)
 }
 
 #[cfg(test)]

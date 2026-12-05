@@ -161,3 +161,14 @@ func TestUnsafeClicksWarnEvenWhenSupersededAndKeepLiteralLinks(t *testing.T) {
 		require.Empty(t, d.Fixes)
 	}
 }
+
+func TestDescriptionsAndNotesDecodeEntities(t *testing.T) {
+	src := "stateDiagram-v2\nstate \"A #35; B\" as S1\nS1 --> S2\nnote right of S1\nline #quot;x#quot; #35;\nend note\nstyle S1 fill:#quot;,color:blue\n"
+	m, ds := resolved(t, src)
+	require.Empty(t, ds)
+	require.Equal(t, "S1", m.States[0].ID)
+	require.Equal(t, "A # B", m.States[0].Descriptions[0].Value)
+	require.Len(t, m.Notes, 1)
+	require.Equal(t, "line \"x\" #", m.Notes[0].Text.Value)
+	require.Equal(t, "fill:#quot", m.States[0].Styles[0].Value)
+}

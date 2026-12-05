@@ -3,7 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     diag::{Diagnostic, Severity},
     source::Span,
-    syntax::state::{ast::*, lexer::Token},
+    syntax::{
+        entities::decode_entities,
+        state::{ast::*, lexer::Token},
+    },
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,7 +308,7 @@ impl Resolver {
             .trim();
         if !value.is_empty() {
             self.model.states[state].descriptions.push(Text {
-                value: value.into(),
+                value: decode_entities(value),
                 span: token.span,
             });
         }
@@ -337,7 +340,7 @@ impl Resolver {
                     from,
                     to,
                     label: description.as_ref().map(|token| Text {
-                        value: token.text.trim().trim_start_matches(':').trim().into(),
+                        value: decode_entities(token.text.trim().trim_start_matches(':').trim()),
                         span: token.span,
                     }),
                     span: statement.span,
@@ -382,7 +385,10 @@ impl Resolver {
                 self.model.notes.push(Note {
                     target: index,
                     position: position.value.replace('_', " "),
-                    text: text(value),
+                    text: Text {
+                        value: decode_entities(value.text.trim()),
+                        span: value.span,
+                    },
                     span: statement.span,
                     target_span: target.span,
                     position_span: position.span,
@@ -525,7 +531,7 @@ impl Resolver {
         {
             let start = id.span.start + id.text.find(':').map_or(0, |at| at + 1);
             self.model.states[index].descriptions.push(Text {
-                value: value.trim().into(),
+                value: decode_entities(value.trim()),
                 span: Span {
                     start,
                     end: start + value.len(),

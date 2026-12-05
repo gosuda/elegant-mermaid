@@ -82,18 +82,24 @@ fn mermaid_entity_follows_the_upstream_token() {
 
 #[test]
 fn entity_decodes_matches_the_renderer() {
-    for (name, want) in [
-        ("quot", true),
-        ("9829", true),
-        ("35", true),
-        ("infin", true),
-        ("foo", false),
-        ("x41", false),
-        ("0", false),
-        ("99999999", false),
-        ("55296", false),
+    for (code, want) in [
+        ("#quot;", true),
+        ("#9829;", true),
+        ("#35;", true),
+        ("#infin;", true),
+        ("&quot;", true),
+        ("&#35;", true),
+        ("&#x23;", true),
+        ("#foo;", false),
+        ("#x41;", false),
+        ("#0;", false),
+        ("#99999999;", false),
+        ("#55296;", false),
+        ("&foo;", false),
+        ("&#0;", false),
+        ("&#xD800;", false),
     ] {
-        assert_eq!(entity_decodes(name), want, "{name}");
+        assert_eq!(entity_decodes(code), want, "{code}");
     }
 }
 

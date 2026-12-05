@@ -367,3 +367,14 @@ fn entities_notes_and_gwt_create_nothing() {
     assert_eq!(model.frames.len(), 1);
     assert!(model.relations.is_empty());
 }
+
+#[test]
+fn payload_decodes_entities() {
+    let (model, _, _) = resolved("eventmodeling\ntf 01 ui A { a: #35; b #quot;c }\n");
+    assert!(model.frames[0].has_data);
+    assert_eq!(model.frames[0].name, "01");
+    assert_eq!(model.frames[0].data, " a: # b \"c");
+    let (model, _, _) = resolved("eventmodeling\ntf 01 ui A [[D]]\ndata D {\n x: #35;y\n}\n");
+    assert!(model.frames[0].has_data);
+    assert_eq!(model.frames[0].data, " x: #y\n");
+}

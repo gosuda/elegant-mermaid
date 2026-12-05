@@ -7,6 +7,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/c4"
 )
 
@@ -214,6 +215,7 @@ func (m *Model) element(call callRef, parent string) {
 	signature := elementSignature(call.name)
 	defaultTextFields(&element.Fields, signature)
 	applyOptional(call.attrs, 2, signature, &element.Fields)
+	decodeDisplayFields(element.Fields)
 	syncLabel(&element.Label, element.Fields)
 	if index >= 0 {
 		m.Elements[index] = element
@@ -259,6 +261,7 @@ func (m *Model) boundary(statement *syn.BoundaryStatement, parent string) (strin
 	}
 	boundary.Fields = withoutName(boundary.Fields, "label")
 	boundaryFields(call, &boundary.Fields)
+	decodeDisplayFields(boundary.Fields)
 	syncLabel(&boundary.Label, boundary.Fields)
 	if index >= 0 {
 		m.Boundaries[index] = boundary
@@ -310,6 +313,7 @@ func (m *Model) relation(call callRef) {
 	signature := []string{"techn", "descr", "sprite", "tags", "link"}
 	defaultTextFields(&relation.Fields, signature)
 	applyOptional(call.attrs, offset+3, signature, &relation.Fields)
+	decodeDisplayFields(relation.Fields)
 	syncLabel(&relation.Label, relation.Fields)
 	if index >= 0 {
 		m.Relations[index] = relation
@@ -410,6 +414,7 @@ func (m *Model) layoutHint(attrs *syn.Attributes) {
 
 func newElement(call callRef, parent string, alias Text) Element {
 	label, _ := positional(call.attrs, 1)
+	label.Value = syntax.DecodeEntities(label.Value)
 	return Element{
 		ID:         alias.Value,
 		AliasSpan:  alias.Span,
@@ -425,6 +430,7 @@ func newElement(call callRef, parent string, alias Text) Element {
 
 func newBoundary(call callRef, parent string, alias Text) Boundary {
 	label, _ := positional(call.attrs, 1)
+	label.Value = syntax.DecodeEntities(label.Value)
 	return Boundary{
 		ID:         alias.Value,
 		AliasSpan:  alias.Span,
@@ -443,6 +449,7 @@ func newRelation(call callRef, from, to, label Text) Relation {
 	if macroName == "RelIndex" {
 		macroName = "Rel"
 	}
+	label.Value = syntax.DecodeEntities(label.Value)
 	return Relation{
 		From:       from,
 		To:         to,
@@ -593,6 +600,15 @@ func withoutName(fields []Field, name string) []Field {
 		}
 	}
 	return out
+}
+
+func decodeDisplayFields(fields []Field) {
+	for i := range fields {
+		switch fields[i].Name {
+		case "label", "techn", "descr", "type":
+			fields[i].Value.Value = syntax.DecodeEntities(fields[i].Value.Value)
+		}
+	}
 }
 
 func syncLabel(label *Text, fields []Field) {

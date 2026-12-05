@@ -176,6 +176,7 @@ styleComponent = WORD | PLAIN_STRING | NUMBER | HASH_COLOR | CSS_IDENTIFIER | CS
 - usecase-38: Stereotypes MUST retain trimmed text; accessibility statements MUST set the title or description with later values winning; the last direction MUST win, `TD` MUST normalize to `TB`, and an absent direction MUST be `TB`. [just parity]
 - usecase-39: Text MUST wrap at `usecase.wrapping_width` 120 px / 15 cells; ellipse width MUST be at least `usecase.min_node_width` 120 px / 15 cells; actor glyphs with captions MUST have no minimum width. [just parity]
 - usecase-40: `usecase.node_spacing` 50 px, `usecase.rank_spacing` 50 px, and `usecase.diagram_padding` 20 px MUST replace layered `node_gap`, `rank_gap`, and `canvas_margin`; under the cell profile they MUST take those Layered keys' cell values, as specified in `spec/layout/layered.md`. [just parity]
+- usecase-45: Model resolution MUST decode entity codes by the entity rule of `spec/preprocessing.md` in node labels, stereotypes, edge labels, and note text, and MUST NOT decode node or edge ids, class names, style values, or accessibility values, because upstream `Diagram.fromText` encodes entities for every kind. [just parity]
 
 ## Diagnostics
 

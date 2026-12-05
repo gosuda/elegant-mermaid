@@ -3,6 +3,9 @@ package measure
 import (
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 )
 
 type Line struct {
@@ -14,7 +17,7 @@ type Line struct {
 func Wrap(s string, target int32, m Metric) ([]Line, error) {
 	lines := make([]Line, 0, len(s)/8+1)
 	for _, part := range splitForced(s) {
-		partLines, err := wrapPart(part.text, target, m)
+		partLines, err := wrapPart(syntax.PlainText(part.text), target, m)
 		if err != nil {
 			return nil, err
 		}
@@ -42,32 +45,22 @@ func splitForced(s string) []part {
 }
 
 func findForced(s string) (int, string, bool) {
-	best, token := -1, ""
-	for i := range 3 {
-		var candidate string
-		switch i {
-		case 0:
-			candidate = "<br>"
-		case 1:
-			candidate = "<br/>"
-		case 2:
-			candidate = "<br />"
+	mark := string(syntax.LiteralMark)
+	for at := 0; at < len(s); {
+		if strings.HasPrefix(s[at:], mark) {
+			at += len(mark)
+			_, size := utf8.DecodeRuneInString(s[at:])
+			at += size
+			continue
 		}
-		at := indexFoldASCII(s, candidate)
-		if at >= 0 && (best < 0 || at < best) {
-			best, token = at, candidate
+		for _, token := range []string{"<br>", "<br/>", "<br />"} {
+			if at+len(token) <= len(s) && strings.EqualFold(s[at:at+len(token)], token) {
+				return at, token, true
+			}
 		}
+		at++
 	}
-	return best, token, best >= 0
-}
-
-func indexFoldASCII(s, needle string) int {
-	for at := 0; at+len(needle) <= len(s); at++ {
-		if strings.EqualFold(s[at:at+len(needle)], needle) {
-			return at
-		}
-	}
-	return -1
+	return -1, "", false
 }
 
 func appendForced(lines, partLines []Line, forced string) []Line {

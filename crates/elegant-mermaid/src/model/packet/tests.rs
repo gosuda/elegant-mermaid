@@ -254,3 +254,19 @@ fn empty_document() {
     assert_eq!(model.rows, 0);
     assert!(model.show_bits);
 }
+
+#[test]
+fn labels_decode_entities() {
+    let (model, diagnostics) = resolved(
+        "packet-beta\ntitle T #quot;itle #35;\naccTitle: A #35;cc\n0-3: \"F #35;irst #9829;\"\n4: \"S #quot;econd\"\n",
+    );
+    assert!(diagnostics.is_empty());
+    assert_eq!(model.title, "T \"itle #");
+    assert_eq!(model.acc_title, "A #35;cc");
+    assert_eq!(model.fields.len(), 2);
+    assert_eq!(model.fields[0].label, "F #irst \u{2665}");
+    assert_eq!(model.fields[1].label, "S \"econd");
+    assert_eq!(model.pieces.len(), 2);
+    assert_eq!(model.pieces[0].label, "F #irst \u{2665}");
+    assert_eq!(model.pieces[1].label, "S \"econd");
+}

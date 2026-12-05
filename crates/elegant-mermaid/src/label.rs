@@ -2,6 +2,7 @@
 
 use crate::r#gen::alphanumeric::ALPHANUMERIC;
 use crate::source::Span;
+use crate::syntax::entities::LITERAL_MARK;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label<'a> {
@@ -27,7 +28,7 @@ pub struct Text<'a> {
     pub bold: bool,
     pub italic: bool,
     /// Content source, excluding emphasis delimiters. For an escape this
-    /// includes the backslash; `text` borrows only the escaped punctuation.
+    /// includes the backslash; `text` borrows only the escaped character.
     pub span: Span,
 }
 
@@ -86,10 +87,42 @@ fn break_len(source: &str, at: usize) -> Option<usize> {
     })
 }
 
+/// The label escape of math-06: a backslash before `*`, `_`, `$`, or the `<`
+/// of an accepted break tag stands for that character. Any other backslash is
+/// text, as upstream Mermaid shows it.
 fn escape_len(source: &str, at: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let opener = match bytes.get(at + 1) {
+        Some(b'*' | b'_' | b'$') => true,
+        Some(b'<') => break_len(source, at + 1).is_some(),
+        _ => false,
+    };
+    (bytes.get(at) == Some(&b'\\') && opener).then_some(2)
+}
+
+/// A TeX control symbol inside a math span: a backslash before ASCII
+/// punctuation, so `\$` and `\\` never end the span.
+fn control_symbol_len(source: &str, at: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     (bytes.get(at) == Some(&b'\\') && bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation))
         .then_some(2)
+}
+
+/// A character that shows as text: an escape of math-06, or a decoded
+/// character after [`LITERAL_MARK`]. Returns where the shown character
+/// starts and where the construct ends; a mark at `end` shows nothing.
+fn literal(source: &str, at: usize, end: usize) -> Option<(usize, usize)> {
+    if let Some(len) = escape_len(source, at) {
+        return Some((at + 1, at + len));
+    }
+    let start = at + LITERAL_MARK.len_utf8();
+    source.get(at..end)?.strip_prefix(LITERAL_MARK)?;
+    let shown = source
+        .get(start..end)?
+        .chars()
+        .next()
+        .map_or(0, char::len_utf8);
+    Some((start, start + shown))
 }
 
 fn alphanumeric(value: char) -> bool {
@@ -108,7 +141,9 @@ fn intraword(source: &str, at: usize) -> bool {
 
 fn math_end(source: &str, mut at: usize, end: usize) -> Option<usize> {
     while at < end {
-        if let Some(len) = escape_len(source, at) {
+        if source[at..end].starts_with(LITERAL_MARK) {
+            return None;
+        } else if let Some(len) = control_symbol_len(source, at) {
             at += len;
         } else if source[at..end].starts_with("$$") {
             return Some(at);
@@ -124,8 +159,8 @@ fn emphasis_end(source: &str, mut at: usize, end: usize, delimiter: &str) -> Opt
         if break_len(source, at).is_some() || matches!(source.as_bytes()[at], b'\r' | b'\n') {
             return None;
         }
-        if let Some(len) = escape_len(source, at) {
-            at += len;
+        if let Some((_, after)) = literal(source, at, end) {
+            at = after;
         } else if source[at..end].starts_with("$$") {
             if let Some(close) = math_end(source, at + 2, end) {
                 at = close + 2;
@@ -172,10 +207,11 @@ fn escape<'a>(
     source: &'a str,
     plain: usize,
     span: Span,
+    shown: usize,
     style: Style,
 ) -> usize {
     plain_text(label, source, plain, span.start, style);
-    text(label, &source[span.start + 1..span.end], span, style);
+    text(label, &source[shown..span.end], span, style);
     span.end
 }
 
@@ -247,15 +283,16 @@ fn construct<'a>(
     mode: Mode,
 ) -> Option<usize> {
     let Span { start: at, end } = rest;
-    if let Some(len) = escape_len(source, at) {
+    if let Some((shown, after)) = literal(source, at, end) {
         return Some(escape(
             label,
             source,
             plain,
             Span {
                 start: at,
-                end: at + len,
+                end: after,
             },
+            shown,
             style,
         ));
     }

@@ -155,6 +155,12 @@ func resolveLabel(text string) string {
 	return syntax.DecodeEntities(out)
 }
 
+// resolveAccessibility decodes the accessible title or description. The quote rule of
+// flowchart-061 is for node and edge labels only, so the quotes stay.
+func resolveAccessibility(text string) string {
+	return syntax.DecodeEntities(strings.TrimSpace(text))
+}
+
 func labelKindOf(k syn.LabelKind) LabelKind {
 	switch k {
 	case syn.LabelString:

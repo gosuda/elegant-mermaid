@@ -212,13 +212,26 @@ func afterAmpersand(src []byte, at int) bool {
 
 func unknownEntity(b *Block, row Row) []diag.Diagnostic {
 	var out []diag.Diagnostic
+	report := func(code string, at, end int) {
+		out = append(out, diagnostic(row, withValue(row, entityPlaceholder, code), spanAt(at, end)))
+	}
 	codeBytes(b, '#', func(at int, _ sourceLine) int {
 		name, end, ok := mermaidEntity(b.Source, at)
 		if !ok || afterAmpersand(b.Source, at) {
 			return at
 		}
-		if !entityDecodes(name) && !isHexColor(name) {
-			out = append(out, diagnostic(row, withValue(row, entityPlaceholder, "#"+name+";"), spanAt(at, end)))
+		if code := "#" + name + ";"; !entityDecodes(code) && !isHexColor(name) {
+			report(code, at, end)
+		}
+		return end
+	})
+	codeBytes(b, '&', func(at int, _ sourceLine) int {
+		text, end, ok := htmlEntity(b.Source, at)
+		if !ok {
+			return at
+		}
+		if code := "&" + text + ";"; !entityDecodes(code) {
+			report(code, at, end)
 		}
 		return end
 	})
@@ -238,39 +251,35 @@ func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 
 func entityMissingSemicolon(b *Block, row Row) []diag.Diagnostic {
 	var out []diag.Diagnostic
-	codeBytes(b, '#', func(at int, ln sourceLine) int {
-		end := at + 1
-		for end < ln.end && isLetter(b.Source[end]) {
-			end++
-		}
-		if afterAmpersand(b.Source, at) || end < ln.end && (isWordByte(b.Source[end]) || b.Source[end] == ';') {
-			return at
-		}
-		name := string(b.Source[at+1 : end])
-		if slices.Contains(commonEntityNames, name) {
-			out = append(out, diagnostic(row, withValue(row, entityPlaceholder, "#"+name), spanAt(at, end)))
-		}
-		return end
-	})
-	return out
-}
-
-func stereotypeBracket(src []byte, at, end int) bool {
-	text := string(src[at:end])
-	if text != "&lt;" && text != "&gt;" {
-		return false
+	for _, opener := range []byte{'#', '&'} {
+		codeBytes(b, opener, func(at int, ln sourceLine) int {
+			end := at + 1
+			for end < ln.end && isLetter(b.Source[end]) {
+				end++
+			}
+			if afterAmpersand(b.Source, at) || end < ln.end && (isWordByte(b.Source[end]) || b.Source[end] == ';') {
+				return at
+			}
+			name := string(b.Source[at+1 : end])
+			if slices.Contains(commonEntityNames, name) {
+				out = append(out, diagnostic(row, withValue(row, entityPlaceholder, string(opener)+name), spanAt(at, end)))
+			}
+			return end
+		})
 	}
-	return hasPrefixAt(src, end, len(src), text) || at >= len(text) && string(src[at-len(text):at]) == text
+	return out
 }
 
 func htmlEntityRule(b *Block, row Row) []diag.Diagnostic {
 	var out []diag.Diagnostic
 	codeBytes(b, '&', func(at int, _ sourceLine) int {
 		text, end, ok := htmlEntity(b.Source, at)
-		if !ok || stereotypeBracket(b.Source, at, end) {
+		if !ok || text[0] != '#' {
 			return at
 		}
-		out = append(out, diagnostic(row, withValue(row, entityPlaceholder, "&"+text+";"), spanAt(at, end)))
+		if code := "&" + text + ";"; entityDecodes(code) {
+			out = append(out, diagnostic(row, withValue(row, entityPlaceholder, code), spanAt(at, end)))
+		}
 		return end
 	})
 	return out
@@ -296,6 +305,15 @@ func shapeOrArrowBackslash(src []byte, at, limit int) bool {
 	return src[at+1] == '|' && at+2 < limit && src[at+2] == '-'
 }
 
+func breakTagAt(src []byte, at, limit int) bool {
+	for _, tag := range []string{"<br>", "<br/>", "<br />"} {
+		if at+len(tag) <= limit && strings.EqualFold(string(src[at:at+len(tag)]), tag) {
+			return true
+		}
+	}
+	return false
+}
+
 func backslashEscape(b *Block, row Row) []diag.Diagnostic {
 	var out []diag.Diagnostic
 	codeBytes(b, '\\', func(at int, ln sourceLine) int {
@@ -305,7 +323,7 @@ func backslashEscape(b *Block, row Row) []diag.Diagnostic {
 		c := b.Source[at+1]
 		code, ok := backslashEntities[c]
 		switch {
-		case c == '\\':
+		case c == '\\', c == '<' && breakTagAt(b.Source, at+1, ln.end):
 			return at + 2
 		case !ok, c == '"' && quoteEscapeOwned(b.Kind), shapeOrArrowBackslash(b.Source, at, ln.end):
 			return at
@@ -338,9 +356,6 @@ func closesEntity(src []byte, from, at int) bool {
 		switch c := src[j]; {
 		case c == '#':
 			_, end, ok := mermaidEntity(src, j)
-			return ok && end == at+1
-		case c == '&':
-			_, end, ok := htmlEntity(src, j)
 			return ok && end == at+1
 		case !isWordByte(c):
 			return false

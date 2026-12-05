@@ -2,6 +2,7 @@ use crate::{
     diag::Diagnostic,
     source::Span,
     syntax::c4::{ast::*, lexer::Token},
+    syntax::entities::decode_entities,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -221,6 +222,7 @@ impl Model {
             };
         default_text_fields(&mut element.fields, signature);
         apply_optional(call.attrs, 2, signature, &mut element.fields);
+        decode_display_fields(&mut element.fields);
         sync_label(&mut element.label, &element.fields);
         if let Some(old) = index.and_then(|index| self.elements.get_mut(index)) {
             *old = element;
@@ -255,6 +257,7 @@ impl Model {
         }
         boundary.fields.retain(|field| field.name != "label");
         boundary_fields(&call, &mut boundary.fields);
+        decode_display_fields(&mut boundary.fields);
         sync_label(&mut boundary.label, &boundary.fields);
         let id = boundary.id.clone();
         if let Some(old) = index.and_then(|index| self.boundaries.get_mut(index)) {
@@ -295,6 +298,7 @@ impl Model {
         let signature = ["techn", "descr", "sprite", "tags", "link"];
         default_text_fields(&mut relation.fields, &signature);
         apply_optional(call.attrs, offset + 3, &signature, &mut relation.fields);
+        decode_display_fields(&mut relation.fields);
         sync_label(&mut relation.label, &relation.fields);
         if let Some(old) = index.and_then(|index| self.relations.get_mut(index)) {
             *old = relation;
@@ -385,7 +389,7 @@ impl Element {
             macro_span: call.macro_span,
             kind: element_kind(call.name),
             parent: parent.into(),
-            label: positional(call.attrs, 1).unwrap_or_default(),
+            label: positional(call.attrs, 1).map(decoded).unwrap_or_default(),
             fields: Vec::new(),
             styles: Vec::new(),
             attributes: attributes(call.attrs),
@@ -404,7 +408,7 @@ impl Boundary {
             macro_span: call.macro_span,
             node_type: node_type(call.name).into(),
             parent: parent.into(),
-            label: positional(call.attrs, 1).unwrap_or_default(),
+            label: positional(call.attrs, 1).map(decoded).unwrap_or_default(),
             fields: Vec::new(),
             styles: Vec::new(),
             attributes: attributes(call.attrs),
@@ -420,7 +424,7 @@ impl Relation {
         Self {
             from,
             to,
-            label,
+            label: decoded(label),
             macro_name: if call.name == "RelIndex" {
                 "Rel"
             } else {
@@ -441,6 +445,19 @@ fn text(token: &Token<'_>) -> Text {
     Text {
         value: token.text.trim().into(),
         span: token.span,
+    }
+}
+
+fn decoded(mut text: Text) -> Text {
+    text.value = decode_entities(&text.value);
+    text
+}
+
+fn decode_display_fields(fields: &mut [Field]) {
+    for field in fields.iter_mut() {
+        if matches!(field.name.as_str(), "label" | "techn" | "descr" | "type") {
+            field.value.value = decode_entities(&field.value.value);
+        }
     }
 }
 

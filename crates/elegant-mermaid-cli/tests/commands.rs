@@ -633,6 +633,11 @@ fn svg_accessibility_metadata() -> TestResult {
             "Mermaid flowchart diagram",
             Some("First &amp; &lt;second&gt;\nThird line"),
         ),
+        (
+            "accTitle: \"Route\"\naccDescr: \"Two nodes\"\n",
+            "&quot;Route&quot;",
+            Some("&quot;Two nodes&quot;"),
+        ),
     ] {
         let source = format!("flowchart LR\n{metadata}  A --> B\n");
         let output = invoke(&["render", "-e", "svg"], &source)?;

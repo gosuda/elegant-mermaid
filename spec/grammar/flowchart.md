@@ -418,7 +418,7 @@ shape-data      = SHAPE_DATA , { SHAPE_DATA } ;
 
 - flowchart-060: A node with no bracket pair MUST take the shape id `squareRect`, which is the authority result for the `square` type and for an absent type. [just parity]
 - flowchart-061: The label text of a node or an edge MUST be trimmed, and one surrounding pair of `"` MUST be removed when the text starts and ends with that byte. [just parity]
-- flowchart-062: The model stage MUST decode `#name;` and `#N;` in label text by the entity rule of `spec/preprocessing.md`, and MUST NOT decode the values of `style`, `classDef`, or `linkStyle`. [just oracle]
+- flowchart-062: The model stage MUST decode Mermaid entity codes and HTML character references in label text by the entity rule of `spec/preprocessing.md`, and MUST NOT decode the values of `style`, `classDef`, or `linkStyle`. [just oracle]
 - flowchart-063: The model stage MUST replace a line end and the spaces after it inside a quoted shape-data value with `<br/>`, and MUST keep the line ends of a block scalar unchanged. [just parity]
 - flowchart-064: The model stage MUST read a shape-data body as a config mapping: a body with no line end MUST be wrapped in `{` and `}` and read by the flow-mapping rule, and a body with a line end MUST be read as a block mapping. [just parity]
 - flowchart-065: A shape-data body that fails to parse MUST raise `config/malformed` (error) at the failing byte, and the statement MUST change no node. [just go-check]

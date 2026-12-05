@@ -4,11 +4,12 @@ use super::{Cluster, Metric, segment};
 use crate::r#gen::ideographic::IDEOGRAPHIC;
 use crate::geom::GeomError;
 use crate::source::Span;
+use crate::syntax::entities::{LITERAL_MARK, plain_text};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Line<'a> {
-    pub text: &'a str,
-    pub separator: &'a str,
+pub struct Line {
+    pub text: String,
+    pub separator: String,
     pub width: i32,
 }
 pub fn default_wrap_width(metric: Metric) -> i32 {
@@ -246,7 +247,7 @@ impl<'a> StyledWidths<'a> {
 /// One wrapped line: the plain line of `measure::wrap`, or a styled line of
 /// a label.
 pub(crate) enum WrappedLine<'a> {
-    Plain(Line<'a>),
+    Plain(Line),
     Styled(StyledLine<'a>),
 }
 
@@ -301,8 +302,8 @@ impl<'clusters, 'widths> Wrapper<'clusters, 'widths> {
     ) -> Result<WrappedLine<'widths>, GeomError> {
         match &self.widths {
             Widths::Metric { text, offsets, .. } => Ok(WrappedLine::Plain(Line {
-                text: &text[offsets[from]..offsets[end]],
-                separator: &text[offsets[end]..offsets[next]],
+                text: text[offsets[from]..offsets[end]].to_owned(),
+                separator: text[offsets[end]..offsets[next]].to_owned(),
                 width: self.width(from, end)?,
             })),
             Widths::Styled(styled) => Ok(WrappedLine::Styled(styled.line(from, end)?)),
@@ -377,45 +378,52 @@ impl<'clusters, 'widths> Wrapper<'clusters, 'widths> {
     }
 }
 fn forced(text: &str) -> Option<(usize, usize)> {
-    text.as_bytes().windows(4).enumerate().find_map(|(i, _)| {
-        ["<br>", "<br/>", "<br />"]
-            .iter()
-            .find(|tag| {
-                text.get(i..i + tag.len())
-                    .is_some_and(|s| s.eq_ignore_ascii_case(tag))
-            })
-            .map(|tag| (i, tag.len()))
-    })
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        if character == LITERAL_MARK {
+            characters.next();
+            continue;
+        }
+        let tag = ["<br>", "<br/>", "<br />"].iter().find(|tag| {
+            text.get(at..at + tag.len())
+                .is_some_and(|s| s.eq_ignore_ascii_case(tag))
+        });
+        if let Some(tag) = tag {
+            return Some((at, tag.len()));
+        }
+    }
+    None
 }
-fn wrap_all(text: &str, target: i32, metric: Metric) -> Result<Vec<WrappedLine<'_>>, GeomError> {
+fn plain_lines(part: &str, target: i32, metric: Metric) -> Result<Vec<Line>, GeomError> {
+    let plain = plain_text(part);
+    Ok(Wrapper::metric(&plain, metric)?
+        .run(target)?
+        .into_iter()
+        .filter_map(|wrapped| match wrapped {
+            WrappedLine::Plain(line) => Some(line),
+            WrappedLine::Styled(_) => None,
+        })
+        .collect())
+}
+/// Wraps text that is shown without the styled-label reader: only forced
+/// breaks that no [`LITERAL_MARK`] protects split it, and marks are dropped.
+pub fn wrap(text: &str, target: i32, metric: Metric) -> Result<Vec<Line>, GeomError> {
     let mut lines = Vec::new();
     let mut rest = text;
     while let Some((at, len)) = forced(rest) {
-        let mut part = Wrapper::metric(&rest[..at], metric)?.run(target)?;
+        let mut part = plain_lines(&rest[..at], target, metric)?;
         match part.last_mut() {
-            Some(WrappedLine::Plain(last)) => {
-                let sep_start = at - last.separator.len();
-                last.separator = &rest[sep_start..at + len];
-            }
-            _ => part.push(WrappedLine::Plain(Line {
-                text: "",
-                separator: &rest[..len],
+            Some(last) => last.separator.push_str(&rest[at..at + len]),
+            None => part.push(Line {
+                text: String::new(),
+                separator: rest[..len].to_owned(),
                 width: 0,
-            })),
+            }),
         }
         lines.extend(part);
         rest = &rest[at + len..];
     }
-    lines.extend(Wrapper::metric(rest, metric)?.run(target)?);
-    Ok(lines)
-}
-pub fn wrap(text: &str, target: i32, metric: Metric) -> Result<Vec<Line<'_>>, GeomError> {
-    let mut lines = Vec::new();
-    for wrapped in wrap_all(text, target, metric)? {
-        if let WrappedLine::Plain(line) = wrapped {
-            lines.push(line);
-        }
-    }
+    lines.extend(plain_lines(rest, target, metric)?);
     Ok(lines)
 }
 #[cfg(test)]
@@ -426,7 +434,7 @@ mod tests {
         let lines = wrap("alpha beta-gamma 日本語テキスト", 8, Metric::Cell)?;
         let got: Vec<_> = lines
             .iter()
-            .map(|l| (l.text, l.separator, l.width))
+            .map(|l| (l.text.as_str(), l.separator.as_str(), l.width))
             .collect();
         assert_eq!(
             got,
@@ -461,7 +469,10 @@ mod tests {
             }
             let target = i32::try_from(draw() % 12 + 1).unwrap_or(1);
             let lines = wrap(&text, target, Metric::Cell)?;
-            let joined: String = lines.iter().flat_map(|l| [l.text, l.separator]).collect();
+            let joined: String = lines
+                .iter()
+                .flat_map(|l| [l.text.as_str(), l.separator.as_str()])
+                .collect();
             assert_eq!(joined, text);
             let clusters = segment(&text);
             let mut boundaries = vec![0];
@@ -484,7 +495,7 @@ mod tests {
                     boundaries
                 );
                 assert!(
-                    line.width <= target || segment(line.text).len() == 1,
+                    line.width <= target || segment(&line.text).len() == 1,
                     "measure wrap properties: contract line.width <= target || segment(line.text).len() == 1 failed; observed text={:?}, target={:?}",
                     text,
                     target

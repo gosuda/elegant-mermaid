@@ -94,6 +94,7 @@ EOL = NEWLINE, { NEWLINE } | EOF ;
 - packet-29: Single-line metadata MUST trim its ends and replace every run of at least two spaces or tabs with one space; multiline descriptions MUST trim each line, collapse horizontal runs of at least two characters, and collapse consecutive CR or LF characters to one LF. [just parity]
 - packet-30: Row geometry and bit-number placement MUST remain owned by `spec/layout/grid.md`; this grammar MUST NOT choose layout coordinates. [just parity]
 - packet-31: Config classification MUST include the seven direct properties of `PacketDiagramConfig` at `config.schema.yaml:2755-2804` and the five inherited properties at `:476-525`; `layout`, `useWidth`, and `useMaxWidth` MUST be accepted and ignored, and the other listed properties MUST be honoured. [just gen-check]
+- packet-36: Field labels and the diagram title MUST decode under the entity rule of `spec/preprocessing.md`, because upstream `Diagram.fromText` encodes entities for every kind; bit numbers, ranges, counts, config values, and accessibility fields MUST NOT decode. [just parity]
 
 ## Diagnostics
 

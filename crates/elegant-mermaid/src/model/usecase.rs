@@ -6,7 +6,10 @@ use metadata::validate_node;
 use crate::{
     diag::{Diagnostic, Related},
     source::Span,
-    syntax::usecase::{ast::*, diagnostic, lexer::Token},
+    syntax::{
+        entities::decode_entities,
+        usecase::{ast::*, diagnostic, lexer::Token},
+    },
 };
 
 #[derive(Debug, Clone, Default)]
@@ -262,7 +265,10 @@ fn node(token: &Token<'_>, label: Option<&NodeLabel<'_>>, kind: Kind, span: Span
     );
     Node {
         id: identity(token),
-        label: label.map_or_else(|| content(token).into(), |label| label.text.as_ref().into()),
+        label: label.map_or_else(
+            || decode_entities(content(token)),
+            |label| decode_entities(label.text.as_ref()),
+        ),
         label_kind,
         kind,
         shape: "usecaseEllipse".into(),
@@ -293,11 +299,11 @@ fn entity(name: &EntityName<'_>, parent: &str) -> Node {
     }
     node.parent = parent.into();
     node.classes = classes(name.classes.as_ref());
-    node.stereotype = name
-        .stereotype
-        .as_ref()
-        .map_or("", |value| value.content.text.trim())
-        .into();
+    node.stereotype = decode_entities(
+        name.stereotype
+            .as_ref()
+            .map_or("", |value| value.content.text.trim()),
+    );
     node
 }
 fn explicit(name: &EntityName<'_>) -> bool {
@@ -412,7 +418,9 @@ fn solid_min_length(operator: &str) -> usize {
         .max(1)
 }
 fn edge_label(label: Option<&EdgeLabel<'_>>) -> String {
-    label.map_or("", |value| value.label.text.as_ref()).into()
+    label.map_or_else(String::new, |value| {
+        decode_entities(value.label.text.as_ref())
+    })
 }
 fn relationship_error(
     edge: &Relation,

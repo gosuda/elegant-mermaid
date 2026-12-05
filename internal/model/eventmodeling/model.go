@@ -6,6 +6,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/source"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	syn "github.com/gosuda/elegant-mermaid/internal/syntax/eventmodeling"
 )
 
@@ -160,14 +161,14 @@ func (r *resolver) nextIndex(band laneBand) int {
 func (r *resolver) payload(fields *syn.FrameFields) (bool, string) {
 	has, text := false, ""
 	if fields.DataInlineValue != nil {
-		has, text = true, unwrapPayload(fields.DataInlineValue.Text, "{")
+		has, text = true, syntax.DecodeEntities(unwrapPayload(fields.DataInlineValue.Text, "{"))
 	}
 	if fields.DataReference == nil {
 		return has, text
 	}
 	for _, entity := range r.document.DataEntities {
 		if entity.Name.Text == fields.DataReference.Text {
-			return true, unwrapPayload(normalizeLines(entity.DataBlockValue.Text), "{\n") + "\n"
+			return true, syntax.DecodeEntities(unwrapPayload(normalizeLines(entity.DataBlockValue.Text), "{\n")) + "\n"
 		}
 	}
 	return has, text

@@ -191,12 +191,14 @@ fn table_text(entity: &crate::model::er::Entity) -> String {
 fn encode_field(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     let mut characters = text.chars();
+    let mut marked = false;
     while let Some(character) = characters.next() {
-        if let Some(length) = break_length(character, characters.as_str()) {
+        if !marked && let Some(length) = break_length(character, characters.as_str()) {
             output.push_str("\\n");
             characters = characters.as_str().get(length..).unwrap_or("").chars();
             continue;
         }
+        marked = character == crate::syntax::entities::LITERAL_MARK && !marked;
         match character {
             '\\' => output.push_str("\\\\"),
             '|' => output.push_str("\\p"),

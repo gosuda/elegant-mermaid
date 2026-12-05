@@ -10,6 +10,7 @@ func TestRenderAccessibility(t *testing.T) {
 		{"fallback", "", "Mermaid flowchart diagram", ""},
 		{"inline", "accTitle: Build & deploy <pipeline>\naccDescr: Inputs & outputs <safe>\n", "Build & deploy <pipeline>", "Inputs & outputs <safe>"},
 		{"block", "accTitle: Pipeline\naccDescr {first & second <stage>}\n", "Pipeline", "first & second <stage>"},
+		{"quoted", "accTitle: \"Pipeline\"\naccDescr: \"Two nodes\"\n", "\"Pipeline\"", "\"Two nodes\""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, stderr, code := invoke(t, "flowchart LR\n"+tc.metadata+"A --> B\n", "render", "-e", "svg", "--color", "never")

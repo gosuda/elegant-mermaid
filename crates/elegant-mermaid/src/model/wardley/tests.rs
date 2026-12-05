@@ -240,7 +240,7 @@ fn title_and_accessibility() {
         ("Front", "T", "D")
     );
     let m = model("---\ntitle: Front\n---\nwardley-beta\ntitle One\ntitle Two &amp; #35;x\n");
-    assert_eq!(m.title, "Two &amp; #x");
+    assert_eq!(m.title, "Two & #x");
     let m = model("---\ntitle: Front\n---\nwardley-beta\ntitle One\ntitle\n");
     assert_eq!(m.title, "Front");
 }

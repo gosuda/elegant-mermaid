@@ -229,13 +229,34 @@ This file fixes line endings, frontmatter, directives, comments, entity decoding
 
 ## Entities
 
-- preprocessing-119: The model stage MUST decode entities when it resolves a label. [just go-check]
-- preprocessing-120: For each match of `#[A-Za-z0-9_]+;` in label text, when the inner text matches `\+?[0-9]+` and its decimal value is a Unicode scalar value other than 0, the match MUST become that scalar. [just go-check]
-- preprocessing-121: Otherwise, when `&<inner>;` is a key of `spec/data/entities.json`, the match MUST become that entry's code points. [just go-check]
-- preprocessing-122: Otherwise the match MUST stay literal text. [just go-check]
+Upstream Mermaid decodes an entity in two steps. `Diagram.fromText` calls `encodeEntities` on the source of every diagram kind before the parser runs: each `#\w+;` becomes a placeholder that holds no `#` and no `;`, so the code never acts as syntax. `cleanUpSvgCode` then writes each placeholder back as `&name;` or `&#digits;` into the SVG markup, and the browser shows the character. An HTML character reference that the author writes reaches the label as text, and `sanitizeText` passes it through DOMPurify, which decodes it. The rules below give the character that the author sees in Mermaid, in one step, for every diagram kind.
+
+- preprocessing-119: The model stage of every diagram kind MUST decode entities when it resolves a label, a title, a note, or other text that the diagram shows. Each engine MUST use its one shared decoder, `internal/syntax/entities.go` and `crates/elegant-mermaid/src/syntax/entities.rs`, and a kind MUST NOT add an entity rule of its own. [just parity]
+- preprocessing-120: The decoder MUST read the text once, from left to right. At a `#` or `&` that starts a form of the table below, it MUST replace the whole form with its characters and continue after the form. A decoded character MUST NOT start a new form, so `#35;quot;` gives `#quot;`, `&amp;quot;` gives `&quot;`, and `#38;#35;` gives `&#`. [just go-check: TestDecodeEntities]
+
+  |Form|Name or digits|Characters|
+  |---|---|---|
+  |`#` name `;`|one or more of `A-Z`, `a-z`, `0-9`, and `_`, not all digits|the code points of the key `&` name `;` in `spec/data/entities.json`|
+  |`#` digits `;`|one or more ASCII digits, base 10|the scalar with that value|
+  |`&` name `;`|one or more of `A-Z`, `a-z`, and `0-9`|the code points of the key `&` name `;`|
+  |`&#` digits `;`|one or more ASCII digits, base 10|the scalar with that value|
+  |`&#x` hex `;` or `&#X` hex `;`|one or more hexadecimal digits, either case, base 16|the scalar with that value|
+
+- preprocessing-121: A numeric form MUST decode only when its value is a Unicode scalar value other than 0, and leading zeros MUST be allowed. A value from 128 to 159 MUST give the code point with that value: the Windows-1252 table of HTML MUST NOT apply, because the Mermaid documentation defines a numeric code as a code point, as in `#9829;` for U+2665. [just go-check: TestDecodeEntities]
+- preprocessing-122: A form whose name is not a key, whose value is 0, a surrogate, or above U+10FFFF, or that has no closing `;` MUST stay literal text, and the decoder MUST continue at the byte after its `#` or `&`. The lint rules `common/unknown-entity` and `common/entity-missing-semicolon` report these forms. [just go-check: TestDecodeEntities]
 - preprocessing-123: Decoding MUST NOT change the source text or any span. [just go-check]
 - preprocessing-124: Decoding MUST apply to label text only, and MUST NOT apply to `style`, `classDef`, or `linkStyle` values, where `#` starts a colour. [just go-check]
 - preprocessing-125: `spec/data/entities.json` MUST hold the WHATWG named character references, and the reader MUST use keys that end in `;` only. [just gen-check]
+- preprocessing-179: The decoder MUST keep every backslash, and a backslash MUST NOT stop a form from decoding: `\#quot;` gives `\"`. Upstream has no backslash escape for entities. [just go-check: TestDecodeEntities]
+- preprocessing-180: The rules above MUST be the same for every diagram kind. A kind grammar decides which bytes reach a label, and the decoder reads only those bytes: in `sequence`, a `#` in message and note text starts a comment to the end of the line, and `;` ends a statement in the `sequence`, `class`, and `state` grammars, so a form there can lose its text or end its statement before the model stage runs. [just parity]
+- preprocessing-181: A decoded character MUST NOT act as label syntax, alone or as a part of a longer construct, because upstream decodes after it renders the label, so `&lt;br/>`, `<br&gt;`, `<#98;r>`, `#42;b#42;`, `&#95;i&#95;`, and `#36;#36;x#36;#36;` show as written text. The decoder MUST write U+FDD0, the literal mark, before each decoded `*`, `_`, `$`, `\`, and U+FDD0, before the `<` of each `<br>`, `<br/>`, or `<br />` in the decoded text, compared case-insensitively, that holds a decoded character, and before each U+FDD0 of the source. The `<` gets the mark when it is decoded and when it comes from the source. A break tag of source characters only and a decoded `<` that starts no break tag MUST NOT get a mark. Each decoded `*` and `$` has a mark, so a `**` or `$$` with one decoded character is text too. [just go-check: TestDecodeEntities]
+- preprocessing-182: Every reader of decoded text MUST honour the literal mark: the styled-label reader of `spec/math.md` under math-34, the plain wrapping of text drawn without that reader, and each writer that writes model text without that reader, which is the SVG writer for the accessible title, the accessible description, and the link tooltips, and the Markdown writer for the image alt text. The plain wrapping MUST NOT break at a marked `<`. The plain wrapping and these writers MUST drop each mark and keep the character after it. The mark MUST NOT reach the SVG, text, cell, raster, or Markdown output; the model and layout dumps carry it, because they hold the reader's input text. [just go-check: TestLabelMarksStayOutOfOutput]
+
+Upstream shows a form that this decoder keeps as literal text in a way that depends on the browser: an unknown `#foo;` shows as `&foo;`, a value of 0 or a surrogate becomes U+FFFD, and a legacy HTML name such as `&amp` can decode without its `;`. This decoder keeps the source text instead, so the mistake stays visible.
+
+Upstream parses an HTML tag before it decodes, so an entity form in a tag changes how upstream reads the tag. In `<br&gt;`, the tag stays open, and upstream drops the remaining text of the label. In `<br &#47;>`, upstream reads a break with an unknown attribute, because it accepts any attributes in a tag. This decoder reads only the three break forms above, so it shows both tags as written text.
+
+A mark is a Unicode noncharacter, which the standard reserves for internal use, so source text does not hold one; the decoder still marks a source U+FDD0 so that it shows as written.
 
 ## Config diagnostics
 

@@ -114,3 +114,4 @@ TreeNode = [INDENTATION], (QUOTED_NAME | BARE_NAME),
 | boxDrawingPreprocessor.ts:36-43,70-209 | Segment inference, normalization, conversion and two throwing checks. | Box-drawing input and diagnostics. |
 
 - treeview-31: Go and Rust MUST produce the same ordered parent relations and node fields for both metric profiles; an oracle verdict MUST decide any conflict between this reading and an accepted corpus input. [just parity]
+- treeview-32: Node names, after the trailing `/` directory marker is removed, node descriptions, and the diagram title MUST decode under the entity rule of `spec/preprocessing.md`, because upstream `Diagram.fromText` encodes entities for every kind; a decoded `/` MUST NOT mark a directory, and class names, icons, config values, and accessibility fields MUST NOT decode. [just parity]
