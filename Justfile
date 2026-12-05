@@ -338,7 +338,7 @@ _lean-parity-one FILE:
 lean-parity *ARGS:
     just _each _lean-parity-one {{ ARGS }}
 
-# Quality gates against the dagre and ELK baselines; accepts JOBS=<n>
+# Quality gates (hard constraints, no regression from the quality record) and dagre/ELK targets; accepts JOBS=<n>
 quality *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
