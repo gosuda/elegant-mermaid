@@ -62,6 +62,7 @@ export interface RenderDetail {
 const script =
   [...document.querySelectorAll<HTMLScriptElement>('script[src]')].find((tag) => tag.src === import.meta.url) ?? null;
 const selector = script?.getAttribute('data-emd-selector') ?? SELECTOR;
+/** The owner of each matched element, outer element, and host; only `claim` and `retire` change it. */
 const blocks = new WeakMap<Node, Block>();
 const live = new Set<Block>();
 let ready: Promise<unknown> | null = null;
@@ -238,11 +239,22 @@ function ownerOfOuter(outer: Element): Block | undefined {
   return wrapping !== undefined && wrapping.host === parent && outOfHost(wrapping) ? wrapping : undefined;
 }
 
-/** Hands the block's wrapper to its successor: the block stops rendering and forgets its matched element. */
+/** Makes the block the owner of its matched element, its outer element, and its host. */
+function claim(block: Block): void {
+  for (const node of [block.element, block.outer, block.host]) {
+    blocks.set(node, block);
+  }
+  live.add(block);
+}
+
+/**
+ * Hands the block's wrapper to its successor: the block stops rendering and gives up every node it owns, so no lookup
+ * can return it and hand its wrapper to a second block.
+ */
 function retire(block: Block): void {
   live.delete(block);
-  if (blocks.get(block.element) === block) {
-    blocks.delete(block.element);
+  for (const node of [block.element, block.outer, block.host]) {
+    blocks.delete(node);
   }
 }
 
@@ -271,10 +283,7 @@ function adopt(element: Element): void {
   if (outOfHost(block)) {
     wrap(outer, host);
   }
-  for (const node of [element, outer, host]) {
-    blocks.set(node, block);
-  }
-  live.add(block);
+  claim(block);
   host.setAttribute('data-emd-state', 'pending');
   void update(block);
 }

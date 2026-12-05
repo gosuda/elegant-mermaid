@@ -169,6 +169,47 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  for (const [where, kept] of [
+    ['elsewhere', ['replacement', 'fence']],
+    ['in place of its replacement', ['fence']],
+  ] as const) {
+    test(`renders a replaced fence again when the page puts the original back ${where}`, async ({ page }) => {
+      await page.goto('tests/fixtures/drop-in.html');
+      const titles = { replacement: 'Mermaid sequence diagram', fence: 'Mermaid pie diagram' };
+      await expect(host(page, 'fence').locator('svg title')).toHaveText(titles.fence);
+      const hosts = page.locator('[data-emd-state]');
+      const count = await hosts.count();
+      const original = await page.evaluateHandle(() => {
+        const fence = document.getElementById('fence');
+        const fresh = document.createElement('pre');
+        fresh.id = 'replacement';
+        const code = fresh.appendChild(document.createElement('code'));
+        code.className = 'language-mermaid';
+        code.textContent = 'sequenceDiagram\n  Old->>New: replaced\n';
+        fence?.replaceWith(fresh);
+        return fence;
+      });
+      await expect(host(page, 'replacement').locator('svg title')).toHaveText(titles.replacement);
+      await expect(hosts).toHaveCount(count);
+      await original.evaluate((fence, place) => {
+        if (fence === null) {
+          return;
+        }
+        if (place === 'elsewhere') {
+          document.querySelector('main')?.append(fence);
+        } else {
+          document.getElementById('replacement')?.replaceWith(fence);
+        }
+      }, where);
+      await expect(hosts).toHaveCount(count - 1 + kept.length);
+      for (const id of kept) {
+        await expect(host(page, id)).toHaveAttribute('data-emd-state', 'rendered');
+        await expect(host(page, id).locator('svg title')).toHaveText(titles[id]);
+      }
+      await expect(page.locator('.emd-diagram .emd-diagram')).toHaveCount(0);
+    });
+  }
+
   test('keeps the wrapper of a block that the page nests deeper inside it', async ({ page }) => {
     await page.goto('tests/fixtures/drop-in.html');
     const block = host(page, 'pre-block');
