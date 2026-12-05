@@ -19,9 +19,10 @@ The script renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid
 
 The script:
 
-- leaves each block where it is, hides it with an inline `display: none`, and shows the output in a `div class="emd-diagram"` right after it, so the page keeps its structure and its source text;
+- leaves each block where it is and does not change it: an adopted style sheet hides it, and the output shows in a `div class="emd-diagram"` right after it; for a `code` block that is the only element in a `pre`, the `pre` is hidden and the `div` follows the `pre`;
+- decides which elements match the selector as if those `div` elements were not in the page, so a `data-emd-selector` such as `main > pre:last-child` or `h2 + pre` keeps its blocks; with a selector that has `+`, `~`, or a pseudo-class, the script takes the `div` elements out of the page while it checks the selector after each change, so a diagram then loses its scroll position and focus;
 - renders blocks that the page adds or marks as Mermaid later, and renders a block again when its text or one of its `data-emd-*` attributes changes;
-- removes that `div` and shows the block again with its own `display` when the block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
+- removes that `div`, which shows the block again, when the block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
 - puts the output in an open shadow root, so the styles of one diagram do not change another diagram or the page;
 - shows a summary and the diagnostics of a block that does not render, in place of the diagram;
 - loads the engine and the Inter fonts only when the page has a block.

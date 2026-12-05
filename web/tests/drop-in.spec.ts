@@ -10,6 +10,103 @@ async function svgStyle(block: Locator): Promise<string> {
   return block.locator('svg style').evaluate((style) => style.textContent ?? '');
 }
 
+/** The mutations of the page's structure, classes, and styles over ten frames from the next one; zero once it settles. */
+function churn(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        requestAnimationFrame(() => {
+          let records = 0;
+          const observer = new MutationObserver((batch) => {
+            records += batch.length;
+          });
+          observer.observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+          });
+          let frames = 10;
+          const tick = (): void => {
+            frames -= 1;
+            if (frames > 0) {
+              requestAnimationFrame(tick);
+              return;
+            }
+            records += observer.takeRecords().length;
+            observer.disconnect();
+            resolve(records);
+          };
+          requestAnimationFrame(tick);
+        });
+      }),
+  );
+}
+
+const FENCE = '<pre id="block">flowchart LR\n  A --&gt; B\n</pre>';
+
+/** Custom selectors that each match `#block` in `html`, and a page change after which `#block` no longer matches. */
+const SELECTOR_CASES: readonly { selector: string; html: string; leave: () => void }[] = [
+  {
+    selector: 'main > pre',
+    html: `<main>${FENCE}</main>`,
+    leave: () => {
+      const section = document.createElement('section');
+      document.querySelector('main')?.append(section);
+      section.append(...document.querySelectorAll('#block'));
+    },
+  },
+  {
+    selector: 'main > pre, main > div',
+    html: `<main>${FENCE}</main>`,
+    leave: () => {
+      const section = document.createElement('section');
+      document.querySelector('main')?.append(section);
+      section.append(...document.querySelectorAll('#block'));
+    },
+  },
+  {
+    selector: 'main > pre:last-child',
+    html: `<main>${FENCE}</main>`,
+    leave: () => document.querySelector('main')?.append(document.createElement('p')),
+  },
+  {
+    selector: 'pre:nth-child(2)',
+    html: `<main><h2>Title</h2>${FENCE}</main>`,
+    leave: () => document.querySelector('main')?.prepend(document.createElement('p')),
+  },
+  {
+    selector: 'pre:only-child',
+    html: `<main>${FENCE}</main>`,
+    leave: () => document.querySelector('main')?.append(document.createElement('p')),
+  },
+  {
+    selector: 'h2 + pre',
+    html: `<main><h2>Title</h2>${FENCE}</main>`,
+    leave: () => document.querySelector('h2')?.after(document.createElement('p')),
+  },
+  {
+    selector: 'h2 ~ pre',
+    html: `<main><h2>Title</h2>${FENCE}</main>`,
+    leave: () => document.getElementById('block')?.after(...document.querySelectorAll('h2')),
+  },
+  {
+    selector: 'main:has(> pre) > pre',
+    html: `<main>${FENCE}</main>`,
+    leave: () => document.body.append(...document.querySelectorAll('#block')),
+  },
+  {
+    selector: 'main:not(:has(div)) > pre',
+    html: `<main>${FENCE}</main>`,
+    leave: () => document.querySelector('main')?.append(document.createElement('div')),
+  },
+  {
+    selector: 'pre:not(:last-child)',
+    html: `<main>${FENCE}<p>After</p></main>`,
+    leave: () => document.querySelector('main > p')?.remove(),
+  },
+];
+
 test.describe('the drop-in script', () => {
   test('renders every mermaid.js block and the Markdown fence on the page', async ({ page }) => {
     await page.goto('tests/fixtures/drop-in.html');
@@ -380,50 +477,33 @@ test.describe('the drop-in script', () => {
     expect(await svgStyle(block)).toContain('.emd-bg{fill:#0d1117}');
   });
 
-  test('settles when a custom selector names where its blocks sit and matches the hosts', async ({ page }) => {
-    await page.goto('tests/fixtures/custom-selector.html');
-    await expect(host(page, 'custom').locator('svg title')).toHaveText('Mermaid flowchart diagram');
-    await page.evaluate(() => {
-      const later = document.createElement('pre');
-      later.id = 'later';
-      later.textContent = 'sequenceDiagram\n  Later->>Again: hi\n';
-      const main = document.querySelector('main');
-      main?.append(later);
-      main?.classList.add('changed');
+  for (const { selector, html, leave } of SELECTOR_CASES) {
+    test(`settles with the selector ${selector} and releases when the page stops matching it`, async ({ page }) => {
+      await page.goto('tests/fixtures/selector.html');
+      await page.evaluate(
+        ([body, chosen]) => {
+          document.body.innerHTML = body;
+          const tag = document.createElement('script');
+          tag.type = 'module';
+          tag.src = '../../dist/auto.js';
+          tag.setAttribute('data-emd-selector', chosen);
+          document.head.append(tag);
+        },
+        [html, selector] as const,
+      );
+      const hosts = page.locator('[data-emd-state]');
+      await expect(host(page, 'block').locator('svg title')).toHaveText('Mermaid flowchart diagram');
+      await expect(page.locator('#block')).toBeHidden();
+      expect(await churn(page)).toBe(0);
+      await page.evaluate(() => document.querySelector('main')?.classList.add('touched'));
+      expect(await churn(page)).toBe(0);
+      await expect(hosts).toHaveCount(1);
+      await page.evaluate(leave);
+      await expect(hosts).toHaveCount(0);
+      await expect(page.locator('#block')).toBeVisible();
+      expect(await churn(page)).toBe(0);
     });
-    await expect(host(page, 'later').locator('svg title')).toHaveText('Mermaid sequence diagram');
-    const mutations = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          let records = 0;
-          const observer = new MutationObserver((batch) => {
-            records += batch.length;
-          });
-          observer.observe(document.documentElement, {
-            subtree: true,
-            childList: true,
-            attributes: true,
-            attributeFilter: ['class', 'style'],
-          });
-          let frames = 10;
-          const tick = (): void => {
-            frames -= 1;
-            if (frames > 0) {
-              requestAnimationFrame(tick);
-              return;
-            }
-            records += observer.takeRecords().length;
-            observer.disconnect();
-            resolve(records);
-          };
-          requestAnimationFrame(tick);
-        }),
-    );
-    expect(mutations).toBe(0);
-    await expect(page.locator('[data-emd-state]')).toHaveCount(2);
-    await expect(host(page, 'custom').locator('svg title')).toHaveText('Mermaid flowchart diagram');
-    await expect(page.locator('#ignored')).toBeVisible();
-  });
+  }
 
   test('renders on the main thread when the script tag asks for it', async ({ page }) => {
     let workers = 0;
