@@ -171,7 +171,7 @@ function present(block: Block, source: string, outcome: Outcome): void {
 }
 
 async function refresh(block: Block): Promise<void> {
-  if (blocks.get(block.host) !== block) {
+  if (blocks.get(block.host) !== block || !whole(block)) {
     return;
   }
   const source = block.element.textContent ?? '';
@@ -222,7 +222,12 @@ function hostOf(outer: Element): HTMLElement {
 
 /** Whether the page took the block out of the `div` that wraps it. */
 function outOfHost(block: Block): boolean {
-  return block.host !== block.outer && !block.host.contains(block.outer);
+  return !block.host.contains(block.outer);
+}
+
+/** Whether the host still holds the outer element and the outer element still holds the matched element. */
+function whole(block: Block): boolean {
+  return block.host.contains(block.outer) && block.outer.contains(block.element);
 }
 
 /**
@@ -248,8 +253,8 @@ function claim(block: Block): void {
 }
 
 /**
- * Hands the block's wrapper to its successor: the block stops rendering and gives up every node it owns, so no lookup
- * can return it and hand its wrapper to a second block.
+ * Ends the block: it stops rendering and gives up every node it owns, so no lookup can return it and hand its wrapper
+ * to a second block.
  */
 function retire(block: Block): void {
   live.delete(block);
@@ -258,15 +263,24 @@ function retire(block: Block): void {
   }
 }
 
+/** Retires the block whose matched element left its outer element, and puts what its wrapper holds back in the page. */
+function release(block: Block): void {
+  retire(block);
+  block.host.replaceWith(...block.host.childNodes);
+}
+
 function adopt(element: Element): void {
   const known = blocks.get(element);
-  if (known !== undefined) {
+  if (known?.outer.contains(element)) {
     if (outOfHost(known)) {
       wrap(known.outer, known.host);
     }
     live.add(known);
     void update(known);
     return;
+  }
+  if (known !== undefined) {
+    release(known);
   }
   if (element.parentElement?.closest(selector) != null) {
     return;
@@ -299,16 +313,20 @@ export function run(root: ParentNode = document): void {
 }
 
 /**
- * Forgets the blocks that left the document and removes the wrapper of a block taken out of it, so a page that
- * replaces its diagrams does not keep the old ones.
+ * Keeps a block live only while its whole chain from host to matched element stays in the document. A block whose
+ * matched element left it gives what its wrapper holds back to the page, a block taken out of its wrapper loses the
+ * wrapper, and a block that left the document whole waits to return.
  */
 function prune(): void {
   for (const block of live) {
-    if (outOfHost(block)) {
-      block.host.remove();
+    if (whole(block) && block.element.isConnected) {
+      continue;
     }
-    if (!block.host.isConnected) {
-      live.delete(block);
+    live.delete(block);
+    if (!block.outer.contains(block.element)) {
+      release(block);
+    } else if (outOfHost(block)) {
+      block.host.remove();
     }
   }
 }

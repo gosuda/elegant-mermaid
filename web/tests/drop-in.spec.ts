@@ -210,6 +210,38 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  test('shows the code block that replaces the Mermaid code of a rendered fence', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    await expect(host(page, 'fence').locator('svg title')).toHaveText('Mermaid pie diagram');
+    const hosts = page.locator('[data-emd-state]');
+    const count = await hosts.count();
+    await page.evaluate(() => {
+      const plain = document.createElement('code');
+      plain.className = 'language-js';
+      plain.textContent = 'console.log("plain");';
+      document.querySelector('#fence > code')?.replaceWith(plain);
+    });
+    await expect(hosts).toHaveCount(count - 1);
+    await expect(page.locator('main > #fence > code')).toHaveText('console.log("plain");');
+    await expect(page.locator('#fence')).toBeVisible();
+  });
+
+  test('follows the Mermaid code of a rendered fence into another pre', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    await expect(host(page, 'fence').locator('svg title')).toHaveText('Mermaid pie diagram');
+    const hosts = page.locator('[data-emd-state]');
+    const count = await hosts.count();
+    await page.evaluate(() => {
+      const moved = document.createElement('pre');
+      moved.id = 'moved';
+      moved.append(...document.querySelectorAll('#fence > code'));
+      document.querySelector('main')?.append(moved);
+    });
+    await expect(host(page, 'moved').locator('svg title')).toHaveText('Mermaid pie diagram');
+    await expect(hosts).toHaveCount(count);
+    await expect(page.locator('main > #fence')).toBeEmpty();
+  });
+
   test('keeps the wrapper of a block that the page nests deeper inside it', async ({ page }) => {
     await page.goto('tests/fixtures/drop-in.html');
     const block = host(page, 'pre-block');
