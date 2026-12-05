@@ -242,6 +242,34 @@ test.describe('the drop-in script', () => {
     await expect(page.locator('main > #fence')).toBeEmpty();
   });
 
+  for (const [where, fences] of [
+    ['drops the fence', []],
+    ['moves the fence elsewhere', ['Mermaid pie diagram']],
+  ] as const) {
+    test(`keeps the pre that replaces a rendered fence when the page ${where}`, async ({ page }) => {
+      await page.goto('tests/fixtures/drop-in.html');
+      await expect(host(page, 'fence').locator('svg title')).toHaveText('Mermaid pie diagram');
+      const hosts = page.locator('[data-emd-state]');
+      const count = await hosts.count();
+      await page.evaluate((keeps) => {
+        const fence = document.getElementById('fence');
+        const plain = document.createElement('pre');
+        plain.id = 'plain';
+        const code = plain.appendChild(document.createElement('code'));
+        code.className = 'language-js';
+        code.textContent = 'console.log("plain");';
+        fence?.replaceWith(plain);
+        if (keeps && fence !== null) {
+          document.querySelector('main')?.append(fence);
+        }
+      }, fences.length > 0);
+      await expect(hosts).toHaveCount(count - 1 + fences.length);
+      await expect(page.locator('main > #plain')).toHaveText('console.log("plain");');
+      await expect(page.locator('#plain')).toBeVisible();
+      await expect(host(page, 'fence').locator('svg title')).toHaveText(fences);
+    });
+  }
+
   test('keeps the wrapper of a block that the page nests deeper inside it', async ({ page }) => {
     await page.goto('tests/fixtures/drop-in.html');
     const block = host(page, 'pre-block');

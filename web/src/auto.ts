@@ -205,9 +205,16 @@ async function update(block: Block): Promise<void> {
   }
 }
 
+/** Takes away a wrapper that the script made and leaves the page's nodes in it where the wrapper was. */
+function unwrap(host: HTMLElement): void {
+  host.replaceWith(...host.childNodes);
+}
+
+/** Puts the wrapper around `outer` alone; the page's nodes that it held stay where the wrapper was. */
 function wrap(outer: Element, host: HTMLElement): void {
+  unwrap(host);
   outer.replaceWith(host);
-  host.append(outer);
+  host.replaceChildren(outer);
 }
 
 function hostOf(outer: Element): HTMLElement {
@@ -263,10 +270,10 @@ function retire(block: Block): void {
   }
 }
 
-/** Retires the block whose matched element left its outer element, and puts what its wrapper holds back in the page. */
+/** Retires the block whose matched element left its outer element, and takes away its wrapper. */
 function release(block: Block): void {
   retire(block);
-  block.host.replaceWith(...block.host.childNodes);
+  unwrap(block.host);
 }
 
 function adopt(element: Element): void {
@@ -314,8 +321,8 @@ export function run(root: ParentNode = document): void {
 
 /**
  * Keeps a block live only while its whole chain from host to matched element stays in the document. A block whose
- * matched element left it gives what its wrapper holds back to the page, a block taken out of its wrapper loses the
- * wrapper, and a block that left the document whole waits to return.
+ * matched element left it retires, a block taken out of its wrapper waits to return, and both lose the wrapper while
+ * the page's nodes in it stay where it was. A block that left the document whole waits to return.
  */
 function prune(): void {
   for (const block of live) {
@@ -326,7 +333,7 @@ function prune(): void {
     if (!block.outer.contains(block.element)) {
       release(block);
     } else if (outOfHost(block)) {
-      block.host.remove();
+      unwrap(block.host);
     }
   }
 }
