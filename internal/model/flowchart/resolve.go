@@ -89,11 +89,11 @@ func (r *resolver) statement(stmt syn.Stmt) {
 func (r *resolver) accessibilityStatement(stmt syn.Stmt) {
 	switch s := stmt.(type) {
 	case *syn.AccTitle:
-		r.model.AccTitle = resolveLabel(s.Value.Text)
+		r.model.AccTitle = resolveAccessibility(s.Value.Text)
 	case *syn.AccDescr:
-		r.model.AccDescr = resolveLabel(s.Value.Text)
+		r.model.AccDescr = resolveAccessibility(s.Value.Text)
 	case *syn.AccDescrBlock:
-		r.model.AccDescr = resolveLabel(s.Value.Text)
+		r.model.AccDescr = resolveAccessibility(s.Value.Text)
 	}
 }
 
