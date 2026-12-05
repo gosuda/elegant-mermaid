@@ -73,9 +73,9 @@ fn starts_break_tag(text: &str) -> bool {
     })
 }
 
-/// Drops each [`LITERAL_MARK`] and keeps the character after it, for text
-/// that is shown without the styled-label reader.
-pub(crate) fn plain_text(text: &str) -> String {
+/// Drops each literal mark, U+FDD0, and keeps the character after it, for text that is
+/// shown without the styled-label reader.
+pub fn plain_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut characters = text.chars();
     while let Some(character) = characters.next() {

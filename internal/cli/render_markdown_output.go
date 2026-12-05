@@ -11,6 +11,7 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/fileerr"
 	"github.com/gosuda/elegant-mermaid/internal/markdown"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 )
 
 type markdownOutput struct {
@@ -178,12 +179,14 @@ func markdownBlockEnding(raw []byte, block markdown.Block) []byte {
 	}
 }
 
+// markdownAltText writes the accessible title, which skipped the styled-label reader,
+// so it drops each literal mark as plain wrapping does.
 func markdownAltText(title string) string {
 	if title == "" {
 		return "diagram"
 	}
 	var text strings.Builder
-	for _, b := range []byte(title) {
+	for _, b := range []byte(syntax.PlainText(title)) {
 		switch b {
 		case '\r':
 			text.WriteString("&#13;")

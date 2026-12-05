@@ -5,6 +5,7 @@ use crate::{
     look::{Look, LookKind},
     outlines::{self, GlyphOutlines},
     scene::*,
+    syntax::entities::plain_text,
     theme::{self, Colour, TextChoice, Theme, Token},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -133,7 +134,7 @@ fn group_body(
         if let Some(link) = link {
             body.push_str(&format!("<a href='{}'>\n", escape(link.url.as_str())));
             if let Some(tooltip) = link.tooltip {
-                body.push_str(&format!("<title>{}</title>\n", escape(tooltip)));
+                body.push_str(&format!("<title>{}</title>\n", escape_decoded(tooltip)));
             }
         }
         body.push_str(&format!(
@@ -176,6 +177,12 @@ fn escape(s: &str) -> String {
         })
         .collect()
 }
+/// Escapes model text that reaches the document without the styled-label reader, the
+/// title, the description, and the link tooltips, and drops each literal mark as plain
+/// wrapping does, so no mark reaches the SVG.
+fn escape_decoded(s: &str) -> String {
+    escape(&plain_text(s))
+}
 fn header(o: &Options<'_>, w: &str, h: &str) -> String {
     let title = if o.title.is_empty() {
         format!("Mermaid {} diagram", o.kind)
@@ -198,13 +205,13 @@ fn header(o: &Options<'_>, w: &str, h: &str) -> String {
     s.push_str(&format!(
         ">\n<title id='{}title'>{}</title>\n",
         o.id_prefix,
-        escape(&title)
+        escape_decoded(&title)
     ));
     if !o.description.is_empty() {
         s.push_str(&format!(
             "<desc id='{}desc'>{}</desc>\n",
             o.id_prefix,
-            escape(o.description)
+            escape_decoded(o.description)
         ));
     }
     s

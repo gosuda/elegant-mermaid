@@ -214,9 +214,9 @@ fn walk(source: &str, lines: &[Line], model: &mut Model, parent: &str) {
                 model.link_styles.push(value.clone());
             }
             Statement::Click(value) => model.clicks.push(value.clone()),
-            Statement::AccTitle(value) => model.acc_title = value.text.trim().into(),
-            Statement::AccDescr(value) => model.acc_descr = value.text.trim().into(),
-            Statement::AccDescrBlock(value) => model.acc_descr = value.text.trim().into(),
+            Statement::AccTitle(value) => model.acc_title = resolve_label(&value.text),
+            Statement::AccDescr(value) => model.acc_descr = resolve_label(&value.text),
+            Statement::AccDescrBlock(value) => model.acc_descr = resolve_label(&value.text),
             Statement::Direction(value) => {
                 if let Some(group) = model.groups.iter_mut().find(|group| group.id == parent) {
                     group.direction = direction(
