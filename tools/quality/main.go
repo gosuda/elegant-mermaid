@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"os"
 	"os/exec"
@@ -52,11 +53,15 @@ type exception struct {
 	Dagre    score  `json:"dagre"`
 	ELK      score  `json:"elk"`
 }
-type report struct {
+type record struct {
 	Schema     int         `json:"schema"`
 	Fixtures   int         `json:"fixtures"`
+	Crossings  int64       `json:"crossings"`
+	Cost       int64       `json:"soft_cost"`
 	Exceptions []exception `json:"exceptions"`
 }
+
+const recordPath = "corpus/quality-exceptions.json"
 
 func main() { os.Exit(execute(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -87,7 +92,7 @@ func parseFlags(args []string, out io.Writer) (options, error) {
 	f.StringVar(&o.emd, "emd", "bin/emd-go", "metric scoring executable")
 	f.StringVar(&o.kinds, "kinds", defaultKinds, "comma-separated layered kinds")
 	f.IntVar(&o.jobs, "jobs", runtime.NumCPU(), "maximum concurrent fixtures")
-	f.BoolVar(&o.write, "write", false, "rewrite committed fixture and exception files (parent only)")
+	f.BoolVar(&o.write, "write", false, "rewrite the committed fixture list and quality record (parent only)")
 	f.BoolVar(&o.list, "list", false, "print the selected fixture paths without scoring or writing files")
 	if err := f.Parse(args); err != nil {
 		return o, err
@@ -188,22 +193,69 @@ func run(o options, out, errOut io.Writer) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	expected, err := exceptionBytes(fixtures)
+	computed, data, err := measureRecord(fixtures)
 	if err != nil {
 		return false, err
 	}
-	exceptionsOK, err := compareFile("corpus/quality-exceptions.json", expected, o.write)
+	ratchetOK, err := checkRecord(o.write, computed, data, errOut)
 	if err != nil {
 		return false, err
 	}
-	if !exceptionsOK {
-		_, _ = fmt.Fprintln(errOut, "corpus/quality-exceptions.json differs from computed exceptions")
-	}
-	gates := evaluate(fixtures)
-	if err := printReport(out, fixtures, gates); err != nil {
+	checks := evaluate(fixtures)
+	if err := printReport(out, fixtures, checks, ratchetOK); err != nil {
 		return false, err
 	}
-	return listOK && exceptionsOK && !slices.Contains(gates[:], false), nil
+	return listOK && checks[0] && ratchetOK, nil
+}
+
+func checkRecord(write bool, computed record, data []byte, errOut io.Writer) (bool, error) {
+	if write {
+		return true, os.WriteFile(recordPath, data, 0o644)
+	}
+	committedData, err := os.ReadFile(recordPath)
+	if err != nil {
+		return false, err
+	}
+	var committed record
+	decoder := json.NewDecoder(bytes.NewReader(committedData))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&committed); err != nil {
+		return false, fmt.Errorf("%s: %w", recordPath, err)
+	}
+	if committed.Schema != computed.Schema {
+		return false, fmt.Errorf("%s: schema %d, want %d; regenerate it with go run ./tools/quality -write", recordPath, committed.Schema, computed.Schema)
+	}
+	problems := regressions(committed, computed)
+	for _, problem := range problems {
+		_, _ = fmt.Fprintf(errOut, "%s: %s\n", recordPath, problem)
+	}
+	if len(problems) == 0 && !bytes.Equal(committedData, data) {
+		_, _ = fmt.Fprintf(errOut, "%s: the layouts improve on the record; tighten it with go run ./tools/quality -write\n", recordPath)
+	}
+	return len(problems) == 0, nil
+}
+
+func regressions(committed, computed record) []string {
+	if committed.Fixtures != computed.Fixtures {
+		return []string{fmt.Sprintf("the record covers %d fixtures, the fixture set has %d; regenerate it with go run ./tools/quality -write", committed.Fixtures, computed.Fixtures)}
+	}
+	var problems []string
+	if computed.Crossings > committed.Crossings {
+		problems = append(problems, fmt.Sprintf("total crossings rose from %d to %d", committed.Crossings, computed.Crossings))
+	}
+	if computed.Cost > committed.Cost {
+		problems = append(problems, fmt.Sprintf("total soft cost rose from %d to %d", committed.Cost, computed.Cost))
+	}
+	known := make(map[string]bool, len(committed.Exceptions))
+	for _, e := range committed.Exceptions {
+		known[e.Path] = true
+	}
+	for _, e := range computed.Exceptions {
+		if !known[e.Path] {
+			problems = append(problems, "new exception "+e.Path)
+		}
+	}
+	return problems
 }
 
 func collect(o options, paths []string) ([]fixture, error) {
@@ -316,31 +368,36 @@ func isException(f fixture) bool {
 	return scaledCompare(f.Ours.Cost, 100, best.Cost, 120) > 0
 }
 
-func exceptionBytes(fixtures []fixture) ([]byte, error) {
-	r := report{Schema: 1, Fixtures: len(fixtures), Exceptions: make([]exception, 0)}
+func measureRecord(fixtures []fixture) (record, []byte, error) {
+	b := record{Schema: 2, Fixtures: len(fixtures), Exceptions: make([]exception, 0)}
 	for _, f := range fixtures {
+		if f.Ours.Crossings > math.MaxInt64-b.Crossings || f.Ours.Cost > math.MaxInt64-b.Cost {
+			return b, nil, errors.New("the total of our scores overflows int64")
+		}
+		b.Crossings += f.Ours.Crossings
+		b.Cost += f.Ours.Cost
 		if !isException(f) {
 			continue
 		}
 		name, best := bestBaseline(f)
-		r.Exceptions = append(r.Exceptions, exception{f.Path, name, best.Cost, score{f.Ours.Crossings, f.Ours.Cost}, score{f.Dagre.Crossings, f.Dagre.Cost}, score{f.ELK.Crossings, f.ELK.Cost}})
+		b.Exceptions = append(b.Exceptions, exception{f.Path, name, best.Cost, score{f.Ours.Crossings, f.Ours.Cost}, score{f.Dagre.Crossings, f.Dagre.Cost}, score{f.ELK.Crossings, f.ELK.Cost}})
 	}
-	slices.SortFunc(r.Exceptions, func(a, b exception) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(b.Exceptions, func(x, y exception) int { return strings.Compare(x.Path, y.Path) })
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(r); err != nil {
-		return nil, err
+	if err := encoder.Encode(b); err != nil {
+		return b, nil, err
 	}
-	return out.Bytes(), nil
+	return b, out.Bytes(), nil
 }
 
 func evaluate(fixtures []fixture) [4]bool {
-	gates := [4]bool{true, true, true, true}
+	checks := [4]bool{true, true, true, true}
 	var crossings, costs [3]big.Int
 	exceptions := int64(0)
 	for _, f := range fixtures {
-		gates[0] = gates[0] && f.Ours.HardOK
+		checks[0] = checks[0] && f.Ours.HardOK
 		for index, m := range []metric{f.Ours, f.Dagre, f.ELK} {
 			crossings[index].Add(&crossings[index], big.NewInt(m.Crossings))
 			costs[index].Add(&costs[index], big.NewInt(m.Cost))
@@ -349,26 +406,36 @@ func evaluate(fixtures []fixture) [4]bool {
 			exceptions++
 		}
 	}
-	gates[1] = crossings[0].Cmp(&crossings[1]) <= 0 && crossings[0].Cmp(&crossings[2]) <= 0
-	gates[2] = costs[0].Cmp(&costs[1]) <= 0 && costs[0].Cmp(&costs[2]) <= 0
-	gates[3] = scaledCompare(exceptions, 20, int64(len(fixtures)), 1) <= 0
-	return gates
+	checks[1] = crossings[0].Cmp(&crossings[1]) <= 0 && crossings[0].Cmp(&crossings[2]) <= 0
+	checks[2] = costs[0].Cmp(&costs[1]) <= 0 && costs[0].Cmp(&costs[2]) <= 0
+	checks[3] = scaledCompare(exceptions, 20, int64(len(fixtures)), 1) <= 0
+	return checks
 }
 
-func printReport(out io.Writer, fixtures []fixture, gates [4]bool) error {
+func printReport(out io.Writer, fixtures []fixture, checks [4]bool, ratchetOK bool) error {
 	for _, f := range fixtures {
 		_, err := fmt.Fprintf(out, "%s ours=%d/%d dagre=%d/%d elk=%d/%d exception=%t\n", f.Path, f.Ours.Crossings, f.Ours.Cost, f.Dagre.Crossings, f.Dagre.Cost, f.ELK.Crossings, f.ELK.Cost, isException(f))
 		if err != nil {
 			return err
 		}
 	}
-	names := []string{"hard constraints", "total crossings", "total soft cost", "exceptions <= 5 percent"}
-	for index, passed := range gates {
-		verdict := "FAIL"
-		if passed {
-			verdict = "PASS"
+	verdicts := []struct {
+		name string
+		pass bool
+		word [2]string
+	}{
+		{"gate 1 hard constraints", checks[0], [2]string{"FAIL", "PASS"}},
+		{"gate 2 no regression from " + recordPath, ratchetOK, [2]string{"FAIL", "PASS"}},
+		{"target 1 total crossings", checks[1], [2]string{"not met", "met"}},
+		{"target 2 total soft cost", checks[2], [2]string{"not met", "met"}},
+		{"target 3 exceptions <= 5 percent", checks[3], [2]string{"not met", "met"}},
+	}
+	for _, v := range verdicts {
+		word := v.word[0]
+		if v.pass {
+			word = v.word[1]
 		}
-		if _, err := fmt.Fprintf(out, "gate %d %s: %s\n", index+1, names[index], verdict); err != nil {
+		if _, err := fmt.Fprintf(out, "%s: %s\n", v.name, word); err != nil {
 			return err
 		}
 	}

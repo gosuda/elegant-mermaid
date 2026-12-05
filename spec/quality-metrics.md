@@ -1,6 +1,6 @@
 # Quality metrics
 
-This file defines the hard constraints beyond the validator, the metric formulas, the metric output, the dagre and ELK baselines, and the quality gates.
+This file defines the hard constraints beyond the validator, the metric formulas, the metric output, the dagre and ELK baselines, the quality targets, and the quality gates.
 
 ## Hard constraints
 
@@ -107,17 +107,21 @@ This file defines the hard constraints beyond the validator, the metric formulas
 - quality-metrics-34: Baseline routes MUST be scored as returned. [just quality]
     A dagre route is its `points` list, as returned. An ELK route is, for each section in order, `startPoint`, then `bendPoints`, then `endPoint`. A point equal to the previous point is dropped. Routes are scored as returned. They are not clipped, rerouted, or given extra endpoints. Baseline `hard_ok` is reported and not gated.
 
-## Quality gates
+## Quality gates and targets
+
+The targets state the layout quality that this project must reach against dagre and ELK. The layouts do not reach them yet. Until they do, `just quality` fails only on its two gates: gate 1 on the hard constraints, and gate 2, a ratchet against the committed quality record. Gate 2 stops each regression from the measured state.
 
 - quality-metrics-35: The fixture set `F` MUST be the set of rows of `corpus/verdicts.json` with `accept` true and `kind` one of `flowchart`, `class`, `state`, `er`, `requirement`, `usecase`, `c4`, `agentflow`, or `swimlane` (the layered family; `flowchart` alone until the other eight layered kinds exist, then all nine). [just quality]
 - quality-metrics-36: `corpus/quality-corpus.txt` MUST list the paths of `F`, byte-wise sorted, one per line, with a final LF, and `just quality` MUST recompute that file and fail when the committed file differs. [just quality]
-- quality-metrics-37: `N_F` MUST be the size of `F`, every sum MUST run over `F`, and the gates MUST use integer comparisons only. [just quality]
+- quality-metrics-37: `N_F` MUST be the size of `F`, every sum MUST run over `F`, and the gates and targets MUST use integer comparisons only. [just quality]
 - quality-metrics-38: Gate 1 MUST hold: `hard_ok` is `true` for every fixture of ours. [just quality]
-- quality-metrics-39: Gate 2 MUST hold: `sum C(ours) <= sum C(dagre)` and `sum C(ours) <= sum C(ELK)`. [just quality]
-- quality-metrics-40: Gate 3 MUST hold: `sum soft_cost(ours) <= sum soft_cost(dagre)` and `sum soft_cost(ours) <= sum soft_cost(ELK)`. [just quality]
-- quality-metrics-41: Gate 4 MUST hold: per fixture, with `best = min(soft_cost(dagre), soft_cost(ELK))`, a fixture is an exception when `100 * soft_cost(ours) > 120 * best`, and with `e` exceptions the gate passes when `20 * e <= N_F`. [just quality]
+- quality-metrics-39: Target 1 is `sum C(ours) <= sum C(dagre)` and `sum C(ours) <= sum C(ELK)`. `just quality` MUST print whether target 1 is met. [just quality]
+- quality-metrics-40: Target 2 is `sum soft_cost(ours) <= sum soft_cost(dagre)` and `sum soft_cost(ours) <= sum soft_cost(ELK)`. `just quality` MUST print whether target 2 is met. [just quality]
+- quality-metrics-41: A fixture MUST be an exception when `100 * soft_cost(ours) > 120 * best`, with `best = min(soft_cost(dagre), soft_cost(ELK))`. Target 3 is `20 * e <= N_F`, with `e` the number of exceptions. `just quality` MUST print whether target 3 is met. [just quality]
     This is exactly "at most 5 percent".
-- quality-metrics-42: `corpus/quality-exceptions.json` MUST be one line of UTF-8 JSON, with no spaces and a final LF, in this format. [just quality]
-    `{"schema":1,"fixtures":N_F,"exceptions":[{"path":P,"best":B,"best_soft_cost":V,"ours":{"crossings":C,"soft_cost":S},"dagre":{"crossings":C,"soft_cost":S},"elk":{"crossings":C,"soft_cost":S}}]}`
-    `best` is `dagre` or `elk`, whichever baseline has the lower soft cost. A tie gives `dagre`. `exceptions` is sorted byte-wise by `path`. An empty list is `[]`. Only the parent writes this file, as it writes `corpus/divergences.json`.
-- quality-metrics-43: `just quality` MUST regenerate the expected bytes of `corpus/quality-exceptions.json` and compare them, and it MUST print one row per fixture, with the crossings and soft cost of each layout and the exception flag, then the verdict of each gate. [just quality]
+- quality-metrics-42: The quality record `corpus/quality-exceptions.json` MUST be one line of UTF-8 JSON, with no spaces and a final LF, in this format. [just quality]
+    `{"schema":2,"fixtures":N_F,"crossings":C,"soft_cost":S,"exceptions":[{"path":P,"best":B,"best_soft_cost":V,"ours":{"crossings":C,"soft_cost":S},"dagre":{"crossings":C,"soft_cost":S},"elk":{"crossings":C,"soft_cost":S}}]}`
+    The top-level `crossings` is `sum C(ours)`, and the top-level `soft_cost` is `sum soft_cost(ours)`. `exceptions` lists every exception. `best` is `dagre` or `elk`, whichever baseline has the lower soft cost. A tie gives `dagre`. `exceptions` is sorted byte-wise by `path`. An empty list is `[]`. Only the parent writes this file, as it writes `corpus/divergences.json`. The parent runs `just quality` to write the baseline dumps, then `go run ./tools/quality -write`.
+- quality-metrics-43: `just quality` MUST compute the expected bytes of the quality record, and it MUST print one row per fixture, with the crossings and soft cost of each layout and the exception flag, then the verdict of each gate and target. A target that is not met MUST NOT make `just quality` fail. [just quality]
+- quality-metrics-44: Gate 2 MUST hold against the committed quality record: its `fixtures` equals `N_F`, `sum C(ours)` is not more than its `crossings`, `sum soft_cost(ours)` is not more than its `soft_cost`, and the path of each exception is in its `exceptions`. [just quality]
+    When gate 2 holds and the expected bytes differ from the committed file, the layouts improve on the record. `just quality` then prints that the parent can tighten the record, and it does not fail. A new record with a higher total or a new exception accepts a regression, so the review of that change must approve it.

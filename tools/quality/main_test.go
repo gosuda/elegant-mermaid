@@ -1,8 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,18 +47,19 @@ func TestBestBaseline(t *testing.T) {
 	}
 }
 
-func TestExceptionJSON(t *testing.T) {
+func TestRecordJSON(t *testing.T) {
 	f := fixture{Path: "corpus/a&b.mmd", Ours: metric{Crossings: 2, Cost: 121}, Dagre: metric{Crossings: 1, Cost: 100}, ELK: metric{Crossings: 3, Cost: 110}}
+	g := fixture{Path: "corpus/c.mmd", Ours: metric{Crossings: 1, Cost: 100}, Dagre: metric{Cost: 100}, ELK: metric{Cost: 100}}
 	for _, tc := range []struct {
 		name     string
 		fixtures []fixture
 		want     string
 	}{
-		{"empty", nil, "{\"schema\":1,\"fixtures\":0,\"exceptions\":[]}\n"},
-		{"one", []fixture{f}, "{\"schema\":1,\"fixtures\":1,\"exceptions\":[{\"path\":\"corpus/a&b.mmd\",\"best\":\"dagre\",\"best_soft_cost\":100,\"ours\":{\"crossings\":2,\"soft_cost\":121},\"dagre\":{\"crossings\":1,\"soft_cost\":100},\"elk\":{\"crossings\":3,\"soft_cost\":110}}]}\n"},
+		{"empty", nil, "{\"schema\":2,\"fixtures\":0,\"crossings\":0,\"soft_cost\":0,\"exceptions\":[]}\n"},
+		{"totals over every fixture", []fixture{f, g}, "{\"schema\":2,\"fixtures\":2,\"crossings\":3,\"soft_cost\":221,\"exceptions\":[{\"path\":\"corpus/a&b.mmd\",\"best\":\"dagre\",\"best_soft_cost\":100,\"ours\":{\"crossings\":2,\"soft_cost\":121},\"dagre\":{\"crossings\":1,\"soft_cost\":100},\"elk\":{\"crossings\":3,\"soft_cost\":110}}]}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := exceptionBytes(tc.fixtures)
+			_, got, err := measureRecord(tc.fixtures)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -69,18 +70,38 @@ func TestExceptionJSON(t *testing.T) {
 	}
 }
 
-func TestExceptionSort(t *testing.T) {
-	fixtures := []fixture{{Path: "z", Ours: metric{Cost: 1}}, {Path: "a", Ours: metric{Cost: 1}}}
-	data, err := exceptionBytes(fixtures)
+func TestRecordSort(t *testing.T) {
+	b, _, err := measureRecord([]fixture{{Path: "z", Ours: metric{Cost: 1}}, {Path: "a", Ours: metric{Cost: 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var r report
-	if err := json.Unmarshal(data, &r); err != nil {
-		t.Fatal(err)
+	if b.Exceptions[0].Path != "a" || b.Exceptions[1].Path != "z" {
+		t.Fatalf("unsorted: %+v", b.Exceptions)
 	}
-	if r.Exceptions[0].Path != "a" || r.Exceptions[1].Path != "z" {
-		t.Fatalf("unsorted: %s", data)
+}
+
+func TestRegressions(t *testing.T) {
+	committed := record{Schema: 2, Fixtures: 2, Crossings: 5, Cost: 100, Exceptions: []exception{{Path: "a"}}}
+	for _, tc := range []struct {
+		name     string
+		edit     func(*record)
+		problems int
+	}{
+		{"unchanged", func(*record) {}, 0},
+		{"improved", func(b *record) { b.Crossings, b.Cost, b.Exceptions = 4, 90, nil }, 0},
+		{"more crossings", func(b *record) { b.Crossings = 6 }, 1},
+		{"higher soft cost", func(b *record) { b.Cost = 101 }, 1},
+		{"new exception", func(b *record) { b.Exceptions = []exception{{Path: "a"}, {Path: "b"}} }, 1},
+		{"fixture set changed", func(b *record) { b.Fixtures = 3 }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			computed := committed
+			computed.Exceptions = slices.Clone(committed.Exceptions)
+			tc.edit(&computed)
+			if got := regressions(committed, computed); len(got) != tc.problems {
+				t.Errorf("problems = %q, want %d", got, tc.problems)
+			}
+		})
 	}
 }
 
