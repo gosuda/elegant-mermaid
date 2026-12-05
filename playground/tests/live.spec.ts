@@ -34,7 +34,7 @@ test.describe('live example page', () => {
 
   test('the editor re-renders its block', async ({ page }) => {
     await page.goto('live');
-    const diagram = page.locator('#try-diagram');
+    const diagram = page.locator('#try-diagram + [data-emd-state]');
     await expect(diagram).toHaveAttribute('data-emd-state', 'rendered');
     await page.getByLabel('Mermaid source').fill('flowchart LR\n  Typed --> Live\n');
     await expect(diagram.locator('svg')).toContainText('Typed');

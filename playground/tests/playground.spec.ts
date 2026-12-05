@@ -344,6 +344,22 @@ test.describe('share links', () => {
     await expect(page.getByLabel('Theme')).toHaveValue('github-dark');
     expect(page.url()).toContain(`#s=${second}`);
   });
+
+  test('checks and fixes the text the editor holds when a link has CRLF line endings', async ({ page }) => {
+    const encoded = await encodeShare({
+      src: 'flowchart LR\r\n  A -> B\r\n  C -> D\r\n',
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await page.goto(`./#s=${encoded}`);
+    const problems = page.locator('.problem[data-code="flowchart/arrow-invalid"]');
+    await expect(problems).toHaveCount(2);
+    await expect(page.locator('.cm-lintRange-error')).toHaveText(['->', '->']);
+    await problems.nth(1).click();
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+.');
+    await expect(page.getByTestId('message')).toHaveText('Applied quick fix: Replace -> with -->.');
+    await expect(page.locator('.cm-line')).toHaveText(['flowchart LR', '  A -> B', '  C --> D', '']);
+  });
 });
 
 test.describe('layout', () => {

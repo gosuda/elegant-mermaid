@@ -16,35 +16,16 @@ const OPTION_ATTRIBUTES = [
   'data-emd-max-width',
 ];
 
-/** Elements that accept a shadow root; another block moves into a new `div`. */
-const SHADOW_HOSTS = new Set([
-  'article',
-  'aside',
-  'blockquote',
-  'div',
-  'footer',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'main',
-  'nav',
-  'p',
-  'section',
-  'span',
-]);
-
 const DARK = matchMedia('(prefers-color-scheme: dark)');
 const MODULE_FOLDER = new URL('./', import.meta.url);
 
 interface Block {
   /** The element that matched the selector; its text is the source. */
-  readonly element: Element;
-  /** The element that holds the block in the page: a `pre` around a matched `code`, else the element. */
-  readonly outer: Element;
+  readonly element: HTMLElement;
+  /** The element that holds the block in the page and that the script hides: a `pre` around a matched `code`, else the
+   * element. */
+  readonly outer: HTMLElement;
+  /** The `div` right after the outer element that holds the shadow root with the output. */
   readonly host: HTMLElement;
   key: string;
   busy: boolean;
@@ -62,8 +43,28 @@ export interface RenderDetail {
 const script =
   [...document.querySelectorAll<HTMLScriptElement>('script[src]')].find((tag) => tag.src === import.meta.url) ?? null;
 const selector = script?.getAttribute('data-emd-selector') ?? SELECTOR;
+/** The attributes that can change whether an element matches the selector. */
+const MATCH_ATTRIBUTES = ['class', 'id', ...(selector.match(/(?<=\[\s*)[\w-]+/g) ?? [])];
+/**
+ * Whether the selector reads structure: a sibling combinator or a pseudo-class, such as `:last-child`, `:has()`, or
+ * `:empty`. Without them a selector reads only an element's own attributes and its ancestors. A host, an empty sibling,
+ * cannot change those, and the page changes them only through the attribute or the inserted subtree that a mutation
+ * record names. With them, any change in the page and any host can change what matches, so each pass takes the hosts
+ * out and searches every root that the script serves.
+ */
+const STRUCTURAL = /[+~:]/.test(selector);
+/** Hides the element right in front of each host, so the script hides a block without changing it. */
+const HIDE = new CSSStyleSheet();
+HIDE.replaceSync(':has(+ div.emd-diagram[data-emd-state]) { display: none !important; }');
+/** The block of each matched element and of its outer element; only `adopt` and `release` change it. */
 const blocks = new WeakMap<Node, Block>();
+/** Every host that the script made. */
+const hosts = new WeakSet<Node>();
+/** Every block that has not been released. */
 const live = new Set<Block>();
+/** The document and every shadow root that `run` was given, which a pass searches when the selector reads structure. */
+const served = new Set<Document | ShadowRoot>();
+const observer = new MutationObserver((records) => reconcile(records, [], []));
 let ready: Promise<unknown> | null = null;
 
 function installFonts(): void {
@@ -166,10 +167,13 @@ function present(block: Block, source: string, outcome: Outcome): void {
   }
   host.setAttribute('data-emd-state', detail.ok ? 'rendered' : 'error');
   host.removeAttribute('aria-busy');
-  host.dispatchEvent(new CustomEvent<RenderDetail>('emd-render', { bubbles: true, detail }));
+  block.element.dispatchEvent(new CustomEvent<RenderDetail>('emd-render', { bubbles: true, detail }));
 }
 
 async function refresh(block: Block): Promise<void> {
+  if (!live.has(block)) {
+    return;
+  }
   const source = block.element.textContent ?? '';
   const options = optionsOf(block);
   const key = JSON.stringify([source, options]);
@@ -178,7 +182,10 @@ async function refresh(block: Block): Promise<void> {
   }
   block.key = key;
   block.host.setAttribute('aria-busy', 'true');
-  present(block, source, await attempt(source, options));
+  const outcome = await attempt(source, options);
+  if (live.has(block)) {
+    present(block, source, outcome);
+  }
 }
 
 /** Renders the block, and once more after it if the block changed meanwhile. */
@@ -198,87 +205,69 @@ async function update(block: Block): Promise<void> {
   }
 }
 
-function wrap(outer: Element, host: HTMLElement): void {
-  outer.replaceWith(host);
-  host.append(outer);
+/**
+ * The element that holds a match in the page: the `pre` around a `code` that is its only element apart from the
+ * script's hosts, else the match.
+ */
+function outerOf(element: HTMLElement): HTMLElement {
+  const parent = element.parentElement;
+  if (element.localName !== 'code' || parent?.localName !== 'pre') {
+    return element;
+  }
+  for (const child of parent.children) {
+    if (child !== element && !hosts.has(child)) {
+      return element;
+    }
+  }
+  return parent;
 }
 
-function hostOf(outer: Element): HTMLElement {
-  if (outer instanceof HTMLElement && SHADOW_HOSTS.has(outer.localName) && outer.shadowRoot === null) {
-    return outer;
+/** Whether the element is a page element in the document that matches the selector outside every other match. */
+function standing(element: Element): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    !hosts.has(element) &&
+    element.isConnected &&
+    element.matches(selector) &&
+    element.parentElement?.closest(selector) == null
+  );
+}
+
+/** Whether the block still fits the page: its element stands and has the same outer element. */
+function current(block: Block): boolean {
+  return standing(block.element) && outerOf(block.element) === block.outer;
+}
+
+/** Makes a block of the match and hides its outer element; the pass puts the new host into the page at its end. */
+function adopt(element: HTMLElement): void {
+  const outer = outerOf(element);
+  const root = outer.getRootNode();
+  if ((root instanceof Document || root instanceof ShadowRoot) && !root.adoptedStyleSheets.includes(HIDE)) {
+    root.adoptedStyleSheets.push(HIDE);
   }
   const host = document.createElement('div');
   host.className = 'emd-diagram';
-  wrap(outer, host);
-  return host;
-}
-
-/** Whether the page took the block out of the `div` that wraps it. */
-function outOfHost(block: Block): boolean {
-  return block.host !== block.outer && block.outer.parentNode !== block.host;
-}
-
-function adopt(element: Element): void {
-  const known = blocks.get(element);
-  if (known !== undefined) {
-    if (outOfHost(known)) {
-      wrap(known.outer, known.host);
-    }
-    live.add(known);
-    void update(known);
-    return;
-  }
-  if (element.parentElement?.closest(selector) != null) {
-    return;
-  }
-  const parent = element.parentElement;
-  const outer =
-    element.localName === 'code' && parent?.localName === 'pre' && parent.children.length === 1 ? parent : element;
-  const host = hostOf(outer);
-  const block: Block = { element, outer, host, key: '', busy: false, dirty: false };
-  for (const node of [element, outer, host]) {
-    blocks.set(node, block);
-  }
-  live.add(block);
   host.setAttribute('data-emd-state', 'pending');
+  const block: Block = { element, outer, host, key: '', busy: false, dirty: false };
+  blocks.set(element, block);
+  blocks.set(outer, block);
+  hosts.add(host);
+  live.add(block);
   void update(block);
 }
 
-/** Renders every block in `root` that is not rendered yet; blocks added to the document later render by themselves. */
-export function run(root: ParentNode = document): void {
-  if (root instanceof Element && root.matches(selector)) {
-    adopt(root);
-  }
-  for (const element of root.querySelectorAll(selector)) {
-    adopt(element);
-  }
+/** Ends the block, the only way a block ends: it stops rendering, gives up its elements, and removes its host. */
+function release(block: Block): void {
+  live.delete(block);
+  blocks.delete(block.element);
+  blocks.delete(block.outer);
+  block.host.remove();
 }
 
-/**
- * Forgets the blocks that left the document and removes the wrapper of a block taken out of it, so a page that
- * replaces its diagrams does not keep the old ones.
- */
-function prune(): void {
-  for (const block of live) {
-    if (outOfHost(block)) {
-      block.host.remove();
-    }
-    if (!block.host.isConnected) {
-      live.delete(block);
-    }
-  }
-}
-
-function refreshAll(): void {
-  prune();
-  for (const block of live) {
-    void update(block);
-  }
-}
-
+/** The block whose matched element or outer element holds the node. */
 function ownerOf(node: Node): Block | undefined {
-  for (let current: Node | null = node; current !== null; current = current.parentNode) {
-    const block = blocks.get(current);
+  for (let at: Node | null = node; at !== null; at = at.parentNode) {
+    const block = blocks.get(at);
     if (block !== undefined) {
       return block;
     }
@@ -286,39 +275,104 @@ function ownerOf(node: Node): Block | undefined {
   return undefined;
 }
 
-function changed(records: readonly MutationRecord[]): void {
-  let removed = false;
+/** Adds the subtrees that page mutations ask a pass to search, and the blocks whose key they may change. */
+function collect(records: Iterable<MutationRecord>, roots: Set<ParentNode>, touched: Set<Block>): void {
   for (const record of records) {
     if (record.target === script) {
-      refreshAll();
+      for (const block of live) {
+        touched.add(block);
+      }
       continue;
     }
-    removed ||= record.removedNodes.length > 0;
-    const owner = live.size === 0 ? undefined : ownerOf(record.target);
+    const owner = ownerOf(record.target);
     if (owner !== undefined) {
-      void update(owner);
+      touched.add(owner);
+    }
+    if (record.type === 'attributes' && record.target instanceof Element) {
+      roots.add(record.target);
     }
     for (const node of record.addedNodes) {
       if (node instanceof Element) {
-        run(node);
+        roots.add(node);
       }
     }
   }
-  if (removed) {
-    prune();
+}
+
+/**
+ * Brings the blocks in line with the page as authored. When the selector reads structure, the pass takes every host
+ * out of the page and searches every served root; otherwise it searches the subtrees that the mutations name. It
+ * releases every block that no longer fits, adopts each standing match without a block among the searched elements and
+ * the elements of released blocks, puts every host right after its outer element, drops the mutation records of its
+ * own changes, and renders the touched blocks again if their source or options changed.
+ */
+function reconcile(
+  records: readonly MutationRecord[],
+  searched: Iterable<ParentNode>,
+  rendered: Iterable<Block>,
+): void {
+  const changed = new Set(searched);
+  const touched = new Set(rendered);
+  collect(records, changed, touched);
+  collect(observer.takeRecords(), changed, touched);
+  const roots: Iterable<ParentNode> = STRUCTURAL ? served : changed;
+  if (STRUCTURAL) {
+    for (const block of live) {
+      block.host.remove();
+    }
   }
+  const candidates: Element[] = [];
+  for (const block of live) {
+    if (!current(block)) {
+      release(block);
+      candidates.push(block.element);
+    }
+  }
+  for (const root of roots) {
+    if (root instanceof Element) {
+      candidates.push(root);
+    }
+    for (const element of root.querySelectorAll(selector)) {
+      candidates.push(element);
+    }
+  }
+  for (const element of candidates) {
+    if (!blocks.has(element) && standing(element)) {
+      adopt(element);
+    }
+  }
+  for (const block of live) {
+    if (block.outer.nextElementSibling !== block.host) {
+      block.outer.after(block.host);
+    }
+  }
+  observer.takeRecords();
+  for (const block of touched) {
+    if (live.has(block)) {
+      void update(block);
+    }
+  }
+}
+
+/** Renders every block in `root` that is not rendered yet; blocks added to the document later render by themselves. */
+export function run(root: ParentNode = document): void {
+  const tree = root instanceof Node ? root.getRootNode() : null;
+  if (tree instanceof Document || tree instanceof ShadowRoot) {
+    served.add(tree);
+  }
+  reconcile([], [root], []);
 }
 
 function start(): void {
   run();
-  new MutationObserver(changed).observe(document.documentElement, {
+  observer.observe(document.documentElement, {
     childList: true,
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: OPTION_ATTRIBUTES,
+    attributeFilter: [...OPTION_ATTRIBUTES, ...MATCH_ATTRIBUTES],
   });
-  DARK.addEventListener('change', refreshAll);
+  DARK.addEventListener('change', () => reconcile([], [], live));
 }
 
 if (document.readyState === 'loading') {

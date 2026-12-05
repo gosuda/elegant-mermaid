@@ -178,11 +178,12 @@ export function getText(): string {
   return view?.state.doc.toString() ?? initial;
 }
 
-export function setText(text: string): void {
-  if (view === null || view.state.doc.toString() === text) {
-    return;
+/** Replaces the document with `text` and returns the document as the editor holds it, with its own line endings. */
+export function setText(text: string): string {
+  if (view !== null && view.state.doc.toString() !== text) {
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   }
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  return getText();
 }
 
 export function showDiagnostics(ranges: readonly EditorRange[]): void {

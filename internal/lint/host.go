@@ -2,6 +2,7 @@ package lint
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/markdown"
@@ -100,7 +101,37 @@ func hostEdit(host []byte, b markdown.Block, e diag.Edit) diag.Edit {
 	if span, ok := hostLines(host, b, e); ok {
 		return diag.Edit{Span: span}
 	}
-	return diag.Edit{Span: hostSpan(b, e.Span), NewText: e.NewText}
+	return diag.Edit{Span: hostSpan(b, e.Span), NewText: hostText(host, b, e)}
+}
+
+func hostText(host []byte, b markdown.Block, e diag.Edit) string {
+	line, ok := b.Line(e.Span.Start)
+	if !ok || !strings.ContainsAny(e.NewText, "\r\n") {
+		return e.NewText
+	}
+	prefix := string(host[lineStartOf(host, line.HostOffset):line.HostOffset])
+	text, lead := e.NewText, ""
+	if width := terminatorBefore(b.Source, len(b.Source)); width > 0 && e.Span.End == len(b.Source) {
+		text = text[:len(text)-terminatorBefore([]byte(text), len(text))]
+		if e.Span.Start == len(b.Source) {
+			lead = string(b.Source[len(b.Source)-width:]) + prefix
+		}
+	}
+	return lead + prefixLines(text, prefix)
+}
+
+func prefixLines(text, prefix string) string {
+	if prefix == "" {
+		return text
+	}
+	var out strings.Builder
+	for i := range len(text) {
+		out.WriteByte(text[i])
+		if text[i] == '\n' || text[i] == '\r' && (i+1 == len(text) || text[i+1] != '\n') {
+			out.WriteString(prefix)
+		}
+	}
+	return out.String()
 }
 
 func hostLines(host []byte, b markdown.Block, e diag.Edit) (source.Span, bool) {
