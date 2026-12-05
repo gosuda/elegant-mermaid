@@ -19,7 +19,8 @@ The script renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid
 
 The script:
 
-- renders blocks that the page adds later, and renders a block again when its text or one of its `data-emd-*` attributes changes;
+- renders blocks that the page adds or marks as Mermaid later, and renders a block again when its text or one of its `data-emd-*` attributes changes;
+- gives the page its own content back when a block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
 - puts the output in an open shadow root, so the styles of one diagram do not change another diagram or the page;
 - keeps the source text in the page;
 - shows a summary and the diagnostics of a block that does not render, in place of the diagram;

@@ -61,10 +61,16 @@ export interface RenderDetail {
 
 const script =
   [...document.querySelectorAll<HTMLScriptElement>('script[src]')].find((tag) => tag.src === import.meta.url) ?? null;
-const selector = script?.getAttribute('data-emd-selector') ?? SELECTOR;
-/** The owner of each matched element, outer element, and host; only `claim` and `retire` change it. */
+/** The selector of the blocks; it never matches a wrapper that the script made, so wrapping cannot start a new block. */
+const selector = `:is(${script?.getAttribute('data-emd-selector') ?? SELECTOR}):not(div.emd-diagram)`;
+/** The attributes that can change whether an element matches the selector. */
+const MATCH_ATTRIBUTES = ['class', 'id', ...(selector.match(/(?<=\[\s*)[\w-]+/g) ?? [])];
+/** The block of each matched element and of its outer element; only `adopt` and `release` change it. */
 const blocks = new WeakMap<Node, Block>();
+/** Every block that has not been released. */
 const live = new Set<Block>();
+/** The page elements that hold a shadow root the script attached, which a later block of the element uses again. */
+const shadowed = new WeakSet<Element>();
 let ready: Promise<unknown> | null = null;
 
 function installFonts(): void {
@@ -171,7 +177,7 @@ function present(block: Block, source: string, outcome: Outcome): void {
 }
 
 async function refresh(block: Block): Promise<void> {
-  if (blocks.get(block.host) !== block || !whole(block)) {
+  if (!live.has(block)) {
     return;
   }
   const source = block.element.textContent ?? '';
@@ -183,7 +189,7 @@ async function refresh(block: Block): Promise<void> {
   block.key = key;
   block.host.setAttribute('aria-busy', 'true');
   const outcome = await attempt(source, options);
-  if (blocks.get(block.host) === block) {
+  if (live.has(block)) {
     present(block, source, outcome);
   }
 }
@@ -205,149 +211,110 @@ async function update(block: Block): Promise<void> {
   }
 }
 
-/** Takes away a wrapper that the script made and leaves the page's nodes in it where the wrapper was. */
-function unwrap(host: HTMLElement): void {
-  host.replaceWith(...host.childNodes);
-}
-
-/** Puts the wrapper around `outer` alone; the page's nodes that it held stay where the wrapper was. */
-function wrap(outer: Element, host: HTMLElement): void {
-  unwrap(host);
-  outer.replaceWith(host);
-  host.replaceChildren(outer);
-}
-
 function hostOf(outer: Element): HTMLElement {
-  if (outer instanceof HTMLElement && SHADOW_HOSTS.has(outer.localName) && outer.shadowRoot === null) {
+  if (
+    outer instanceof HTMLElement &&
+    SHADOW_HOSTS.has(outer.localName) &&
+    (outer.shadowRoot === null || shadowed.has(outer))
+  ) {
+    shadowed.add(outer);
     return outer;
   }
   const host = document.createElement('div');
   host.className = 'emd-diagram';
-  wrap(outer, host);
+  outer.replaceWith(host);
+  host.append(outer);
   return host;
 }
 
-/** Whether the page took the block out of the `div` that wraps it. */
-function outOfHost(block: Block): boolean {
-  return !block.host.contains(block.outer);
+/** The element that holds a match in the page: the `pre` around a `code` that is its only element, else the match. */
+function outerOf(element: Element): Element {
+  const parent = element.parentElement;
+  return element.localName === 'code' && parent?.localName === 'pre' && parent.children.length === 1 ? parent : element;
 }
 
-/** Whether the host still holds the outer element and the outer element still holds the matched element. */
-function whole(block: Block): boolean {
-  return block.host.contains(block.outer) && block.outer.contains(block.element);
+/** Whether the element is in the document and matches the selector outside every other match. */
+function standing(element: Element): boolean {
+  return element.isConnected && element.matches(selector) && element.parentElement?.closest(selector) == null;
 }
 
-/**
- * The block that already owns the wrapper of `outer`: the block `outer` held before the page replaced its matched
- * element, or the block the page took out of the `div` that `outer` now sits in.
- */
-function ownerOfOuter(outer: Element): Block | undefined {
-  const held = blocks.get(outer);
-  if (held?.outer === outer) {
-    return held;
-  }
-  const parent = outer.parentElement;
-  const wrapping = parent === null ? undefined : blocks.get(parent);
-  return wrapping !== undefined && wrapping.host === parent && outOfHost(wrapping) ? wrapping : undefined;
-}
-
-/** Makes the block the owner of its matched element, its outer element, and its host. */
-function claim(block: Block): void {
-  for (const node of [block.element, block.outer, block.host]) {
-    blocks.set(node, block);
-  }
-  live.add(block);
-}
-
-/**
- * Ends the block: it stops rendering and gives up every node it owns, so no lookup can return it and hand its wrapper
- * to a second block.
- */
-function retire(block: Block): void {
-  live.delete(block);
-  for (const node of [block.element, block.outer, block.host]) {
-    blocks.delete(node);
-  }
-}
-
-/** Retires the block whose matched element left its outer element, and takes away its wrapper. */
-function release(block: Block): void {
-  retire(block);
-  unwrap(block.host);
+/** Whether the block still fits the page: its element stands, has the same outer element, and that sits in the host. */
+function current(block: Block): boolean {
+  return standing(block.element) && outerOf(block.element) === block.outer && block.host.contains(block.outer);
 }
 
 function adopt(element: Element): void {
-  const known = blocks.get(element);
-  if (known?.outer.contains(element)) {
-    if (outOfHost(known)) {
-      wrap(known.outer, known.host);
-    }
-    live.add(known);
-    void update(known);
-    return;
-  }
-  if (known !== undefined) {
-    release(known);
-  }
-  if (element.parentElement?.closest(selector) != null) {
-    return;
-  }
-  const parent = element.parentElement;
-  const outer =
-    element.localName === 'code' && parent?.localName === 'pre' && parent.children.length === 1 ? parent : element;
-  const previous = ownerOfOuter(outer);
-  if (previous !== undefined) {
-    retire(previous);
-  }
-  const host = previous?.host ?? hostOf(outer);
+  const outer = outerOf(element);
+  const host = hostOf(outer);
   const block: Block = { element, outer, host, key: '', busy: false, dirty: false };
-  if (outOfHost(block)) {
-    wrap(outer, host);
-  }
-  claim(block);
+  blocks.set(element, block);
+  blocks.set(outer, block);
+  live.add(block);
   host.setAttribute('data-emd-state', 'pending');
   void update(block);
 }
 
-/** Renders every block in `root` that is not rendered yet; blocks added to the document later render by themselves. */
-export function run(root: ParentNode = document): void {
-  if (root instanceof Element && root.matches(selector)) {
-    adopt(root);
+/**
+ * Ends the block, the only way a block ends: it stops rendering, gives up its elements, and takes away what the script
+ * added, so the page's own nodes show where the block was. A wrapper leaves its nodes in its place; a page element that
+ * held the shadow root shows its children through a slot.
+ */
+function release(block: Block): void {
+  live.delete(block);
+  blocks.delete(block.element);
+  blocks.delete(block.outer);
+  const { host } = block;
+  if (host !== block.outer) {
+    host.replaceWith(...host.childNodes);
+    return;
   }
-  for (const element of root.querySelectorAll(selector)) {
-    adopt(element);
-  }
+  host.removeAttribute('data-emd-state');
+  host.removeAttribute('aria-busy');
+  host.shadowRoot?.replaceChildren(document.createElement('slot'));
 }
 
 /**
- * Keeps a block live only while its whole chain from host to matched element stays in the document. A block whose
- * matched element left it retires, a block taken out of its wrapper waits to return, and both lose the wrapper while
- * the page's nodes in it stay where it was. A block that left the document whole waits to return.
+ * Brings the blocks in line with the document. It releases every block that no longer fits the page, then adopts each
+ * standing match without a block among `roots`, their descendants, and the elements of released blocks, then renders
+ * the `touched` blocks again if their source or options changed.
  */
-function prune(): void {
+function reconcile(roots: Iterable<ParentNode>, touched: Iterable<Block>): void {
+  const candidates: Element[] = [];
   for (const block of live) {
-    if (whole(block) && block.element.isConnected) {
-      continue;
-    }
-    live.delete(block);
-    if (!block.outer.contains(block.element)) {
+    if (!current(block)) {
       release(block);
-    } else if (outOfHost(block)) {
-      unwrap(block.host);
+      candidates.push(block.element);
+    }
+  }
+  for (const root of roots) {
+    if (root instanceof Element) {
+      candidates.push(root);
+    }
+    for (const element of root.querySelectorAll(selector)) {
+      candidates.push(element);
+    }
+  }
+  for (const element of candidates) {
+    if (!blocks.has(element) && standing(element)) {
+      adopt(element);
+    }
+  }
+  for (const block of touched) {
+    if (live.has(block)) {
+      void update(block);
     }
   }
 }
 
-function refreshAll(): void {
-  prune();
-  for (const block of live) {
-    void update(block);
-  }
+/** Renders every block in `root` that is not rendered yet; blocks added to the document later render by themselves. */
+export function run(root: ParentNode = document): void {
+  reconcile([root], []);
 }
 
+/** The block whose matched element or outer element holds the node. */
 function ownerOf(node: Node): Block | undefined {
-  for (let current: Node | null = node; current !== null; current = current.parentNode) {
-    const block = blocks.get(current);
+  for (let at: Node | null = node; at !== null; at = at.parentNode) {
+    const block = blocks.get(at);
     if (block !== undefined) {
       return block;
     }
@@ -355,27 +322,34 @@ function ownerOf(node: Node): Block | undefined {
   return undefined;
 }
 
+/**
+ * Reconciles after every batch of mutations: the subtrees that the page added or whose matching attributes changed
+ * are searched for new matches, and the blocks around each changed node render again if their key changed.
+ */
 function changed(records: readonly MutationRecord[]): void {
-  let removed = false;
+  const roots = new Set<Element>();
+  const touched = new Set<Block>();
   for (const record of records) {
     if (record.target === script) {
-      refreshAll();
+      for (const block of live) {
+        touched.add(block);
+      }
       continue;
     }
-    removed ||= record.removedNodes.length > 0;
-    const owner = live.size === 0 ? undefined : ownerOf(record.target);
+    const owner = ownerOf(record.target);
     if (owner !== undefined) {
-      void update(owner);
+      touched.add(owner);
+    }
+    if (record.type === 'attributes' && record.target instanceof Element) {
+      roots.add(record.target);
     }
     for (const node of record.addedNodes) {
       if (node instanceof Element) {
-        run(node);
+        roots.add(node);
       }
     }
   }
-  if (removed) {
-    prune();
-  }
+  reconcile(roots, touched);
 }
 
 function start(): void {
@@ -385,9 +359,9 @@ function start(): void {
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: OPTION_ATTRIBUTES,
+    attributeFilter: [...OPTION_ATTRIBUTES, ...MATCH_ATTRIBUTES],
   });
-  DARK.addEventListener('change', refreshAll);
+  DARK.addEventListener('change', () => reconcile([], live));
 }
 
 if (document.readyState === 'loading') {

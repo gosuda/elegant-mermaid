@@ -270,6 +270,50 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  test('follows a fence that the page turns into another language and back in place', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    await expect(host(page, 'fence').locator('svg title')).toHaveText('Mermaid pie diagram');
+    const hosts = page.locator('[data-emd-state]');
+    const count = await hosts.count();
+    const recode = (language: string, source: string) =>
+      page.evaluate(
+        ([name, text]) => {
+          const code = document.querySelector('#fence > code');
+          if (code !== null) {
+            code.className = `language-${name}`;
+            code.textContent = text;
+          }
+        },
+        [language, source] as const,
+      );
+    await recode('js', 'console.log("plain");');
+    await expect(hosts).toHaveCount(count - 1);
+    await expect(page.locator('main > #fence > code')).toHaveText('console.log("plain");');
+    await expect(page.locator('#fence')).toBeVisible();
+    await recode('mermaid', 'sequenceDiagram\n  Old->>New: back\n');
+    await expect(host(page, 'fence').locator('svg title')).toHaveText('Mermaid sequence diagram');
+    await expect(hosts).toHaveCount(count);
+  });
+
+  test('shows the text of a block that the page stops marking as Mermaid in place', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    const block = page.locator('#div-block');
+    await expect(block.locator('svg title')).toHaveText('Mermaid sequence diagram');
+    const hosts = page.locator('[data-emd-state]');
+    const count = await hosts.count();
+    const shown = () =>
+      // biome-ignore lint/performance/useDomNodeTextContent: innerText holds only the text that the page renders
+      block.evaluate((element) => (element instanceof HTMLElement ? element.innerText : ''));
+    expect(await shown()).toBe('');
+    await block.evaluate((element) => element.setAttribute('class', 'note'));
+    await expect(hosts).toHaveCount(count - 1);
+    await expect.poll(shown).toContain('Alice->>Bob: Hello');
+    await block.evaluate((element) => element.setAttribute('class', 'mermaid'));
+    await expect(block.locator('svg title')).toHaveText('Mermaid sequence diagram');
+    await expect(hosts).toHaveCount(count);
+    expect(await shown()).toBe('');
+  });
+
   test('keeps the wrapper of a block that the page nests deeper inside it', async ({ page }) => {
     await page.goto('tests/fixtures/drop-in.html');
     const block = host(page, 'pre-block');
@@ -321,6 +365,22 @@ test.describe('the drop-in script', () => {
     const block = host(page, 'pre-block');
     await expect(block).toHaveAttribute('data-emd-state', 'rendered');
     expect(await svgStyle(block)).toContain('.emd-bg{fill:#0d1117}');
+  });
+
+  test('renders each block of a custom selector once when the selector also matches the wrapper', async ({ page }) => {
+    await page.goto('tests/fixtures/custom-selector.html');
+    await expect(host(page, 'custom').locator('svg title')).toHaveText('Mermaid flowchart diagram');
+    await page.evaluate(() => {
+      const later = document.createElement('pre');
+      later.className = 'diagram';
+      later.id = 'later';
+      later.textContent = 'sequenceDiagram\n  Later->>Again: hi\n';
+      document.querySelector('main')?.append(later);
+    });
+    await expect(host(page, 'later').locator('svg title')).toHaveText('Mermaid sequence diagram');
+    await expect(host(page, 'custom').locator('svg title')).toHaveText('Mermaid flowchart diagram');
+    await expect(page.locator('[data-emd-state]')).toHaveCount(2);
+    await expect(page.locator('#ignored')).toBeVisible();
   });
 
   test('renders on the main thread when the script tag asks for it', async ({ page }) => {
