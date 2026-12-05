@@ -66,13 +66,13 @@ build-rs:
 # Build both binaries: bin/emd-go and bin/emd-rs
 build: build-go build-rs
 
-# Build both WebAssembly engines into playground/static/wasm
-playground-wasm:
-    mkdir -p playground/static/wasm/emd-rs
+# Build both WebAssembly engines into playground/static: Go into wasm/, and Rust once, as the browser package in web/
+playground-wasm: web-package
+    rm -rf playground/static/wasm playground/static/web
+    mkdir -p playground/static/wasm
     GOOS=js GOARCH=wasm go build -trimpath -o playground/static/wasm/emd-go.wasm ./cmd/emd-wasm
     cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" playground/static/wasm/wasm_exec.js
-    cargo build --locked --release --target wasm32-unknown-unknown -p elegant-mermaid-wasm
-    wasm-bindgen --target web --out-dir playground/static/wasm/emd-rs --out-name elegant_mermaid_wasm "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/elegant_mermaid_wasm.wasm"
+    cp -R web/dist playground/static/web
 
 # Render the default playground source as the sample output that the page shows before the engines load
 playground-sample:
@@ -90,11 +90,9 @@ playground-check:
     pnpm --dir playground check
     pnpm --dir playground exec vitest run
 
-# Prerender the browser application, including its worker assets and the browser package for the live example
-playground-build: build playground-wasm web-package
+# Prerender the browser application with its worker assets and the browser package, which the live example also uses
+playground-build: build playground-wasm
     node playground/scripts/initial-text.mjs
-    rm -rf playground/static/web
-    cp -R web/dist playground/static/web
     pnpm --dir playground build
 
 # Playground end-to-end tests in Playwright against the built site
