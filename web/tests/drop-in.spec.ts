@@ -505,6 +505,22 @@ test.describe('the drop-in script', () => {
     });
   }
 
+  test('renders and hides a block below a shadow root that run() searches', async ({ page }) => {
+    await page.goto('tests/fixtures/drop-in.html');
+    await expect(host(page, 'div-block')).toHaveAttribute('data-emd-state', 'rendered');
+    await page.evaluate(async () => {
+      const outside = document.createElement('section');
+      document.querySelector('main')?.append(outside);
+      const root = outside.attachShadow({ mode: 'open' });
+      root.innerHTML = '<pre class="mermaid" id="shadowed">flowchart LR\n  Inside --&gt; Shadow\n</pre>';
+      const url = '/dist/auto.js';
+      const auto: { run: (root: ParentNode) => void } = await import(url);
+      auto.run(root);
+    });
+    await expect(host(page, 'shadowed').locator('svg')).toContainText('Shadow');
+    await expect(page.locator('#shadowed')).toBeHidden();
+  });
+
   test('renders on the main thread when the script tag asks for it', async ({ page }) => {
     let workers = 0;
     page.on('worker', () => {

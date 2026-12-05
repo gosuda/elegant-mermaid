@@ -337,7 +337,7 @@ function reconcile(
     }
   }
   for (const block of live) {
-    if (block.outer.nextSibling !== block.host) {
+    if (block.outer.nextElementSibling !== block.host) {
       block.outer.after(block.host);
     }
   }
