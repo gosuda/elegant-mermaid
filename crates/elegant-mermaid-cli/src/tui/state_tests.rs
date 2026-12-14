@@ -346,6 +346,7 @@ fn display_with_a_frame_sets_the_revision_and_clears_the_panel() {
     result.kind = Some(String::from("flowchart"));
     result.frame = Some(FrameData {
         text: vec![String::from("A --> B")],
+        colored_text: Default::default(),
         content_w: 7,
         content_h: 1,
         src_w: 448,

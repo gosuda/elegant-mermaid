@@ -55,6 +55,17 @@ impl Viewer {
             self.scheduler
         );
     }
+    fn text_color(&self) -> mermaid::ColorMode {
+        if !self.colour || self.state.mode != Mode::Cells {
+            return mermaid::ColorMode::None;
+        }
+        match self.depth {
+            mermaid::cells::ColorMode::None => mermaid::ColorMode::None,
+            mermaid::cells::ColorMode::Ansi16 => mermaid::ColorMode::Ansi16,
+            mermaid::cells::ColorMode::Ansi256 => mermaid::ColorMode::Ansi256,
+            mermaid::cells::ColorMode::Truecolor => mermaid::ColorMode::Truecolor,
+        }
+    }
     fn display(&mut self, result: ResultFrame) {
         self.state.display(&result.revision);
         if result.image.is_some() {
@@ -72,6 +83,7 @@ impl Viewer {
                 &self.state,
                 &self.options,
                 self.scheduler.inflight,
+                mermaid::ColorMode::None,
                 Cancel::default(),
             )?;
             self.scheduler = scheduler::step(self.scheduler, Event::RenderDone).0;
@@ -127,6 +139,7 @@ fn render(
     state: &ViewState,
     options: &Options,
     number: u64,
+    color: mermaid::ColorMode,
     cancel: Cancel,
 ) -> Result<ResultFrame, TryFromIntError> {
     if cancel.is_cancelled() {
@@ -168,7 +181,7 @@ fn render(
             image: None,
         });
     }
-    match render_content(&document, options, state.mode, cancel) {
+    match render_content(&document, options, state.mode, color, cancel) {
         Ok((frame, image)) => Ok(ResultFrame {
             revision: RevisionResult {
                 frame: Some(frame),
@@ -233,6 +246,7 @@ fn render_content(
     document: &mermaid::Document<'_>,
     options: &Options,
     mode: Mode,
+    color: mermaid::ColorMode,
     cancel: Cancel,
 ) -> Result<(FrameData, Option<Image>), ViewError> {
     let layout = mermaid::LayoutOptions {
@@ -249,10 +263,20 @@ fn render_content(
             } else {
                 mermaid::Charset::Unicode
             },
-            ..Default::default()
+            color,
         },
     )?;
-    let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let (lines, colored_text): (Vec<String>, _) = if color == mermaid::ColorMode::None {
+        (
+            text.lines().map(str::to_owned).collect(),
+            Default::default(),
+        )
+    } else {
+        let plain = text
+            .lines()
+            .map(|line| painted_chars(line).map(|(_, ch)| ch).collect());
+        (plain.collect(), text.lines().map(str::to_owned).collect())
+    };
     let image = if mode.is_pixel() {
         let scene = mermaid::layout(document, &layout)?;
         let rgba = mermaid::raster::rgba(
@@ -276,6 +300,7 @@ fn render_content(
             .unwrap_or(0),
         content_h: lines.len(),
         text: lines,
+        colored_text,
         src_w: image.as_ref().map_or(0, |image| image.width),
         src_h: image.as_ref().map_or(0, |image| image.height),
     };
@@ -371,13 +396,7 @@ fn prepare(args: &[String], environment: &Environment) -> Result<String, ViewErr
     crate::options::choice(&color, "--color", &["auto", "always", "never"])?;
     let theme = if !theme.is_empty() {
         theme
-    } else if environment
-        .colorfgbg
-        .rsplit(';')
-        .next()
-        .and_then(|field| field.parse::<u8>().ok())
-        .is_some_and(|background| background <= 6 || background == 8)
-    {
+    } else if crate::options::dark_background(&environment.colorfgbg) {
         "elegant-dark".into()
     } else {
         DEFAULT_THEME.into()
@@ -631,9 +650,10 @@ impl LiveSession {
             let state = viewer.state.clone();
             let options = viewer.options.clone();
             let revision = viewer.scheduler.inflight;
+            let color = viewer.text_color();
             let sender = self.completion_sender.clone();
             self.worker = Some(std::thread::spawn(move || {
-                let result = render(&source, &state, &options, revision, flag.clone());
+                let result = render(&source, &state, &options, revision, color, flag.clone());
                 let _ = sender.send((flag.is_cancelled(), result));
             }));
         }
@@ -823,6 +843,78 @@ fn probe_replies(
     }
     Ok(replies)
 }
+fn sgr_len(text: &str) -> usize {
+    if !text.starts_with("\x1b[") {
+        return 0;
+    }
+    for (index, byte) in text.bytes().enumerate().skip(2) {
+        if byte == b'm' {
+            return index + 1;
+        }
+        if byte != b';' && !byte.is_ascii_digit() {
+            break;
+        }
+    }
+    0
+}
+fn painted_chars(mut line: &str) -> impl Iterator<Item = (&str, char)> {
+    let mut ink = "\x1b[39m";
+    std::iter::from_fn(move || {
+        loop {
+            let n = sgr_len(line);
+            if n == 0 {
+                let ch = line.chars().next()?;
+                line = &line[ch.len_utf8()..];
+                return Some((ink, if ch.is_control() { '\u{fffd}' } else { ch }));
+            }
+            (ink, line) = line.split_at(n);
+        }
+    })
+}
+
+fn colored_slice(line: &str, offset: usize, width: usize) -> String {
+    let mut out = String::new();
+    let mut current = "";
+    let mut remaining = width;
+    for (ink, ch) in painted_chars(line).skip(offset).take(width) {
+        if ink != current {
+            out.push_str(ink);
+            current = ink;
+        }
+        out.push(ch);
+        remaining -= 1;
+    }
+    out.push_str("\x1b[39m");
+    out.extend(std::iter::repeat_n(' ', remaining));
+    out
+}
+
+fn terminal_text(viewer: &Viewer, output: &mut Vec<u8>) -> Result<(), ViewError> {
+    let state = &viewer.state;
+    let plain = frame(state);
+    if !viewer.colour || viewer.depth == mermaid::cells::ColorMode::None {
+        output.extend_from_slice(plain.replace('\n', "\r\n").as_bytes());
+        return Ok(());
+    }
+    let theme = mermaid::theme::resolve(&viewer.options.theme)?;
+    let error = mermaid::theme::Token::Error;
+    let error_ink = mermaid::cells::colour::sgr(theme.colour(error), error, viewer.depth);
+    let show_cells = state.mode == Mode::Cells && state.panel == Panel::None && !state.empty;
+    for (row, line) in plain.lines().enumerate() {
+        if show_cells
+            && row < state.viewport_rows()
+            && let Some(source) = state.colored_text.get(state.offset_y + row)
+        {
+            output.extend_from_slice(colored_slice(source, state.offset_x, state.width).as_bytes());
+        } else if state.panel == Panel::Diagnostics && line.contains("error ") {
+            write!(output, "{error_ink}{line}\x1b[39m")?;
+        } else {
+            output.extend_from_slice(line.as_bytes());
+        }
+        output.extend_from_slice(b"\r\n");
+    }
+    Ok(())
+}
 fn composite(viewer: &Viewer, image: &Image) -> Result<Vec<u8>, ViewError> {
     let state = &viewer.state;
     let w = state.viewport_pixel_width();
@@ -858,22 +950,7 @@ fn composite(viewer: &Viewer, image: &Image) -> Result<Vec<u8>, ViewError> {
 
 fn draw(viewer: &Viewer) -> Result<(), ViewError> {
     let mut output = b"\x1b[H".to_vec();
-    let text = frame(&viewer.state);
-    if viewer.colour {
-        let theme = mermaid::theme::resolve(&viewer.options.theme)?;
-        for line in text.lines() {
-            let token = if line.contains("error ") {
-                mermaid::theme::Token::Error
-            } else {
-                mermaid::theme::Token::Foreground
-            };
-            let colour = theme.colour(token);
-            let sgr = mermaid::cells::colour::sgr(colour, token, viewer.depth);
-            write!(output, "{sgr}{line}\x1b[39m\r\n")?;
-        }
-    } else {
-        output.extend_from_slice(text.replace('\n', "\r\n").as_bytes());
-    }
+    terminal_text(viewer, &mut output)?;
     if viewer.state.mode.is_pixel()
         && viewer.state.panel == Panel::None
         && !viewer.state.empty

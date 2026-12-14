@@ -228,6 +228,7 @@ pub struct ViewState {
     pub diagnostics: Vec<String>,
     pub watch_lost: bool,
     pub text: Vec<String>,
+    pub colored_text: std::sync::Arc<[String]>,
     pub content_w: usize,
     pub content_h: usize,
     pub offset_x: usize,
@@ -241,6 +242,7 @@ pub struct ViewState {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameData {
     pub text: Vec<String>,
+    pub colored_text: std::sync::Arc<[String]>,
     pub content_w: usize,
     pub content_h: usize,
     pub src_w: usize,
@@ -633,6 +635,7 @@ impl ViewState {
 
     fn apply_frame(&mut self, number: u64, frame: &FrameData) {
         self.text = frame.text.clone();
+        self.colored_text = frame.colored_text.clone();
         self.content_w = frame.content_w;
         self.content_h = frame.content_h;
         self.src_w = frame.src_w;

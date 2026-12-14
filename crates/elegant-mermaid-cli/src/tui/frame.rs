@@ -60,7 +60,11 @@ pub fn scalar_len(text: &str) -> usize {
 }
 
 pub fn fit_row(row: &str, width: usize) -> String {
-    let mut chars: Vec<char> = row.chars().take(width).collect();
+    let mut chars: Vec<char> = row
+        .chars()
+        .take(width)
+        .map(|ch| if ch.is_control() { '\u{fffd}' } else { ch })
+        .collect();
     chars.resize(width, ' ');
     chars.into_iter().collect()
 }
@@ -720,6 +724,7 @@ mod tests {
                 diagnostics,
                 watch_lost: self.flag(),
                 text,
+                colored_text: Default::default(),
                 content_w: self.range(0, width + 20),
                 content_h: self.range(0, rows + 5),
                 offset_x: self.range(0, 30),

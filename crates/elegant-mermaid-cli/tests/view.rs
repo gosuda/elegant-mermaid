@@ -169,6 +169,139 @@ fn binary() -> OsString {
     std::env::var_os("EMD_BIN").unwrap_or_else(|| OsString::from(env!("CARGO_BIN_EXE_emd")))
 }
 
+fn await_output(process: &Running, needle: &str) -> io::Result<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut bytes = Vec::new();
+    while Instant::now() < deadline {
+        let chunk = process
+            .receiver()?
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|error| {
+                io::Error::other(format!(
+                    "waiting for {}: {}; output {}",
+                    needle,
+                    error,
+                    String::from_utf8_lossy(&bytes)
+                ))
+            })?;
+        bytes.extend(chunk);
+        if bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+        {
+            return Ok(bytes);
+        }
+        if bytes.len() > 65536 {
+            bytes.drain(..bytes.len() - 4096);
+        }
+    }
+    Err(io::Error::other(format!(
+        "timed out waiting for {}",
+        needle
+    )))
+}
+
+fn await_frame(process: &Running, needle: &[u8]) -> io::Result<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut bytes = Vec::new();
+    while Instant::now() < deadline {
+        let chunk = process
+            .receiver()?
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|error| {
+                io::Error::other(format!(
+                    "waiting for {}: {}; output {}",
+                    String::from_utf8_lossy(needle),
+                    error,
+                    String::from_utf8_lossy(&bytes)
+                ))
+            })?;
+        bytes.extend(chunk);
+        let needle_start = if needle.is_empty() {
+            Some(0)
+        } else {
+            bytes
+                .windows(needle.len())
+                .position(|window| window == needle)
+        };
+        if let Some(needle_start) = needle_start {
+            let after_needle = needle_start + needle.len();
+            if let Some(help_offset) = bytes[after_needle..]
+                .windows(b"? help".len())
+                .position(|window| window == b"? help")
+            {
+                let help_end = after_needle + help_offset + b"? help".len();
+                let frame_start = bytes[..needle_start]
+                    .windows(3)
+                    .rposition(|window| window == b"\x1b[H")
+                    .map(|start| start + 3)
+                    .unwrap_or(0);
+                return Ok(bytes[frame_start..help_end].to_vec());
+            }
+        }
+        if bytes.len() > 65536 && needle_start.is_none() {
+            bytes.drain(..bytes.len() - 16384);
+        }
+    }
+    Err(io::Error::other(format!(
+        "timed out waiting for {}; output {}",
+        String::from_utf8_lossy(needle),
+        String::from_utf8_lossy(&bytes)
+    )))
+}
+
+fn error_sgr(output: &[u8]) -> Option<Vec<u8>> {
+    const PREFIX: &[u8] = b"\x1b[38;2;";
+    let start = output
+        .windows(PREFIX.len())
+        .position(|window| window == PREFIX)?;
+    let end = output[start..]
+        .iter()
+        .position(|&byte| byte == b'm')
+        .map(|offset| start + offset)?;
+    Some(output[start..=end].to_vec())
+}
+
+fn stroke_colours(output: &[u8]) -> Vec<(Vec<u8>, char)> {
+    let text = String::from_utf8_lossy(output);
+    let mut pairs = Vec::new();
+    let mut current: Vec<u8> = Vec::new();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' {
+            current.clear();
+            if chars.next() == Some('[') {
+                let mut params = String::new();
+                for next in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&next) {
+                        if next == 'm' {
+                            current = format!("\u{1b}[{params}m").into_bytes();
+                        }
+                        break;
+                    }
+                    params.push(next);
+                }
+            }
+            continue;
+        }
+        if current.starts_with(b"\x1b[38;2;")
+            && matches!(
+                ch,
+                '\u{2190}'..='\u{21ff}'
+                    | '\u{2500}'..='\u{259f}'
+                    | '\u{25a0}'..='\u{25ff}'
+                    | '\u{2800}'..='\u{28ff}'
+            )
+        {
+            let pair = (current.clone(), ch);
+            if !pairs.contains(&pair) {
+                pairs.push(pair);
+            }
+        }
+    }
+    pairs
+}
+
 #[test]
 fn view_pty() -> io::Result<()> {
     let scratch = Scratch::new()?;
@@ -210,6 +343,183 @@ fn view_pty() -> io::Result<()> {
         "view_pty: expected {} to hold (observed false)",
         stringify!(final_output.windows(8).any(|bytes| bytes == b"\x1b[?1049l"))
     );
+    Ok(())
+}
+
+#[test]
+fn view_uses_render_background_rules() -> io::Result<()> {
+    let scratch = Scratch::new()?;
+    let source = scratch.write("bad.mmd", "not a diagram\n")?;
+    let executable = fs::canonicalize(binary())?;
+    let run = |colorfgbg: Option<&str>, theme: Option<&str>| -> io::Result<Vec<u8>> {
+        let command_line = format!(
+            "stty cols 80 rows 24; exec \"$EMD_BIN\" view --graphics cells --color always{} \"$FILE\"",
+            theme.map(|t| format!(" -t {t}")).unwrap_or_default()
+        );
+        let mut command = Command::new("script");
+        command
+            .args(["-q", "-e", "-f", "-c", command_line.as_str(), "/dev/null"])
+            .env("EMD_BIN", &executable)
+            .env("FILE", &source)
+            .env("COLORTERM", "truecolor")
+            .env("TERM", "xterm-256color")
+            .env_remove("NO_COLOR");
+        match colorfgbg {
+            Some(value) => {
+                command.env("COLORFGBG", value);
+            }
+            None => {
+                command.env_remove("COLORFGBG");
+            }
+        }
+        let mut process = Running::spawn(&mut command)?;
+        let mut output = await_output(&process, "error ")?;
+        process
+            .child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| io::Error::other("missing pty input"))?
+            .write_all(b"q")?;
+        output.extend(process.collect()?);
+        Ok(output)
+    };
+
+    let ink = |background, theme| {
+        let output = run(background, theme)?;
+        error_sgr(&output).ok_or_else(|| io::Error::other("error has no truecolor foreground"))
+    };
+    let light = ink(None, Some("elegant-light"))?;
+    let dark = ink(None, Some("elegant-dark"))?;
+    assert_ne!(light, dark);
+    for malformed in ["x;8", "8", "+1;8", "256;8", "1;;0"] {
+        assert_eq!(ink(Some(malformed), None)?, light, "{malformed}");
+    }
+    assert_eq!(ink(Some("0;8"), None)?, dark);
+    assert_eq!(ink(Some("0;8"), Some("elegant-light"))?, light);
+    assert_eq!(ink(Some("x;8"), Some("elegant-dark"))?, dark);
+    Ok(())
+}
+
+#[test]
+fn view_pty_stroke_colours_survive_pan_and_theme_change() -> io::Result<()> {
+    let scratch = Scratch::new()?;
+    let source = scratch.write(
+        "chain.mmd",
+        "flowchart LR\n  A[startnode] --> B[bravo] --> C[charlie] --> D[delta] --> E[echo] --> F[foxtrot] --> G[golf] --> H[hotel] --> I[india] --> J[julietend]\n",
+    )?;
+    let executable = fs::canonicalize(binary())?;
+    let render_strokes = |theme: &str| -> io::Result<(Vec<u8>, Vec<u8>)> {
+        let output = Command::new(&executable)
+            .args(["render", "-e", "text", "--color", "always", "-t", theme])
+            .arg(&source)
+            .env("TERM", "xterm-256color")
+            .env("COLORTERM", "truecolor")
+            .env_remove("NO_COLOR")
+            .env_remove("COLORFGBG")
+            .output()?;
+        if !output.status.success() {
+            return Err(io::Error::other(format!(
+                "render -t {theme} exited {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+        let pairs = stroke_colours(&output.stdout);
+        let sgr = |glyph: char| {
+            pairs
+                .iter()
+                .find(|(_, found)| *found == glyph)
+                .map(|(sgr, _)| sgr.clone())
+        };
+        let border = sgr('┌');
+        let connector = pairs
+            .iter()
+            .find(|(ink, glyph)| *glyph == '─' && Some(ink) != border.as_ref())
+            .map(|(ink, _)| ink.clone());
+        match (border, connector) {
+            (Some(border), Some(connector)) => Ok((border, connector)),
+            _ => Err(io::Error::other(format!(
+                "render -t {theme} must colour border and connector strokes: {}",
+                String::from_utf8_lossy(&output.stdout)
+            ))),
+        }
+    };
+    let (light_border, light_connector) = render_strokes("elegant-light")?;
+    let (dark_border, dark_connector) = render_strokes("elegant-dark")?;
+    assert_ne!(
+        light_border,
+        dark_border,
+        "render references: elegant-light and elegant-dark border SGRs must differ: {} vs {}",
+        String::from_utf8_lossy(&light_border),
+        String::from_utf8_lossy(&dark_border)
+    );
+    assert_ne!(
+        light_connector,
+        dark_connector,
+        "render references: elegant-light and elegant-dark connector SGRs must differ: {} vs {}",
+        String::from_utf8_lossy(&light_connector),
+        String::from_utf8_lossy(&dark_connector)
+    );
+    let assert_strokes = |label: &str, frame: &[u8], border: &[u8], connector: &[u8]| {
+        let pairs = stroke_colours(frame);
+        let text = String::from_utf8_lossy(frame);
+        assert!(
+            pairs.iter().any(|(ink, ch)| ink == border && *ch == '┌'),
+            "{label} frame must stroke borders with the render SGR {}: {text}",
+            String::from_utf8_lossy(border)
+        );
+        assert!(
+            pairs.iter().any(|(ink, ch)| ink == connector && *ch == '─'),
+            "{label} frame must stroke connectors with the render SGR {}: {text}",
+            String::from_utf8_lossy(connector)
+        );
+    };
+    let write_keys = |process: &mut Running, keys: &[u8]| -> io::Result<()> {
+        process
+            .child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| io::Error::other("missing pty input"))?
+            .write_all(keys)
+    };
+    let mut command = Command::new("script");
+    command
+        .args([
+            "-q",
+            "-e",
+            "-f",
+            "-c",
+            "stty cols 80 rows 24; exec \"$EMD_BIN\" view --graphics cells --color always -t elegant-light \"$FILE\"",
+            "/dev/null",
+        ])
+        .env("EMD_BIN", &executable)
+        .env("FILE", &source)
+        .env("COLORTERM", "truecolor")
+        .env("TERM", "xterm-256color")
+        .env_remove("NO_COLOR")
+        .env_remove("COLORFGBG");
+    let mut process = Running::spawn(&mut command)?;
+    let initial = await_frame(&process, b"startnode")?;
+    assert_strokes("initial light", &initial, &light_border, &light_connector);
+    write_keys(&mut process, &[b'l'; 200])?;
+    let panned = await_frame(&process, b"julietend")?;
+    assert!(
+        !String::from_utf8_lossy(&panned).contains("startnode"),
+        "panned frame must move past startnode: {}",
+        String::from_utf8_lossy(&panned)
+    );
+    assert_strokes("panned light", &panned, &light_border, &light_connector);
+    write_keys(&mut process, b"t")?;
+    let themed = await_frame(&process, &dark_connector)?;
+    assert_strokes("themed dark", &themed, &dark_border, &dark_connector);
+    assert!(
+        !stroke_colours(&themed).contains(&(light_border.clone(), '┌')),
+        "themed frame must not keep the light border SGR {}: {}",
+        String::from_utf8_lossy(&light_border),
+        String::from_utf8_lossy(&themed)
+    );
+    write_keys(&mut process, b"q")?;
+    process.collect()?;
     Ok(())
 }
 
