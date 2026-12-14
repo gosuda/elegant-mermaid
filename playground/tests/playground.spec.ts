@@ -9,6 +9,8 @@ const DEFAULT_FIRST_LINE = 'flowchart LR';
 const EMPTY_MESSAGE = 'Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes';
 const IDENTICAL = 'Layout: identical · Text: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
+const GO_WASM = /\/wasm\/emd-go\.wasm(?:\?.*)?$/;
+const RUST_WASM = /\/web\/wasm\/elegant_mermaid_wasm_bg\.wasm(?:\?.*)?$/;
 
 type Engine = 'go' | 'rust';
 
@@ -55,17 +57,20 @@ test.describe('engines and output', () => {
       expect(await image.getAttribute('src')).toMatch(/^blob:/);
       await expect(page.getByLabel(`${label} engine download`)).toHaveCount(0);
     }
-    const enginePaths = urls
-      .map((url) => new URL(url).pathname)
-      .filter((pathname) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(pathname));
-    expect(new Set(enginePaths)).toEqual(
+    const engineUrls = urls
+      .map((url) => new URL(url))
+      .filter((url) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(url.pathname));
+    expect(new Set(engineUrls.map((url) => url.pathname))).toEqual(
       new Set([
         `${basePath}/wasm/wasm_exec.js`,
         `${basePath}/wasm/emd-go.wasm`,
-        `${basePath}/wasm/emd-rs/elegant_mermaid_wasm.js`,
-        `${basePath}/wasm/emd-rs/elegant_mermaid_wasm_bg.wasm`,
+        `${basePath}/web/wasm/elegant_mermaid_wasm.js`,
+        `${basePath}/web/wasm/elegant_mermaid_wasm_bg.wasm`,
       ]),
     );
+    for (const url of engineUrls) {
+      expect(url.searchParams.get('v') ?? '', `build version of ${url.pathname}`).not.toBe('');
+    }
   });
 
   test('typing a diagram updates both panes and the comparison', async ({ page }) => {
@@ -124,7 +129,7 @@ test.describe('engines and output', () => {
   });
 
   test('a failing engine does not block the other and can be retried', async ({ page }) => {
-    await page.route('**/emd-rs/*.wasm', (route) => route.abort());
+    await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
@@ -135,7 +140,7 @@ test.describe('engines and output', () => {
     await expect(page.getByRole('radio', { name: 'Rust' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Go', exact: true })).toBeEnabled();
-    await page.unroute('**/emd-rs/*.wasm');
+    await page.unroute(RUST_WASM);
     await page.getByRole('button', { name: 'Retry Rust engine' }).click();
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
     await expect(comparison(page)).toHaveText(IDENTICAL);
@@ -143,13 +148,13 @@ test.describe('engines and output', () => {
   });
 
   test('a failed engine remains recoverable after selecting the healthy engine', async ({ page }) => {
-    await page.route('**/emd-rs/*.wasm', (route) => route.abort());
+    await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
     await page.getByRole('radio', { name: 'Go', exact: true }).check();
     await expect(pane(page, 'rust')).toHaveCount(0);
-    await page.unroute('**/emd-rs/*.wasm');
+    await page.unroute(RUST_WASM);
     await page.getByRole('button', { name: 'Retry Rust engine' }).click();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
     await page.getByRole('radio', { name: 'Both' }).check();
@@ -180,7 +185,7 @@ test.describe('engines and output', () => {
   });
 
   test('a stalled download shows a native progress element named for its engine', async ({ page }) => {
-    await page.route('**/emd-go.wasm', async (route) => {
+    await page.route(GO_WASM, async (route) => {
       const { promise, resolve } = Promise.withResolvers<void>();
       setTimeout(resolve, 2500);
       await promise;

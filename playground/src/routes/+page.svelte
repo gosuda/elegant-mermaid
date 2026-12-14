@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount } from 'svelte';
 import { resolve } from '$app/paths';
-import { ENGINE_URLS, staticUrl } from '../lib/assets';
+import { ENGINE_URLS, engineUrl } from '../lib/assets';
 import { type Comparison, compare, type EngineAnswers, excerpt } from '../lib/compare';
 import { debounce } from '../lib/debounce';
 import {
@@ -507,8 +507,8 @@ onMount(() => {
     const client = new EngineClient({
       id,
       createWorker: createEngineWorker,
-      loader: staticUrl(ENGINE_URLS[id].loader),
-      wasm: staticUrl(ENGINE_URLS[id].wasm),
+      loader: engineUrl(ENGINE_URLS[id].loader),
+      wasm: engineUrl(ENGINE_URLS[id].wasm),
     });
     clients[id] = client;
     unsubscribe.push(client.subscribe((snapshot) => onSnapshot(id, snapshot)));

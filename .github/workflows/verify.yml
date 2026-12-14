@@ -440,7 +440,6 @@ jobs:
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
           just playground-wasm
-          just web-package
           just --no-deps playground-build
       - name: "Check native and WebAssembly parity"
         if: "!cancelled() && steps.build.outcome == 'success'"
