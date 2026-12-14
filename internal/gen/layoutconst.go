@@ -641,7 +641,7 @@ var LayoutConst = []Const{
 	{"vector.treemap.inner_padding_y", 640},
 	{"vector.treemap.leaf_label_min", 512},
 	{"vector.treemap.leaf_label_min_dense", 256},
-	{"vector.treemap.leaf_label_size", 2432},
+	{"vector.treemap.leaf_label_size", 1024},
 	{"vector.treemap.leaf_label_size_dense", 1024},
 	{"vector.treemap.leaf_min_display", 640},
 	{"vector.treemap.leaf_min_display_dense", 512},

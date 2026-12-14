@@ -39,7 +39,7 @@ func (p *treemapPlan) leafBody(i int) ([]scene.Primitive, error) {
 
 func (p *treemapPlan) textItem(l *treemapLabel) *scene.Text {
 	runs := []scene.Run{{Text: l.shown, Italic: l.italic}}
-	return &scene.Text{Rect: l.rect, Role: l.role, Size: l.size, Align: l.align, Style: l.style, Lines: [][]scene.Run{runs}}
+	return &scene.Text{Rect: l.rect, Role: l.role, Size: l.size, Align: l.align, Style: "text", Lines: [][]scene.Run{runs}}
 }
 
 func (p *treemapPlan) texts(i int) []scene.Primitive {

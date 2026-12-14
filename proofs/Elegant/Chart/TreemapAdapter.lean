@@ -126,7 +126,6 @@ structure PlacedLabel where
   size : Int := 0
   align : Align := .middle
   role : TextRole := .label
-  style : String := "text"
   italic : Bool := false
   visible : Bool := false
 
@@ -167,7 +166,7 @@ def putLabel (l : PlacedLabel) (shown : String) (r : Rect) (size : Int) : Placed
 def initialLabels (m : Model) : List PlacedLabel :=
   m.labels.map fun l =>
     if l.id == "title" then { source := l, role := .title }
-    else if l.id.endsWith ".value" then { source := l, role := .body, style := "text-muted" }
+    else if l.id.endsWith ".value" then { source := l, role := .body }
     else { source := l }
 
 def placeTitle (m : Model) (c : Consts) (labels : List PlacedLabel) : Except LayoutError (List PlacedLabel) := do
@@ -391,7 +390,7 @@ def layout (m : Model) : Except LayoutError Scene := do
           role := l.role
           size := l.size
           align := l.align
-          style := l.style
+          style := "text"
           lines := [[{ text := l.shown, italic := l.italic }]]
         }
       ({

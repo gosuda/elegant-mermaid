@@ -27,7 +27,6 @@ type treemapLabel struct {
 	size            int32
 	align           scene.Align
 	role            scene.TextRole
-	style           string
 	italic          bool
 	ok              bool
 }
@@ -142,12 +141,12 @@ func (p *treemapPlan) put(l *treemapLabel, shown string, r rect, s treemapStyle)
 func (p *treemapPlan) placeAll() error {
 	for k := range p.labels {
 		l := &p.labels[k]
-		l.align, l.role, l.style = scene.AlignMiddle, scene.TextRoleLabel, "text"
+		l.align, l.role = scene.AlignMiddle, scene.TextRoleLabel
 		switch l.kind {
 		case treemapTitle:
 			l.role = scene.TextRoleTitle
 		case treemapValue:
-			l.role, l.style = scene.TextRoleBody, "text-muted"
+			l.role = scene.TextRoleBody
 		}
 	}
 	if p.title != "" {

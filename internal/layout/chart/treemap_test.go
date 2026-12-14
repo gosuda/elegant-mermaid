@@ -114,6 +114,67 @@ func TestTreemapLabelsCarryTheFormattedValue(t *testing.T) {
 	require.Equal(t, "1,234,569.5", label(t, s, "n0.value").Text)
 }
 
+func TestTreemapLeafInkFitsRows(t *testing.T) {
+	s := treemapScene(t, "treemap-beta\n\"Kg\": 4\n\"J\": 3\n\"A\": 1\n", scene.ProfileVector)
+	for _, group := range s.Groups {
+		if group.Role != scene.GroupRoleNode {
+			continue
+		}
+		var bottom int32
+		for _, item := range group.Items {
+			text, ok := item.(*scene.Text)
+			if !ok {
+				continue
+			}
+			require.LessOrEqual(t, text.Size*64, text.Rect.H, "%s: font exceeds its row", group.Owner)
+			require.GreaterOrEqual(t, text.Rect.Y, bottom, "%s: name and value overlap", group.Owner)
+			bottom = text.Rect.Y + text.Rect.H
+		}
+		require.Positive(t, bottom, "%s: missing label", group.Owner)
+	}
+}
+
+func TestTreemapTextFollowsLeafFill(t *testing.T) {
+	for profile, style := range map[scene.Profile]string{
+		scene.ProfileVector: "series-tint",
+		scene.ProfileCell:   "series",
+	} {
+		s := treemapScene(t, "treemap-beta\n\"A\": 3\n\"B\": 2\n", profile)
+		want := map[string]string{"n0": "3", "n1": "2"}
+		for _, g := range s.Groups {
+			if g.Role != scene.GroupRoleNode {
+				continue
+			}
+			value, ok := want[g.Owner]
+			require.True(t, ok, "%s: unexpected leaf %s", profile, g.Owner)
+			require.Equal(t, []string{value}, label(t, s, g.Owner+".value").Lines)
+			assertLeafInk(t, g, style, value)
+			delete(want, g.Owner)
+		}
+		require.Empty(t, want, "%s: missing leaves", profile)
+	}
+}
+
+func assertLeafInk(t *testing.T, g *scene.Group, style, value string) {
+	t.Helper()
+	var fill string
+	var ink *scene.Text
+	for _, item := range g.Items {
+		switch v := item.(type) {
+		case *scene.Rect:
+			fill = v.Style
+		case *scene.Text:
+			if len(v.Lines) == 1 && len(v.Lines[0]) == 1 && v.Lines[0][0].Text == value {
+				ink = v
+			}
+		}
+	}
+	require.Equal(t, style, fill)
+	require.NotNil(t, ink, "%s: missing value %s", g.Owner, value)
+	require.Equal(t, "text", ink.Style)
+	require.Zero(t, ink.Series)
+}
+
 func TestTreemapHugeValuesStillLayOut(t *testing.T) {
 	s := treemapScene(t, "treemap-beta\n\"A\"\n  \"B\": 7654321\n  \"C\": 1000000000\n", scene.ProfileVector)
 	clause, failed, err := s.Validate()

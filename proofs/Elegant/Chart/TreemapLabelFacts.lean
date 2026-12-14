@@ -40,7 +40,7 @@ theorem sources_modify (ls : List PlacedLabel) (i : Nat)
   have hf : (fun l : ModelLabel =>
       (if l.id == "title" then ({ source := l, role := .title } : PlacedLabel)
        else if l.id.endsWith ".value" then
-         { source := l, role := .body, style := "text-muted" }
+         { source := l, role := .body }
        else { source := l }).source) = id := by
     funext l
     split <;> first | rfl | (split <;> rfl)
@@ -48,7 +48,7 @@ theorem sources_modify (ls : List PlacedLabel) (i : Nat)
     (fun l : ModelLabel =>
       (if l.id == "title" then ({ source := l, role := .title } : PlacedLabel)
        else if l.id.endsWith ".value" then
-         { source := l, role := .body, style := "text-muted" }
+         { source := l, role := .body }
        else { source := l }).source) m.labels = m.labels
   rw [hf]
   exact List.map_id m.labels

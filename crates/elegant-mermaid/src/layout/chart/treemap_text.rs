@@ -20,15 +20,14 @@ pub(super) struct Label {
     pub size: i32,
     pub align: Align,
     pub role: TextRole,
-    pub style: TextStyle,
     pub italic: bool,
 }
 impl Label {
     pub(super) fn new(id: String, owner: String, text: String, kind: LabelKind) -> Self {
-        let (role, style) = match kind {
-            LabelKind::Title => (TextRole::Title, TextStyle::Text),
-            LabelKind::Name => (TextRole::Label, TextStyle::Text),
-            LabelKind::Value => (TextRole::Body, TextStyle::TextMuted),
+        let role = match kind {
+            LabelKind::Title => TextRole::Title,
+            LabelKind::Name => TextRole::Label,
+            LabelKind::Value => TextRole::Body,
         };
         Self {
             id,
@@ -39,7 +38,6 @@ impl Label {
             size: 0,
             align: Align::Middle,
             role,
-            style,
             italic: false,
         }
     }
@@ -50,7 +48,7 @@ impl Label {
                 role: self.role,
                 size: self.size,
                 align: self.align,
-                style: self.style,
+                style: TextStyle::Text,
                 series: 0,
                 lines: vec![vec![Run {
                     text: s.clone(),
