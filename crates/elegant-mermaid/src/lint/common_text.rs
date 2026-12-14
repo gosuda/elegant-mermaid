@@ -341,20 +341,13 @@ pub(crate) fn html_entity_rule(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic>
     out
 }
 
-fn backslash_entity(c: u8) -> Option<&'static str> {
+fn backslash_entity(c: u8) -> Option<std::borrow::Cow<'static, str>> {
+    use std::borrow::Cow::{Borrowed, Owned};
     Some(match c {
-        b'"' => "#quot;",
-        b'\'' => "#39;",
-        b'(' => "#40;",
-        b')' => "#41;",
-        b'[' => "#91;",
-        b'{' => "#123;",
-        b'}' => "#125;",
-        b'|' => "#124;",
-        b'#' => "#35;",
-        b';' => "#59;",
-        b'<' => "#lt;",
-        b'>' => "#gt;",
+        b'"' => Borrowed("#quot;"),
+        b'<' => Borrowed("#lt;"),
+        b'>' => Borrowed("#gt;"),
+        b'\'' | b'(' | b')' | b'[' | b'{' | b'}' | b'|' | b'#' | b';' => Owned(format!("#{c};")),
         _ => return None,
     })
 }
@@ -402,7 +395,7 @@ pub(crate) fn backslash_escape(b: &Block<'_>, row: &LintRule) -> Vec<Diagnostic>
         let fixes = if entity_fix_kind(b.kind) && error_from_here(b, at, line.1) {
             vec![safe_fix(
                 &format!("Replace it with {code}"),
-                vec![replace_edit(at, at + 2, code)],
+                vec![replace_edit(at, at + 2, &code)],
             )]
         } else {
             Vec::new()
