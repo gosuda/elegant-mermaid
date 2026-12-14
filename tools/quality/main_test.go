@@ -49,17 +49,18 @@ func TestBestBaseline(t *testing.T) {
 	}
 }
 
-func TestQualityRejectsMalformedBaselinesEvenWhenScoresImprove(t *testing.T) {
+func TestQualityRejectsMalformedBaselines(t *testing.T) {
 	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
 	if err := os.WriteFile("corpus/quality-corpus.txt", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const baseline = `{"schema":2,"fixtures":0,"crossings":1,"soft_cost":1,"exceptions":[]}`
+	const baseline = `{"schema":2,"fixtures":0,"crossings":0,"soft_cost":0,"exceptions":[]}`
 	for _, tc := range []struct {
 		name, input string
 		want        int
 	}{
-		{"valid improvement", baseline + "\n", 0},
+		{"empty corpus", baseline + "\n", 0},
+		{"impossible totals", `{"schema":2,"fixtures":0,"crossings":1,"soft_cost":1,"exceptions":[]}` + "\n", 2},
 		{"second record", baseline + "\n" + baseline + "\n", 2},
 		{"trailing garbage", baseline + "!\n", 2},
 		{"missing line feed", baseline, 2},
@@ -73,6 +74,47 @@ func TestQualityRejectsMalformedBaselinesEvenWhenScoresImprove(t *testing.T) {
 			var diagnostics strings.Builder
 			if got := execute(nil, io.Discard, &diagnostics); got != tc.want {
 				t.Errorf("quality exited %d, want %d: %s", got, tc.want, diagnostics.String())
+			}
+		})
+	}
+}
+
+func TestQualityAcceptsOnlyConsistentImprovements(t *testing.T) {
+	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
+	computed, data, err := measureRecord([]fixture{{Path: "a"}, {Path: "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := exception{Path: "a", Best: "dagre", BestCost: 100, Ours: score{2, 121}, Dagre: score{1, 100}, ELK: score{2, 100}}
+	for _, tc := range []struct {
+		name string
+		edit func(*record)
+	}{
+		{"valid", nil},
+		{"wrong tie winner", func(b *record) { b.Exceptions[0].Best = "elk" }},
+		{"wrong best cost", func(b *record) { b.Exceptions[0].BestCost++ }},
+		{"negative crossings", func(b *record) { b.Exceptions[0].ELK.Crossings = -1 }},
+		{"not an exception", func(b *record) { b.Exceptions[0].Ours.Cost = 120 }},
+		{"empty path", func(b *record) { b.Exceptions[0].Path = "" }},
+		{"duplicate path", func(b *record) { b.Exceptions = append(b.Exceptions, entry) }},
+		{"excess cost", func(b *record) { b.Cost = 120 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := record{Schema: 2, Fixtures: 2, Crossings: 4, Cost: 242, Exceptions: []exception{entry}}
+			if tc.edit != nil {
+				tc.edit(&b)
+			}
+			old, err := encodeRecord(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(recordPath, old, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ok, err := checkRecord(false, computed, data, io.Discard)
+			want := tc.edit == nil
+			if ok != want || (err == nil) != want {
+				t.Fatalf("quality record accepted=%t, error=%v, want accepted=%t", ok, err, want)
 			}
 		})
 	}

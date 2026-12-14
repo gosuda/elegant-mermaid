@@ -248,7 +248,35 @@ func readRecord(data []byte, schema int) (record, error) {
 	if !bytes.Equal(data, canonical) {
 		return b, errors.New("expected one compact, path-sorted JSON record with a final newline")
 	}
+	if b.Fixtures < len(b.Exceptions) || b.Crossings < 0 || b.Cost < 0 {
+		return b, errors.New("invalid fixture count or negative total")
+	}
+	remaining := score{b.Crossings, b.Cost}
+	last := ""
+	for _, e := range b.Exceptions {
+		if e.Path <= last || !e.valid() {
+			return b, fmt.Errorf("invalid or repeated exception %q", e.Path)
+		}
+		if e.Ours.Crossings > remaining.Crossings || e.Ours.Cost > remaining.Cost {
+			return b, errors.New("exception scores exceed recorded totals")
+		}
+		remaining.Crossings -= e.Ours.Crossings
+		remaining.Cost -= e.Ours.Cost
+		last = e.Path
+	}
+	if b.Fixtures == len(b.Exceptions) && remaining != (score{}) {
+		return b, errors.New("recorded totals differ from the sum of all fixtures")
+	}
 	return b, nil
+}
+
+func (e exception) valid() bool {
+	if min(e.Ours.Crossings, e.Ours.Cost, e.Dagre.Crossings, e.Dagre.Cost, e.ELK.Crossings, e.ELK.Cost) < 0 {
+		return false
+	}
+	f := fixture{Ours: metric{Cost: e.Ours.Cost}, Dagre: metric{Cost: e.Dagre.Cost}, ELK: metric{Cost: e.ELK.Cost}}
+	name, best := bestBaseline(f)
+	return e.Best == name && e.BestCost == best.Cost && isException(f)
 }
 
 func regressions(committed, computed record) []string {
