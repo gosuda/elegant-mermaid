@@ -130,6 +130,7 @@ func drawScene(s scene.Scene, o RGBAOptions) (*image.RGBA, error) {
 type renderer struct {
 	image *image.RGBA
 	theme theme.Theme
+	bg    theme.Colour
 	scale float64
 }
 
@@ -155,7 +156,7 @@ func newRenderer(s scene.Scene, o RGBAOptions) (*renderer, error) {
 	if err != nil {
 		return nil, badConfig(err.Error())
 	}
-	r := &renderer{image: image.NewRGBA(image.Rectangle{Max: size}), theme: t, scale: float64(o.Scale) / 64}
+	r := &renderer{image: image.NewRGBA(image.Rectangle{Max: size}), theme: t, bg: bg, scale: float64(o.Scale) / 64}
 	draw.Draw(r.image, r.image.Bounds(), image.NewUniform(rgba(bg, 255)), image.Point{}, draw.Src)
 	return r, nil
 }
@@ -180,6 +181,11 @@ func (r *renderer) group(g *scene.Group) error {
 		return badConfig("nil group")
 	}
 	for _, p := range g.Items {
+		if plate := scenelink.TintPlate(g, p, &r.theme, r.bg); plate != nil {
+			if err := r.primitive(plate); err != nil {
+				return err
+			}
+		}
 		if err := r.primitive(p); err != nil {
 			return err
 		}

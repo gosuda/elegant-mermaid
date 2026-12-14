@@ -18,6 +18,15 @@ pub struct Colour {
 }
 
 impl Colour {
+    pub(super) fn tinted_over(self, bg: Self) -> Self {
+        let blend = |f: u8, b: u8| channel((2 * i64::from(f) + 3 * i64::from(b) + 2) / 5);
+        Self {
+            r: blend(self.r, bg.r),
+            g: blend(self.g, bg.g),
+            b: blend(self.b, bg.b),
+        }
+    }
+
     pub fn parse_hex(text: &str) -> Result<Colour, ColourError> {
         match text.as_bytes() {
             [b'#', r, g, b] => Ok(Colour {

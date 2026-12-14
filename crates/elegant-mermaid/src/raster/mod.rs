@@ -112,6 +112,9 @@ fn render_themed(
     let transform = Transform::from_scale(options.scale as f32 / 64.0, options.scale as f32 / 64.0);
     for group in scene.items() {
         for item in &group.items {
+            if let Some(rect) = theme.tint_plate(group, item, bg) {
+                draw(&mut pixmap, &rect, &theme, &outlines, transform)?;
+            }
             draw(&mut pixmap, item, &theme, &outlines, transform)?;
         }
     }

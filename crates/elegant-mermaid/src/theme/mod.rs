@@ -135,6 +135,38 @@ impl Theme {
             token
         }
     }
+    pub(crate) fn tint_plate(
+        &self,
+        group: &crate::scene::Group,
+        item: &crate::scene::Item,
+        bg: Colour,
+    ) -> Option<crate::scene::Item> {
+        use crate::scene::{GroupRole, Item, RectItem, Shape, ShapeStyle, TextStyle};
+        let Item::Text(text) = item else {
+            return None;
+        };
+        let shape = match group.items.first()? {
+            Item::Rect(r) => r.shape,
+            Item::RoundRect(r) => r.shape,
+            _ => return None,
+        };
+        if !matches!(group.role, GroupRole::Node | GroupRole::Group)
+            || shape.style != ShapeStyle::SeriesTint
+        {
+            return None;
+        }
+        let token = match text.style {
+            TextStyle::Text => Token::Foreground,
+            TextStyle::TextMuted => Token::Muted,
+            _ => return None,
+        };
+        let index = Token::Series0 as usize + usize::from(shape.series % 12);
+        let tint = self.colours[index].tinted_over(bg);
+        (!contrast(self.colour(token), tint, 45)).then_some(Item::Rect(RectItem {
+            shape: Shape::plain(ShapeStyle::Plate),
+            rect: text.rect,
+        }))
+    }
     pub fn series_text(&self, index: u8) -> TextChoice {
         match crate::r#gen::seriestext::SERIES_TEXT
             .iter()

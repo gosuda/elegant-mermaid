@@ -187,6 +187,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 - themes-56: A series fill MUST have no contrast requirement against its surface. [just theme-check]
 - themes-57: A label on a series fill MUST take `fg` or `bg`, whichever has the higher contrast with that fill, and that pair MUST reach 4.5:1; if neither reaches 4.5:1, the label MUST keep its place and MUST get a `plate`, which is a `Rect` of its text box in style `plate` with fill `bg`, and the text MUST take `fg`. [just theme-check: TestBuiltInThemeContrast]
 - themes-58: A label on any other fill MUST reach 4.5:1 against that fill. [just theme-check: TestBuiltInThemeContrast]
+    For a node or group drawn on a rectangular or rounded `series-tint` card, the SVG and raster back ends test each label’s own `fg` or `muted` ink against the tint on the output background. Each channel is `floor_div(2 * series + 3 * background + 2, 5)`. When the pair falls below 4.5:1, the back end paints a `plate` in the theme background color in the text rectangle before it draws the label. This does not change layout or cell output.
 - themes-59: `tools/specgen` MUST compute the `text-on-series` choice from `spec/data/themes.json` with the integer contrast rule, and MUST write the `seriestext` table with one row per theme name (all 20) and per series index, keyed and sorted by `(theme, series)`. [just gen-check]
 
 ## Look variants
