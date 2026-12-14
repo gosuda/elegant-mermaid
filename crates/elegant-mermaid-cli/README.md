@@ -6,7 +6,7 @@ Render, check, and lint Mermaid diagrams as SVG, PNG, or terminal text, without 
 
 [![Built with Depot](https://depot.dev/badges/built-with-depot.svg)](https://depot.dev?utm_source=gosuda)
 
-elegant-mermaid gives you the `emd` command and libraries for Go, Rust, and Node.js. Use it to draw a diagram in your terminal, render SVG or PNG in a build, or check every diagram in a docs folder in CI. Unlike the upstream Mermaid stack, no browser or JavaScript runtime is in the render path: `emd` is a single binary. It reads no network, host fonts, clock, or randomness, so the same input always gives the same bytes.
+elegant-mermaid gives you the `emd` command and libraries for Go, Rust, and Node.js. Use it to draw a diagram in your terminal, render SVG or PNG in a build, or check every diagram in a docs folder in CI. The standalone `emd` binary needs no browser, JavaScript runtime, network access, or host fonts. For reproducible output, use the same version, source, configuration, output format, theme, and color settings.
 
 ```sh
 printf 'flowchart LR\n  A[Start] --> B[Choice]\n  B --> C[Done]\n' | emd render -e text
@@ -22,7 +22,7 @@ The three diagram rows are the same bytes the repository ships as the text-rende
 ## Why use it
 
 - **One binary, no browser:** `emd` renders without a JavaScript runtime or a DOM; the npm package ships the compiled binary behind a small Node launcher, so the npm command still needs Node.js.
-- **Two engines, one output:** the Go and Rust implementations produce byte-identical output. `just parity` compares them over a corpus of 3,566 diagrams.
+- **Two engines, one output:** `just parity` compares the Go and Rust engines’ output byte for byte across the tracked diagram corpus.
 - **Text beyond Latin:** CJK text, emoji, and mathematical and technical symbols draw from Noto fallback fonts bundled beside Inter, in PNG and in SVG drawn as paths, and no diagram changes layout.
 - **33 diagram kinds:** from flowchart and sequence to gantt, sankey, and railroad. The full list is under [Diagram kinds](#diagram-kinds).
 - **Checker and linter:** stable diagnostic codes, safe automatic fixes, and text, JSON, SARIF, or GitHub annotation output.
@@ -854,7 +854,7 @@ Apply safe fixes in place:
 emd lint --fix demo.mmd
 ```
 
-Labels in every diagram kind decode Mermaid entity codes such as `#quot;`, `#35;`, and `#9829;`, and HTML character references such as `&quot;`, `&#35;`, and `&#x2665;`. A backslash stays in the label, as in Mermaid, except before `*`, `_`, `$`, or `<br>`, where it shows that text literally instead of bold, italic, math, or a line break.
+In displayed labels, the renderer decodes Mermaid entity codes such as `#quot;`, `#35;`, and `#9829;`, and HTML character references such as `&quot;`, `&#35;`, and `&#x2665;`. A backslash stays in the label, as in Mermaid, except before `*`, `_`, `$`, or `<br>`, where it shows that text literally instead of bold, italic, math, or a line break.
 
 `emd lint` also warns about escaping and pasted-text mistakes: entity codes, backslash escapes, curly quotes, look-alike dashes and arrows, invisible characters, and misspelled headers. It offers a fix only when the fix keeps the meaning of the diagram; `emd explain CODE` describes each rule.
 
@@ -892,11 +892,11 @@ emd view demo.mmd
 
 Main `render` options:
 
-- `-o OUTPUT` sets the output file. The format follows its extension (`.svg`, `.png`, `.txt`).
-- `-e svg|png|text` sets the format explicitly.
-- `-t THEME` picks a theme. The default is `elegant-light`, or `elegant-dark` on a dark terminal for text output.
+- `-o OUTPUT` sets the output file. For a single diagram without `-e`, use a `.svg`, `.png`, or `.txt` extension.
+- `-e svg|png|text` sets the format and overrides the file extension.
+- `-t THEME` picks a theme. The default is `elegant-light`. Text output uses `elegant-dark` when `COLORFGBG` reports background 0 through 6 or 8.
 - `-s SCALE` sets PNG pixels per CSS pixel, from 1 to 8. The default is 2.
-- `--charset unicode|ascii` and `--color auto|always|never` control terminal text.
+- `--charset unicode|ascii` selects the terminal character set. `--color auto|always|never` controls color in terminal text and text diagnostics.
 
 Run `emd COMMAND --help` for every option and its default. The full contract is in [`spec/cli.md`](spec/cli.md).
 
@@ -970,11 +970,11 @@ import { renderSvg, renderText } from "elegant-mermaid";
 const svg = await renderSvg("flowchart LR\n  A --> B\n");
 ```
 
-The library surface is described in [`spec/library-surface.md`](spec/library-surface.md).
+For the Go and Rust APIs, see [`spec/library-surface.md`](spec/library-surface.md).
 
 ## Use it in a web page
 
-The browser package in [`web/`](web) runs the Rust engine as WebAssembly in the browser. Add one script tag, and it renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` block of the page as SVG. mermaid.js renders the same blocks, so a page that uses mermaid.js can switch by changing its script tag:
+The browser package in [`web/`](web) runs the Rust engine as WebAssembly in the browser. Add one script tag, and it renders each `pre.mermaid`, `div.mermaid`, and `code.language-mermaid` block of the page as SVG. If your page uses mermaid.js for `pre.mermaid` or `div.mermaid`, replace its script tag:
 
 ```html
 <script type="module" src="https://gosuda.github.io/elegant-mermaid/web/auto.js"></script>
@@ -985,7 +985,7 @@ flowchart LR
 </pre>
 ```
 
-The script also renders blocks that the page adds later, and renders a block again when its text changes. A block with an error shows its diagnostics in place of the diagram. The default theme follows the light or dark setting of the reader. Set options on a block, or on the script tag for every block, with `data-emd-theme`, `data-emd-format="text"`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width`. With `data-emd-worker="false"` on the script tag, the engine runs on the main thread instead of in a Web Worker. The [live example](https://gosuda.github.io/elegant-mermaid/live) shows each case.
+The script also renders blocks that the page adds later, and renders a block again when its text changes. A block with an error shows its diagnostics in place of the diagram. The default theme follows the light or dark setting of the reader. Set options on the block, its enclosing `pre`, or the script tag, in that order of precedence. Options include `data-emd-theme`, `data-emd-format="text"`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width`. With `data-emd-worker="false"` on the script tag, the engine runs on the main thread instead of in a Web Worker. The [live example](https://gosuda.github.io/elegant-mermaid/live) shows each case.
 
 To call the engine from your own code, import the ES module from the same folder:
 
@@ -998,7 +998,7 @@ const { text } = await render("flowchart LR\n  A --> B\n", { format: "text", cha
 const { source, applied } = await fix("flowchart LR\n  A -> B\n");
 ```
 
-The output is byte for byte the output of `emd render`, `emd check`, `emd lint`, and `emd lint --fix`. The copy on GitHub Pages follows the main branch. To pin a version, run `just web-package` and host `web/dist` yourself. The package is not on npm yet; [`web/README.md`](web/README.md) lists the options and results.
+The browser uses the Rust engine. To compare results, pass the same rendering options to the CLI and select JSON for diagnostics. To pin a version, run `just web-package` and host `web/dist` yourself. The package is not on npm yet; [`web/README.md`](web/README.md) lists the options and results.
 
 ## Diagram kinds
 
@@ -1042,14 +1042,14 @@ The registry in [`spec/data/kinds.json`](spec/data/kinds.json) defines these kin
 
 ## Contributing
 
-Open an issue or a pull request on [GitHub](https://github.com/gosuda/elegant-mermaid). CI runs `just gen-check`, `go-check`, `rust-check`, `build`, and `parity`, so run them before you push.
+Open an issue or a pull request on [GitHub](https://github.com/gosuda/elegant-mermaid). Before pushing, run `just gen-check`, `just go-check`, `just rust-check`, `just build`, and `just parity`. The GitHub Actions CI job runs for fork pull requests, merge groups, and manual dispatches.
 
 You need:
 
 - Go, at the toolchain version in [`go.mod`](go.mod).
 - Rust, at the version in [`rust-toolchain.toml`](rust-toolchain.toml). `rustup` installs it on first use.
 - [just](https://github.com/casey/just).
-- For the full gate: Lean 4 through `elan` (version in [`proofs/lean-toolchain`](proofs/lean-toolchain)), a Java runtime for the TLA+ model check, and Node.js with pnpm for the upstream oracle. The WebAssembly parity check also needs the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`) with `wasm-bindgen` 0.2.130 as pinned in `verify.yml`, and the end-to-end tests need the playground packages (`pnpm --dir playground install --frozen-lockfile`) plus a Playwright browser (`pnpm --dir playground exec playwright install chromium`) or a system browser through `PLAYWRIGHT_CHANNEL`.
+- For the full gate: Lean 4 through `elan` (version in [`proofs/lean-toolchain`](proofs/lean-toolchain)), Java and `.tools/tla2tools.jar` for the TLA+ model check, and `jaq`, Node.js, and pnpm for the upstream oracle. The WebAssembly parity check also needs the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`) with `wasm-bindgen` 0.2.130 as pinned in `verify.yml`, and the end-to-end tests need the playground packages (`pnpm --dir playground install --frozen-lockfile`) plus a Playwright browser (`pnpm --dir playground exec playwright install chromium`) or a system browser through `PLAYWRIGHT_CHANNEL`.
 
 Build and test:
 
