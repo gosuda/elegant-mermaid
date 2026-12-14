@@ -1902,12 +1902,8 @@ impl Planner<'_> {
     }
 
     /// Inclusive row runs of column `column` between `first` and `last` that no text label
-    /// covers. The cell profile leaves out the rows where a label crosses the column,
-    /// because a label never overwrites a line; the vector profile leaves out nothing.
+    /// covers.
     fn free_runs(&self, column: i32, first: i32, last: i32) -> Vec<(i32, i32)> {
-        if self.profile != Profile::Cell {
-            return vec![(first, last)];
-        }
         let kind_labels = self
             .input
             .boxes
@@ -1930,6 +1926,9 @@ impl Planner<'_> {
         let mut runs = Vec::new();
         let mut from = first;
         for (top, bottom) in blocked {
+            if top > last {
+                break;
+            }
             if top > from {
                 runs.push((from, top - 1));
             }
@@ -1941,7 +1940,7 @@ impl Planner<'_> {
         runs
     }
 
-    /// Lifeline pieces from `top` to `end`, without the rows that a cell label covers.
+    /// Lifeline pieces from `top` to `end`, without the rows that a label covers.
     fn lifeline_segments(&self, centre: i32, top: i32, end: i32) -> Vec<Vec<Point>> {
         self.free_runs(centre, top, end)
             .into_iter()
