@@ -258,7 +258,13 @@ fn propose(
         .target_x
         .get(step)
         .ok_or(LayoutError::Domain)?;
-    if source_x == target_x {
+    if source_x == target_x
+        || context
+            .routing
+            .source_run
+            .get(step)
+            .is_some_and(|&run| run != source_x)
+    {
         return Ok(None);
     }
     let tail_left = i64::from(*context.x.get(edge.tail).ok_or(LayoutError::Domain)?)
@@ -345,6 +351,9 @@ fn set_ports(
         .target_x
         .get_mut(step)
         .ok_or(LayoutError::Domain)? = target;
+    if let Some(run) = context.routing.source_run.get_mut(step) {
+        *run = source;
+    }
     Ok(())
 }
 
