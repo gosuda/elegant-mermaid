@@ -2,13 +2,13 @@
 <title id='title'>Mermaid gantt diagram</title>
 <style>
 .emd-bg{fill:#fcfcfd}
-.emd-s-band{fill:#f9f9fb;stroke:none}
-.emd-s-note{fill:#f9f9fb;stroke:#0090ff;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-rule{fill:none;stroke:#8b8d98;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-band{fill:#e6f4fe;stroke:none}
+.emd-s-note{fill:#e6f4fe;stroke:#0588f0;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-rule{fill:none;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
 .emd-s-ink{fill:#1c2024;stroke:none}
-.emd-s-series-1{fill:#1f78b4;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-series-2{fill:#b2df8a;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-success{fill:#f9f9fb;stroke:#2a7e3b;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-1{fill:#1f78b4;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-2{fill:#b2df8a;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-success{fill:#e6f4fe;stroke:#2a7e3b;stroke-linecap:round;stroke-linejoin:round}
 .emd-s-plate{fill:#fcfcfd;stroke:none}
 .emd-s-text{fill:#1c2024}
 .emd-s-text-muted{fill:#60646c}

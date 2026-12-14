@@ -37,8 +37,8 @@ func ratio(a, b theme.Colour) float64 {
 func TestBuiltInThemeContrast(t *testing.T) {
 	names := []string{"elegant-light", "elegant-dark", "github-light", "github-dark", "catppuccin-latte", "catppuccin-mocha", "nord", "solarized-light", "solarized-dark"}
 	expected := map[string][10]float64{
-		"elegant-light": {15.98, 15.58, 5.79, 5.64, 3.69, 3.59, 3.21, 3.13, 3.18, 3.10},
-		"elegant-dark":  {16.24, 15.15, 9.05, 8.44, 4.44, 4.14, 3.68, 3.43, 5.77, 5.38},
+		"elegant-light": {15.98, 14.62, 5.79, 5.29, 4.64, 4.25, 3.69, 3.37, 3.53, 3.23},
+		"elegant-dark":  {16.24, 12.81, 9.05, 7.14, 8.97, 7.07, 4.44, 3.50, 6.75, 5.32},
 	}
 	for _, name := range names {
 		th, err := theme.Resolve(name)

@@ -4,9 +4,9 @@
 .emd-bg{fill:#fcfcfd}
 .emd-s-ink{fill:#1c2024;stroke:none}
 .emd-s-ink-line{fill:none;stroke:#1c2024;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-series-tint-0{fill:#a6cee3;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
-.emd-s-series-tint-1{fill:#1f78b4;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
-.emd-s-series-tint-2{fill:#b2df8a;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
+.emd-s-series-tint-0{fill:#a6cee3;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
+.emd-s-series-tint-1{fill:#1f78b4;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
+.emd-s-series-tint-2{fill:#b2df8a;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round;fill-opacity:0.4}
 .emd-s-text{fill:#1c2024}
 .emd-s-text-muted{fill:#60646c}
 .emd-t-title{font-weight:600}

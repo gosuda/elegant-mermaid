@@ -33,12 +33,12 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
   |Token|`elegant-light`|`elegant-dark`|
   |---|---|---|
   |`bg`|`slate1`|`slateDark1`|
-  |`surface`|`slate2`|`slateDark2`|
+  |`surface`|`blue3`|`blueDark3`|
   |`fg`|`slate12`|`slateDark12`|
   |`muted`|`slate11`|`slateDark11`|
-  |`border`|`slate9`|`slateDark9`|
-  |`line`|`slate10`|`slateDark10`|
-  |`accent`|`blue9`|`blueDark9`|
+  |`border`|`slate10`|`slateDark10`|
+  |`line`|`blue11`|`blueDark11`|
+  |`accent`|`blue10`|`blueDark10`|
   |`error`|`ruby11`|`rubyDark11`|
   |`warning`|`amber11`|`amberDark11`|
   |`success`|`grass11`|`grassDark11`|
@@ -46,13 +46,13 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 
 - themes-17: In `elegant-light` and `elegant-dark`, the status tokens `error`, `warning`, and `success` MUST use Radix step 11, and step 9 MUST NOT be used for a status token. [just theme-check]
 - themes-18: The scene MUST draw a status colour as a stroke and never as text, so the gate for a status token MUST be 3:1. [just theme-check]
-- themes-19: The status ratios below MUST hold, computed by the integer rule of this file as `(Yhi + 3277) / (Ylo + 3277)`, rounded down to one decimal, on `slate1` and `slate2` for `elegant-light` and on `slateDark1` and `slateDark2` for `elegant-dark`. [just theme-check: TestBuiltInThemeContrast]
+- themes-19: The status ratios below MUST hold, computed by the integer rule of this file as `(Yhi + 3277) / (Ylo + 3277)`, rounded down to one decimal, on `slate1` and `blue3` for `elegant-light` and on `slateDark1` and `blueDark3` for `elegant-dark`. [just theme-check: TestBuiltInThemeContrast]
 
-  |Token|Light step (hex)|Dark step (hex)|`elegant-light` on `slate1`|on `slate2`|`elegant-dark` on `slateDark1`|on `slateDark2`|
+  |Token|Light step (hex)|Dark step (hex)|`elegant-light` on `slate1`|on `blue3`|`elegant-dark` on `slateDark1`|on `blueDark3`|
   |---|---|---|---|---|---|---|
-  |`error`|`ruby11` (`#ca244d`)|`rubyDark11` (`#ff949d`)|5.2|5.1|8.9|8.3|
-  |`warning`|`amber11` (`#ab6400`)|`amberDark11` (`#ffca16`)|4.4|4.3|12.3|11.4|
-  |`success`|`grass11` (`#2a7e3b`)|`grassDark11` (`#71d083`)|4.9|4.8|9.9|9.2|
+  |`error`|`ruby11` (`#ca244d`)|`rubyDark11` (`#ff949d`)|5.2|4.8|8.9|7.0|
+  |`warning`|`amber11` (`#ab6400`)|`amberDark11` (`#ffca16`)|4.4|4.1|12.3|9.7|
+  |`success`|`grass11` (`#2a7e3b`)|`grassDark11` (`#71d083`)|4.9|4.5|9.9|7.8|
 
 ## The other built-in themes
 
@@ -81,8 +81,8 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 
   |Theme|`fg`|`muted`|`line`|`border`|`accent`|
   |---|---|---|---|---|---|
-  |`elegant-light`|15.98, 15.58|5.79, 5.64|3.69, 3.59|3.21, 3.13|3.18, 3.10|
-  |`elegant-dark`|16.24, 15.15|9.05, 8.44|4.44, 4.14|3.68, 3.43|5.77, 5.38|
+  |`elegant-light`|15.98, 14.62|5.79, 5.29|4.64, 4.25|3.69, 3.37|3.53, 3.23|
+  |`elegant-dark`|16.24, 12.81|9.05, 7.14|8.97, 7.07|4.44, 3.50|6.75, 5.32|
   |`github-light`|15.79, 14.83|6.11, 5.74|6.11, 5.74|3.45, 3.24|5.19, 4.87|
   |`github-dark`|17.38, 15.90|6.49, 5.94|6.49, 5.94|3.56, 3.26|6.10, 5.58|
   |`catppuccin-latte`|7.06, 6.56|5.52, 5.14|4.36, 4.06|3.49, 3.24|4.34, 4.03|
@@ -99,7 +99,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 - themes-27: `ok` MUST be 1 when the colour reaches 3:1 against both `bg` and `surface` of the theme by the integer rule, and 0 otherwise. [just gen-check]
 - themes-28: Where a style strokes with a token whose `ok` is 0, which are `error`, `warning`, `success`, `series-line`, and `series-flow`, every back end MUST stroke with `line` instead, and the cell back end MUST colour those cells as `line`. [just theme-check]
 - themes-29: A series fill MUST keep its colour, because its outline is `line` already. [just go-check]
-- themes-30: The `ok` value MUST be 0 for these tokens of these themes, and this list is the result of the check on 2026-11-12 with the pinned palettes. [just theme-check]
+- themes-30: The `ok` value MUST be 0 for these tokens of these themes, and this list is the result of the check on 2026-12-15 with the pinned palettes. [just theme-check]
 
   - `warning` and `success` in `catppuccin-latte`.
   - `error` in `nord`.
