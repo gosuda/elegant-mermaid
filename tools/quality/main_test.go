@@ -1,7 +1,9 @@
 package main
 
 import (
+	"io"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +46,35 @@ func TestBestBaseline(t *testing.T) {
 		if name != tc.want {
 			t.Errorf("%d/%d: %s", tc.dagre, tc.elk, name)
 		}
+	}
+}
+
+func TestQualityRejectsMalformedBaselinesEvenWhenScoresImprove(t *testing.T) {
+	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
+	if err := os.WriteFile("corpus/quality-corpus.txt", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const baseline = `{"schema":2,"fixtures":0,"crossings":1,"soft_cost":1,"exceptions":[]}`
+	for _, tc := range []struct {
+		name, input string
+		want        int
+	}{
+		{"valid improvement", baseline + "\n", 0},
+		{"second record", baseline + "\n" + baseline + "\n", 2},
+		{"trailing garbage", baseline + "!\n", 2},
+		{"missing line feed", baseline, 2},
+		{"blank line", baseline + "\n\n", 2},
+		{"extra space", " " + baseline + "\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile("corpus/quality-exceptions.json", []byte(tc.input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var diagnostics strings.Builder
+			if got := execute(nil, io.Discard, &diagnostics); got != tc.want {
+				t.Errorf("quality exited %d, want %d: %s", got, tc.want, diagnostics.String())
+			}
+		})
 	}
 }
 

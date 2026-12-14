@@ -216,23 +216,39 @@ func checkRecord(write bool, computed record, data []byte, errOut io.Writer) (bo
 	if err != nil {
 		return false, err
 	}
-	var committed record
-	decoder := json.NewDecoder(bytes.NewReader(committedData))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&committed); err != nil {
-		return false, fmt.Errorf("%s: %w", recordPath, err)
+	if bytes.Equal(committedData, data) {
+		return true, nil
 	}
-	if committed.Schema != computed.Schema {
-		return false, fmt.Errorf("%s: schema %d, want %d; regenerate it with go run ./tools/quality -write", recordPath, committed.Schema, computed.Schema)
+	committed, err := readRecord(committedData, computed.Schema)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", recordPath, err)
 	}
 	problems := regressions(committed, computed)
 	for _, problem := range problems {
 		_, _ = fmt.Fprintf(errOut, "%s: %s\n", recordPath, problem)
 	}
-	if len(problems) == 0 && !bytes.Equal(committedData, data) {
+	if len(problems) == 0 {
 		_, _ = fmt.Fprintf(errOut, "%s: the layouts improve on the record; tighten it with go run ./tools/quality -write\n", recordPath)
 	}
 	return len(problems) == 0, nil
+}
+
+func readRecord(data []byte, schema int) (record, error) {
+	var b record
+	if err := json.Unmarshal(data, &b); err != nil {
+		return b, err
+	}
+	if b.Schema != schema {
+		return b, fmt.Errorf("schema %d, want %d; regenerate it with go run ./tools/quality -write", b.Schema, schema)
+	}
+	canonical, err := encodeRecord(b)
+	if err != nil {
+		return b, err
+	}
+	if !bytes.Equal(data, canonical) {
+		return b, errors.New("expected one compact, path-sorted JSON record with a final newline")
+	}
+	return b, nil
 }
 
 func regressions(committed, computed record) []string {
@@ -369,7 +385,7 @@ func isException(f fixture) bool {
 }
 
 func measureRecord(fixtures []fixture) (record, []byte, error) {
-	b := record{Schema: 2, Fixtures: len(fixtures), Exceptions: make([]exception, 0)}
+	b := record{Schema: 2, Fixtures: len(fixtures)}
 	for _, f := range fixtures {
 		if f.Ours.Crossings > math.MaxInt64-b.Crossings || f.Ours.Cost > math.MaxInt64-b.Cost {
 			return b, nil, errors.New("the total of our scores overflows int64")
@@ -382,14 +398,22 @@ func measureRecord(fixtures []fixture) (record, []byte, error) {
 		name, best := bestBaseline(f)
 		b.Exceptions = append(b.Exceptions, exception{f.Path, name, best.Cost, score{f.Ours.Crossings, f.Ours.Cost}, score{f.Dagre.Crossings, f.Dagre.Cost}, score{f.ELK.Crossings, f.ELK.Cost}})
 	}
+	data, err := encodeRecord(b)
+	return b, data, err
+}
+
+func encodeRecord(b record) ([]byte, error) {
+	if b.Exceptions == nil {
+		b.Exceptions = []exception{}
+	}
 	slices.SortFunc(b.Exceptions, func(x, y exception) int { return strings.Compare(x.Path, y.Path) })
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(b); err != nil {
-		return b, nil, err
+		return nil, err
 	}
-	return b, out.Bytes(), nil
+	return out.Bytes(), nil
 }
 
 func evaluate(fixtures []fixture) [4]bool {
