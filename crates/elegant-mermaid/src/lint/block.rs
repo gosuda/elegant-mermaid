@@ -113,5 +113,5 @@ fn line_start(src: &[u8], mut at: usize) -> usize {
 }
 
 #[cfg(test)]
-#[path = "block_test.rs"]
+#[path = "block_tests.rs"]
 mod tests;
