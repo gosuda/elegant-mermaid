@@ -441,6 +441,58 @@ impl<'a> PiePlan<'a> {
         Ok(())
     }
 
+    fn crowded_percents(&self) -> BTreeMap<usize, i64> {
+        let candidates: Vec<_> = self
+            .labels
+            .iter()
+            .zip(&self.texts)
+            .filter(|(label, _)| label.kind == LabelKind::Percent)
+            .map(|(label, text)| {
+                let slice = &self.slices[label.index];
+                (slice, self.percent_area(slice, text))
+            })
+            .collect();
+        let mut moved = BTreeMap::new();
+        for (i, (a, rect)) in candidates.iter().enumerate() {
+            for (b, other) in &candidates[i + 1..] {
+                if rect.overlaps(other) {
+                    moved.insert(a.section, a.percent);
+                    moved.insert(b.section, b.percent);
+                }
+            }
+        }
+        moved
+    }
+
+    fn move_crowded_percents(&mut self) -> Result<(), LayoutError> {
+        let moved = self.crowded_percents();
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let font_family = crate::scene::has_font_family(&self.payload.config);
+        let mut kept = 0;
+        for i in 0..self.labels.len() {
+            let label = &mut self.labels[i];
+            if label.kind == LabelKind::Percent
+                && moved.contains_key(&self.slices[label.index].section)
+            {
+                continue;
+            }
+            if label.kind == LabelKind::Legend
+                && let Some(percent) = moved.get(&label.index)
+            {
+                label.text.push_str(&format!(" ({percent}%)"));
+                self.texts[i] = measure_text(label, font_family)?;
+            }
+            self.labels.swap(i, kept);
+            self.texts.swap(i, kept);
+            kept += 1;
+        }
+        self.labels.truncate(kept);
+        self.texts.truncate(kept);
+        Ok(())
+    }
+
     fn percent_area(&self, slice: &Slice, t: &TextBox) -> Area {
         let mid = slice.start + floor_div(slice.sweep, 2);
         let a = i32::try_from(floor_mod(mid, FULL_TURN)).unwrap_or(0);
@@ -468,8 +520,16 @@ impl<'a> PiePlan<'a> {
         let (g, c) = (self.g, self.c);
         let mut extent = Bounds::default();
         extent.add_area(Area::new(0, 0, g.width, g.height));
-        let rows = i64::try_from(self.payload.sections.len()).unwrap_or(i64::MAX);
-        let top = g.cy - floor_div(c.legend_row * rows, 2);
+        let line_height = i64::from(Role::Label.line_height_px()) * UNITS_PER_PX;
+        let pitch_of = |h: i64| c.legend_row + (h - line_height).max(0);
+        let total_pitch: i64 = self
+            .labels
+            .iter()
+            .zip(&self.texts)
+            .filter(|(label, _)| label.kind == LabelKind::Legend)
+            .map(|(_, text)| pitch_of(text.h))
+            .sum();
+        let mut cursor = g.cy - floor_div(total_pitch, 2);
         let left = g.cx + c.legend_offset;
         let mut longest = 0;
         self.rects = Vec::with_capacity(self.labels.len());
@@ -480,13 +540,15 @@ impl<'a> PiePlan<'a> {
                 LabelKind::Title => Area::new(g.cx - floor_div(t.w, 2), c.title_pad, t.w, t.h),
                 LabelKind::Percent => self.percent_area(&self.slices[label.index], t),
                 LabelKind::Legend => {
-                    let row = top + i64::try_from(label.index).unwrap_or(0) * c.legend_row;
+                    let pitch = pitch_of(t.h);
+                    let swatch_y = cursor + floor_div(pitch - c.legend_row, 2);
+                    cursor += pitch;
                     self.swatches
-                        .push(Area::new(left, row, c.legend_size, c.legend_size));
+                        .push(Area::new(left, swatch_y, c.legend_size, c.legend_size));
                     longest = longest.max(t.w);
                     Area::new(
                         left + c.legend_row,
-                        row + floor_div(c.legend_size - t.h, 2),
+                        swatch_y + floor_div(c.legend_size - t.h, 2),
                         t.w,
                         t.h,
                     )
@@ -498,7 +560,7 @@ impl<'a> PiePlan<'a> {
         for &sw in &self.swatches {
             extent.add_area(sw);
         }
-        if rows > 0 {
+        if !self.swatches.is_empty() {
             extent.add(g.width + c.margin + c.legend_row + longest, extent.y1);
         }
         let (dx, dy) = (-extent.x0, -extent.y0);
@@ -539,6 +601,7 @@ pub(crate) fn layout_pie(
 ) -> Result<(Scene, bool), LayoutError> {
     let mut plan = PiePlan::new(payload)?;
     plan.measure_all()?;
+    plan.move_crowded_percents()?;
     plan.place()?;
     let mut dump_options = options.clone();
     dump_options.profile = Profile::Vector;

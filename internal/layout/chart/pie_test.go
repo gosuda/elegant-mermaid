@@ -280,6 +280,75 @@ func TestPieLegendShowDataFormatsValues(t *testing.T) {
 	}
 }
 
+func TestPieCollidingPercentagesStayVisibleInLegend(t *testing.T) {
+	cases := []struct {
+		header string
+		values []string
+		small  map[int]string
+		large  int
+	}{
+		{header: "pie", values: []string{"1", "1", "198"}, small: map[int]string{0: "L0 (1%)", 1: "L1 (1%)"}, large: 2},
+		{header: "pie showData", values: []string{"1", "1", "198"}, small: map[int]string{0: "L0 [1] (1%)", 1: "L1 [1] (1%)"}, large: 2},
+		{header: "pie", values: []string{"1", "0", "1", "198"}, small: map[int]string{0: "L0 (1%)", 2: "L2 (1%)"}, large: 3},
+		{header: "pie showData", values: []string{"1", "0", "1", "198"}, small: map[int]string{0: "L0 [1] (1%)", 2: "L2 [1] (1%)"}, large: 3},
+	}
+	for _, tc := range cases {
+		s := pieScene(t, pieSource(tc.header, tc.values...))
+		for i, want := range tc.small {
+			text, ok := labelText(s, fmt.Sprintf("legend.%d", i))
+			require.True(t, ok, "%s %v legend.%d", tc.header, tc.values, i)
+			require.Equal(t, want, text, "%s %v legend.%d", tc.header, tc.values, i)
+			count := 0
+			for _, l := range s.Labels {
+				if l.Text == want {
+					count++
+				}
+			}
+			require.Equal(t, 1, count, "%s %v %q", tc.header, tc.values, want)
+			_, ok = labelText(s, fmt.Sprintf("s%d.pct", i))
+			require.False(t, ok, "%s %v s%d.pct", tc.header, tc.values, i)
+		}
+		for _, l := range s.Labels {
+			require.NotEqual(t, "1%", l.Text, "%s %v %s", tc.header, tc.values, l.ID)
+		}
+		text, ok := labelText(s, fmt.Sprintf("s%d.pct", tc.large))
+		require.True(t, ok, "%s %v s%d.pct", tc.header, tc.values, tc.large)
+		require.Equal(t, "99%", text, "%s %v s%d.pct", tc.header, tc.values, tc.large)
+	}
+}
+
+func TestPieMultilineLegendRowsStaySeparated(t *testing.T) {
+	s := pieScene(t, "pie\n  \"A<br>\" : 1\n  \"B<br>C\" : 1\n  \"major\" : 198\n")
+	legends := []scene.Label{label(t, s, "legend.0"), label(t, s, "legend.1"), label(t, s, "legend.2")}
+	for i := range 2 {
+		require.Contains(t, legends[i].Text, "(1%)", "legend.%d", i)
+	}
+	var swatches []scene.Rect
+	for _, g := range s.Groups {
+		if g.Owner != "plot" {
+			continue
+		}
+		for _, item := range g.Items {
+			if r, ok := item.(*scene.Rect); ok {
+				swatches = append(swatches, *r)
+			}
+		}
+	}
+	require.Len(t, swatches, len(legends))
+	for i := range legends {
+		require.Equal(t, uint8(i), swatches[i].Series, "legend.%d", i)
+		centre := 2*int64(legends[i].Rect.Y) + int64(legends[i].Rect.H) - (2*int64(swatches[i].Rect.Y) + int64(swatches[i].Rect.H))
+		if centre < 0 {
+			centre = -centre
+		}
+		require.LessOrEqual(t, centre, int64(1), "legend.%d", i)
+		if i > 0 {
+			require.LessOrEqual(t, int64(legends[i-1].Rect.Y)+int64(legends[i-1].Rect.H), int64(legends[i].Rect.Y), "legend.%d below legend.%d", i, i-1)
+			require.LessOrEqual(t, int64(swatches[i-1].Rect.Y)+int64(swatches[i-1].Rect.H), int64(swatches[i].Rect.Y), "swatch %d below swatch %d", i, i-1)
+		}
+	}
+}
+
 func TestPieLongTitleStaysInsideCanvas(t *testing.T) {
 	title := "pie title " + strings.Repeat("a very long diagram title ", 8)
 	s := pieScene(t, pieSource(title, "1", "2"))

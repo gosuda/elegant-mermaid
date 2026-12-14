@@ -160,6 +160,9 @@ func measurePie(text string, role measure.Role, size int32, fontFamily string) (
 }
 
 func (p *piePlan) arrange() (*pieScene, error) {
+	if err := p.markCollisions(); err != nil {
+		return nil, err
+	}
 	s := &pieScene{p: p, g: p.geometry(), specs: p.labelSpecs()}
 	s.texts = make([]textBox, len(s.specs))
 	for i, spec := range s.specs {
@@ -181,7 +184,16 @@ func (s *pieScene) place() error {
 	extent := bounds{}
 	extent.addRect(rect{0, 0, g.width, g.height})
 	rows := int64(len(s.p.pie.Sections))
-	top := g.cy - geom.FloorDiv(c.legendRow*rows, 2)
+	lineHeight := int64(measure.RoleLabel.LineHeightPx()) * 64
+	pitchOf := func(h int64) int64 { return c.legendRow + max(0, h-lineHeight) }
+	var total int64
+	for i, spec := range s.specs {
+		if spec.kind != pieLabelLegend {
+			continue
+		}
+		total += pitchOf(s.texts[i].h)
+	}
+	cursor := g.cy - geom.FloorDiv(total, 2)
 	left := g.cx + c.legendOffset
 	var longest int64
 	s.rects = make([]rect, len(s.specs))
@@ -193,9 +205,11 @@ func (s *pieScene) place() error {
 		case pieLabelPercent:
 			s.rects[i] = s.percentRect(s.p.slices[spec.index], t)
 		default:
-			row := top + int64(spec.index)*c.legendRow
-			s.rects[i] = rect{left + c.legendRow, row + geom.FloorDiv(c.legendSize-t.h, 2), t.w, t.h}
-			s.swatches = append(s.swatches, rect{left, row, c.legendSize, c.legendSize})
+			pitch := pitchOf(t.h)
+			swatchY := cursor + geom.FloorDiv(pitch-c.legendRow, 2)
+			s.rects[i] = rect{left + c.legendRow, swatchY + geom.FloorDiv(c.legendSize-t.h, 2), t.w, t.h}
+			s.swatches = append(s.swatches, rect{left, swatchY, c.legendSize, c.legendSize})
+			cursor += pitch
 			longest = max(longest, t.w)
 		}
 		extent.addRect(s.rects[i])
@@ -222,12 +236,47 @@ func (s *pieScene) place() error {
 	return err
 }
 
-func (s *pieScene) percentRect(sl pieSlice, t textBox) rect {
+func piePercentRect(g pieGeom, sl pieSlice, t textBox) rect {
 	mid := sl.start + geom.FloorDiv(sl.sweep, 2)
 	a := int32(geom.FloorMod(mid, pieFullTurn))
-	x := s.g.cx + geom.FloorDiv(s.g.labelRadius*int64(geom.SinQ15(a)), pieHalfTurn)
-	y := s.g.cy - geom.FloorDiv(s.g.labelRadius*int64(geom.CosQ15(a)), pieHalfTurn)
+	x := g.cx + geom.FloorDiv(g.labelRadius*int64(geom.SinQ15(a)), pieHalfTurn)
+	y := g.cy - geom.FloorDiv(g.labelRadius*int64(geom.CosQ15(a)), pieHalfTurn)
 	return rect{x - geom.FloorDiv(t.w, 2), y - geom.FloorDiv(t.h, 2), t.w, t.h}
+}
+
+func (s *pieScene) percentRect(sl pieSlice, t textBox) rect {
+	return piePercentRect(s.g, sl, t)
+}
+
+func (p *piePlan) markCollisions() error {
+	g := p.geometry()
+	role, size := pieStyle(pieLabelPercent)
+	type candidate struct {
+		section int
+		percent int64
+		box     rect
+	}
+	var candidates []candidate
+	for _, sl := range p.slices {
+		if sl.percent == 0 {
+			continue
+		}
+		t, err := measurePie(piePercentText(sl.percent), role, size, p.fontFamily)
+		if err != nil {
+			return err
+		}
+		candidates = append(candidates, candidate{section: sl.section, percent: sl.percent, box: piePercentRect(g, sl, t)})
+	}
+	p.moved = map[int]int64{}
+	for i := range candidates {
+		for j := i + 1; j < len(candidates); j++ {
+			if candidates[i].box.overlaps(candidates[j].box) {
+				p.moved[candidates[i].section] = candidates[i].percent
+				p.moved[candidates[j].section] = candidates[j].percent
+			}
+		}
+	}
+	return nil
 }
 
 func (s *pieScene) shift(dx, dy int64) {
