@@ -455,7 +455,8 @@ def labelEnvelope (P : Params) (cg : Graph) (run : Run) (labels : List MeasuredL
   else if e.reversed then do
     let lane ← run.lanes.runs.find? (fun lane => lane.original == edge)
     pure (RouteImpl.reversedLabelRect cg.slot run.top
-      (run.layers.map (RouteImpl.layerHeight run.proper)) run.routing lane size.width size.height)
+      (run.layers.map (RouteImpl.layerHeight run.proper)) run.routing run.lanes.runs lane
+      size.width size.height)
   else do
     let rank := rk run.proper.rank e.tail +
       Int.fdiv (rk run.proper.rank e.head - rk run.proper.rank e.tail) 2

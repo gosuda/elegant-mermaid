@@ -2,6 +2,7 @@ import ElegantGeometry.Route
 import Elegant.Layered.Cycles
 import Elegant.Layered.Rank
 import Elegant.Layered.Normalize
+import Elegant.Layered.Order
 
 set_option autoImplicit false
 
@@ -175,11 +176,35 @@ def segClass (a : RoutingSegment) : Nat :=
 def segSide (a : RoutingSegment) : Int :=
   if a.sourceX < a.targetX then -a.sourceX else a.sourceX
 
-def segBefore (a b : RoutingSegment) : Bool :=
-  decide (segClass a < segClass b ∨ (segClass a = segClass b ∧
-    (segSide a < segSide b ∨ (segSide a = segSide b ∧ a.decl < b.decl))))
+def segBefore (segs : List RoutingSegment) (i j : Nat) : Prop :=
+  let a := segs.getD i default
+  let b := segs.getD j default
+  segClass a < segClass b ∨ (segClass a = segClass b ∧
+    (segSide a < segSide b ∨ (segSide a = segSide b ∧
+      (a.decl < b.decl ∨ (a.decl = b.decl ∧ (a.run < b.run ∨ (a.run = b.run ∧ i < j)))))))
 
-def segArc (a b : RoutingSegment) : Bool := segBefore a b && segConflict a b
+instance (segs : List RoutingSegment) (i j : Nat) : Decidable (segBefore segs i j) := by
+  unfold segBefore
+  infer_instance
+
+def upColumn (a : RoutingSegment) : Int :=
+  if a.edges.isEmpty && a.run == 0 then a.targetX else a.sourceX
+
+def downColumn (a : RoutingSegment) : Int :=
+  if a.edges.isEmpty && a.run == 0 then a.sourceX else a.targetX
+
+def slotAbove (b a : RoutingSegment) : Bool :=
+  !segStraight b && !segStraight a &&
+    if b.edges.isEmpty && a.edges.isEmpty && b.targetX == a.targetX then decide (a.run < b.run)
+    else decide (upColumn b = downColumn a)
+
+def slotOrder (segs : List RoutingSegment) : List Nat :=
+  (OrderImpl.Sibling.kahnOrder (fun d c => slotAbove (segs.getD c default) (segs.getD d default))
+    (fun z y => decide (segBefore segs y z)) segs.length (List.range segs.length)).reverse
+
+def segArc (segs : List RoutingSegment) (order : List Nat) (i j : Nat) : Bool :=
+  segConflict (segs.getD i default) (segs.getD j default) &&
+    decide (order.idxOf i < order.idxOf j)
 
 def kahnReady (n : Nat) (arc : Nat → Nat → Bool) (done : List Nat) (j : Nat) : Bool :=
   !done.contains j && (List.range n).all fun i => !arc i j || done.contains i
@@ -212,7 +237,7 @@ def kahn (n : Nat) (arc : Nat → Nat → Bool) (decl : Nat → Nat) (straight :
         (fun j => if j = v then kahnValue n arc straight sl v else sl j)
 
 def numberSlots (segs : List RoutingSegment) : Nat → Int :=
-  kahn segs.length (fun i j => segArc (segs.getD i default) (segs.getD j default))
+  kahn segs.length (segArc segs (slotOrder segs))
     (fun j => (segs.getD j default).decl) (fun j => segStraight (segs.getD j default))
     segs.length [] (fun _ => -1)
 
@@ -468,7 +493,7 @@ theorem kahnSlots_get {n : Nat} {arc : Nat → Nat → Bool} {decl : Nat → Nat
   · simp
 
 def numberGapFast (segs : List RoutingSegment) : RoutingGap :=
-  let sl := kahnSlots segs.length (fun i j => segArc (segs.getD i default) (segs.getD j default))
+  let sl := kahnSlots segs.length (segArc segs (slotOrder segs))
     (fun j => (segs.getD j default).decl) (fun j => segStraight (segs.getD j default))
   { segments := (List.range segs.length).map fun i =>
       { segs.getD i default with slot := sl.getD i (-1) }
@@ -479,7 +504,7 @@ theorem numberGapFast_eq : numberGapFast = numberGap := by
   funext segs
   unfold numberGapFast numberGap
   have hs : ∀ i, i < segs.length →
-      (kahnSlots segs.length (fun i j => segArc (segs.getD i default) (segs.getD j default))
+      (kahnSlots segs.length (segArc segs (slotOrder segs))
         (fun j => (segs.getD j default).decl)
         (fun j => segStraight (segs.getD j default))).getD i (-1) = numberSlots segs i :=
     fun i hi => kahnSlots_get hi
@@ -973,25 +998,23 @@ theorem segClass_spec (a : RoutingSegment) :
   · exact Or.inl ⟨h, by simp [segClass, h], by simp [segSide, h]⟩
   · exact Or.inr ⟨h, by simp [segClass, h], by simp [segSide, h]⟩
 
-theorem segBefore_irrefl (a : RoutingSegment) : segBefore a a = false := by
-  simp [segBefore]
+theorem mem_slotOrder (segs : List RoutingSegment) {i : Nat} (hi : i < segs.length) :
+    i ∈ slotOrder segs := by
+  unfold slotOrder
+  rw [List.mem_reverse]
+  exact (OrderImpl.kahnOrder_perm _ _ segs.length (List.range segs.length) (by simp)).mem_iff.mpr
+    (List.mem_range.mpr hi)
 
-theorem segBefore_trans {a b c : RoutingSegment} (h1 : segBefore a b = true)
-    (h2 : segBefore b c = true) : segBefore a c = true := by
-  have ha := segClass_spec a
-  have hb := segClass_spec b
-  have hc := segClass_spec c
-  simp only [segBefore, decide_eq_true_eq] at h1 h2 ⊢
-  omega
+theorem segArc_lt {segs : List RoutingSegment} {order : List Nat} {i j : Nat}
+    (h : segArc segs order i j = true) : order.idxOf i < order.idxOf j := by
+  simp only [segArc, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.2
 
-theorem segArc_before {a b : RoutingSegment} (h : segArc a b = true) : segBefore a b = true := by
-  simp only [segArc, Bool.and_eq_true] at h
-  exact h.1
-
-theorem segArc_straight {a b : RoutingSegment} (h : segArc a b = true) :
-    segStraight a = false ∧ segStraight b = false := by
+theorem segArc_straight {segs : List RoutingSegment} {order : List Nat} {i j : Nat}
+    (h : segArc segs order i j = true) :
+    segStraight (segs.getD i default) = false ∧ segStraight (segs.getD j default) = false := by
   simp only [segArc, segConflict, Bool.and_eq_true, Bool.not_eq_true'] at h
-  exact ⟨h.2.1.1, h.2.1.2⟩
+  exact ⟨h.1.1.1, h.1.1.2⟩
 
 theorem segConflict_comm {a b : RoutingSegment} (h : segConflict a b = true) :
     segConflict b a = true := by
@@ -1000,20 +1023,19 @@ theorem segConflict_comm {a b : RoutingSegment} (h : segConflict a b = true) :
   exact ⟨⟨h2, h1⟩, by omega⟩
 
 theorem numberSlots_spec (segs : List RoutingSegment) :
-    (∀ i j, i < segs.length → j < segs.length →
-      segArc (segs.getD i default) (segs.getD j default) = true →
+    (∀ i j, i < segs.length → j < segs.length → segArc segs (slotOrder segs) i j = true →
       numberSlots segs i + 1 ≤ numberSlots segs j) ∧
     (∀ j, j < segs.length → segStraight (segs.getD j default) = false →
       0 ≤ numberSlots segs j) := by
   have key := kahn_spec (n := segs.length)
-    (arc := fun i j => segArc (segs.getD i default) (segs.getD j default))
+    (arc := segArc segs (slotOrder segs))
     (decl := fun j => (segs.getD j default).decl)
     (straight := fun j => segStraight (segs.getD j default))
-    (fun i j => segBefore (segs.getD i default) (segs.getD j default) = true)
-    (fun i h => by simp [segBefore_irrefl] at h)
-    (fun i j k h1 h2 => segBefore_trans h1 h2)
-    (fun i j h => segArc_before h)
-    (fun i j h => segArc_straight h) segs.length [] (fun _ => -1)
+    (fun i j => (slotOrder segs).idxOf i < (slotOrder segs).idxOf j)
+    (fun _ h => Nat.lt_irrefl _ h)
+    (fun _ _ _ h1 h2 => Nat.lt_trans h1 h2)
+    (fun _ _ h => segArc_lt h)
+    (fun _ _ h => segArc_straight h) segs.length [] (fun _ => -1)
     ⟨List.nodup_nil, fun j hj => by simp at hj, fun j hj => by simp at hj,
       fun j hj => by simp at hj⟩
     (by simp)
@@ -1037,35 +1059,27 @@ theorem numberGap_slots_ge {segs : List RoutingSegment} {i : Nat} (hi : i < segs
     (fun i => !segStraight (segs.getD i default)) (List.range segs.length) 0 i
     (List.mem_range.mpr hi) (by rw [hs]; rfl)
 
-theorem numberGap_separates (segs : List RoutingSegment)
-    (hkeys : ∀ i j, i < segs.length → j < segs.length →
-      ((segs.getD i default).tail ≠ (segs.getD j default).tail ∨
-        (segs.getD i default).head ≠ (segs.getD j default).head) →
-      (segs.getD i default).sourceX ≠ (segs.getD j default).sourceX ∨
-        (segs.getD i default).decl ≠ (segs.getD j default).decl) :
-    ∀ i j, i < segs.length → j < segs.length →
-      ((segs.getD i default).tail ≠ (segs.getD j default).tail ∨
-        (segs.getD i default).head ≠ (segs.getD j default).head) →
-      segConflict (segs.getD i default) (segs.getD j default) = true →
-      numberSlots segs i ≠ numberSlots segs j := by
-  intro i j hi hj htr hc
-  have hcj := segConflict_comm hc
-  have hk := hkeys i j hi hj htr
-  obtain ⟨hs1, hs2⟩ := numberSlots_spec segs
-  have hbefore : segBefore (segs.getD i default) (segs.getD j default) = true ∨
-      segBefore (segs.getD j default) (segs.getD i default) = true := by
-    have ha := segClass_spec (segs.getD i default)
-    have hb := segClass_spec (segs.getD j default)
-    simp only [segBefore, decide_eq_true_eq]
+theorem numberGap_slot_bounds {segs : List RoutingSegment} {i : Nat}
+    (hi : i < segs.length) (hs : segStraight (segs.getD i default) = false) :
+    0 ≤ numberSlots segs i ∧ numberSlots segs i + 1 ≤ (numberGap segs).slots :=
+  ⟨(numberSlots_spec segs).2 i hi hs, numberGap_slots_ge hi hs⟩
+
+theorem numberGap_separates (segs : List RoutingSegment) {i j : Nat}
+    (hi : i < segs.length) (hj : j < segs.length) (hne : i ≠ j)
+    (hc : segConflict (segs.getD i default) (segs.getD j default) = true) :
+    numberSlots segs i ≠ numberSlots segs j := by
+  have hpos : (slotOrder segs).idxOf i ≠ (slotOrder segs).idxOf j := fun h =>
+    hne (OrderImpl.idxOf_inj_of_mem (mem_slotOrder segs hi) (mem_slotOrder segs hj) h)
+  rcases Nat.lt_or_gt_of_ne hpos with h | h
+  · have harc : segArc segs (slotOrder segs) i j = true := by
+      simp only [segArc, Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨hc, h⟩
+    have := (numberSlots_spec segs).1 i j hi hj harc
     omega
-  rcases hbefore with hb | hb
-  · have harc : segArc (segs.getD i default) (segs.getD j default) = true := by
-      simp only [segArc, Bool.and_eq_true]; exact ⟨hb, hc⟩
-    have := hs1 i j hi hj harc
-    omega
-  · have harc : segArc (segs.getD j default) (segs.getD i default) = true := by
-      simp only [segArc, Bool.and_eq_true]; exact ⟨hb, hcj⟩
-    have := hs1 j i hj hi harc
+  · have harc : segArc segs (slotOrder segs) j i = true := by
+      simp only [segArc, Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨segConflict_comm hc, h⟩
+    have := (numberSlots_spec segs).1 j i hj hi harc
     omega
 
 
@@ -1509,13 +1523,13 @@ theorem bottomEdge_hseg_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {u v : Nat} (
     geo_omega
 
 theorem run_vseg_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t v : Nat} (ht : t < n)
-    (hv : v < n) (hne : v ≠ t) (hrk : G.rk v = G.rk t) (hpos : 0 < G.hv v) {sx run : Int}
-    (hsx : G.left t ≤ sx ∧ sx ≤ G.left t + G.wid t)
-    (hrun : (G.bd t ≠ -2 ∧ run = sx) ∨ (G.bd t = -2 ∧ run = G.left t)) (ya yb : Int) :
+    (hv : v < n) (hne : v ≠ t) (hrk : G.rk v = G.rk t) (hpos : 0 < G.hv v) {run : Int}
+    (hrun : (G.bd t ≠ -2 ∧ G.left t ≤ run ∧ run ≤ G.left t + G.wid t) ∨
+      (G.bd t = -2 ∧ run = G.left t)) (ya yb : Int) :
     Polyline.segMisses ⟨run, ya⟩ ⟨run, yb⟩ (G.rect v) := by
   have nf := hG.nonframe hv hpos
-  rcases hrun with ⟨hnt, rfl⟩ | ⟨hbt, rfl⟩
-  · exact range_miss (hG.range_apart ht hv hrk.symm (Ne.symm hne) hnt hpos) hsx hsx
+  rcases hrun with ⟨hnt, hr⟩ | ⟨hbt, rfl⟩
+  · exact range_miss (hG.range_apart ht hv hrk.symm (Ne.symm hne) hnt hpos) hr hr
   · rcases hG.top_clear t v ht hv hbt hrk hne nf.1 nf.2 hpos with h | h
     · apply miss_right
       geo_omega
@@ -1545,7 +1559,8 @@ theorem junction_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {d v : Nat} (hd : d 
 theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t < n)
     (hh : h < n) (hv : v < n) (hrk : G.rk h = G.rk t + 1) (hvt : v ≠ t) (hvh : v ≠ h)
     (hpos : 0 < G.hv v) {sx run tx : Int} (hsx : G.left t ≤ sx ∧ sx ≤ G.left t + G.wid t)
-    (hrun : (G.bd t ≠ -2 ∧ run = sx) ∨ (G.bd t = -2 ∧ run = G.left t))
+    (hrun : (G.bd t ≠ -2 ∧ G.left t ≤ run ∧ run ≤ G.left t + G.wid t) ∨
+      (G.bd t = -2 ∧ run = G.left t))
     (htx : G.left h ≤ tx ∧ tx ≤ G.left h + G.wid h) {pc : List Point}
     (hpc : (pc = [⟨sx, if G.bd t = -2 then G.yv t else G.yv t + G.hv t⟩,
         ⟨run, if G.bd t = -2 then G.yv t else G.yv t + G.hv t⟩, ⟨tx, G.yv h⟩] ∧ run = tx) ∨
@@ -1586,8 +1601,8 @@ theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t <
   have hstep := hG.mono (G.rk t) (G.rk h) (by omega) hKh
   have hrunr : G.left t ≤ run ∧ run ≤ G.left t + G.wid t := by
     have hw := hG.wid_nn t ht
-    rcases hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · exact hsx
+    rcases hrun with ⟨_, hr⟩ | ⟨_, rfl⟩
+    · exact hr
     · omega
   have s1 := bottomEdge_hseg_miss hG ht hv hvt hpos hsx hrunr
   rw [hrk] at bh hH1 hstep
@@ -1598,7 +1613,7 @@ theorem piece_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {t h v : Nat} (ht : t <
     · exact ⟨s1, miss_below (by geo_omega), trivial⟩
     · exact ⟨s1, miss_below (by geo_omega), miss_below (by geo_omega),
         miss_below (by geo_omega), trivial⟩
-  · have s2 := run_vseg_miss hG ht hv hvt c hpos hsx hrun
+  · have s2 := run_vseg_miss hG ht hv hvt c hpos hrun
     rw [c] at bv
     rcases hpc with ⟨rfl, hs⟩ | ⟨mid, hm1, hm2, rfl⟩
     · subst hs
@@ -2185,7 +2200,8 @@ theorem piece_pairs {slot gap : Int} {rankGap : Nat → Int} {p : Proper} {layer
   have hc := pieceOf_cases hpc
   have key := piece_miss (G := routeGeo p layers x y top) hG ht hh hv hrk' (Ne.symm hvt)
     (Ne.symm hvh) hvpos (sx := r.sourceX.getD i 0) (run := runOf r i)
-    (tx := r.targetX.getD i 0) ⟨pr.1, pr.2.1⟩ (run_cases hr hi)
+    (tx := r.targetX.getD i 0) ⟨pr.1, pr.2.1⟩
+    ((run_cases hr hi).imp (fun h => ⟨h.1, run_ranges hr hi⟩) id)
     ⟨pr.2.2.1, pr.2.2.2⟩ (pc := pc) (by
       rcases hc with ⟨h1, h2⟩ | ⟨h1, h2⟩
       · refine Or.inl ⟨?_, h2⟩
@@ -2261,28 +2277,19 @@ theorem route_avoids_aux {slot gap : Int} {rankGap : Nat → Int} {p : Proper} {
         piece_pairs hr hF hv hvpos (mem_edgesOf hi) (hne i hi).1 (hne i hi).2 hpc⟩) hz
 
 theorem slots_separate_aux {p : Proper} {layers : List (List Nat)} {x : List Int} {r : Routing}
-    (hr : route p layers x = .ok r)
-    (hkeys : ∀ g ∈ r.gaps, ∀ s ∈ g.segments, ∀ t ∈ g.segments,
-      (s.tail ≠ t.tail ∨ s.head ≠ t.head) → s.sourceX ≠ t.sourceX ∨ s.decl ≠ t.decl) :
+    (hr : route p layers x = .ok r) :
     ∀ g ∈ r.gaps, ∀ s ∈ g.segments, ∀ t ∈ g.segments,
       (s.tail ≠ t.tail ∨ s.head ≠ t.head) → segConflict s t = true → s.slot ≠ t.slot := by
   obtain ⟨_, _, _, _, _, hgaps, _⟩ := route_spec hr
   intro g hg s hs t ht htr hc
-  have hg' := hg
-  rw [hgaps] at hg'
-  obtain ⟨k, _, hgk⟩ := List.mem_map.mp hg'
-  subst hgk
+  rw [hgaps] at hg
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hg
   obtain ⟨i, hi, rfl⟩ := mem_numberGap_segments hs
   obtain ⟨j, hj, rfl⟩ := mem_numberGap_segments ht
-  generalize gapSegments p r.sourceRun r.targetX k = segs at hg hi hj htr hc ⊢
-  have hmem : ∀ i', i' < segs.length →
-      { segs.getD i' default with slot := numberSlots segs i' } ∈ (numberGap segs).segments :=
-    fun i' hi' => List.mem_map.mpr ⟨i', List.mem_range.mpr hi', rfl⟩
-  exact numberGap_separates segs
-    (fun i' j' hi' hj' htr' =>
-      hkeys _ hg { segs.getD i' default with slot := numberSlots segs i' } (hmem i' hi')
-        { segs.getD j' default with slot := numberSlots segs j' } (hmem j' hj') htr')
-    i j hi hj htr hc
+  have hij : i ≠ j := by
+    rintro rfl
+    simp at htr
+  exact numberGap_separates _ hi hj hij hc
 
 theorem edgeAt_append_left {es new : List ProperEdge} {i : Nat} (hi : i < es.length) :
     (es ++ new).getD i default = es.getD i default := by
@@ -2504,92 +2511,9 @@ theorem normalize_shape {g : Graph} {rank : List Int} {p : Proper}
       exact (normalizeLoop_nInv g.edges 0 _ p h hbase).2
     · simp at h
 
-def DistinctSegmentKeys (r : Routing) : Prop :=
-  ∀ g ∈ r.gaps, ∀ s ∈ g.segments, ∀ t ∈ g.segments,
-    (s.tail ≠ t.tail ∨ s.head ≠ t.head) → s.sourceX ≠ t.sourceX ∨ s.decl ≠ t.decl
-
 def GapDeclsDistinct (p : Proper) : Prop :=
   ∀ i j, i < p.edges.length → j < p.edges.length → gapOf p i = gapOf p j →
     (edgeAt p i).decl = (edgeAt p j).decl → i = j
-
-theorem foldl_min_mem (a : Nat) : ∀ l : List Nat, l.foldl min a ∈ a :: l
-  | [] => by simp
-  | b :: l => by
-    simp only [List.foldl_cons]
-    have ih := foldl_min_mem (min a b) l
-    have hab : min a b = a ∨ min a b = b := by omega
-    rcases List.mem_cons.mp ih with h | h
-    · rw [h]
-      rcases hab with e | e
-      · rw [e]
-        simp
-      · rw [e]
-        simp
-    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)
-
-theorem minDecl_mem : ∀ l : List Nat, l ≠ [] → minDecl l ∈ l
-  | [], h => absurd rfl h
-  | d :: ds, _ => by
-    simp only [minDecl]
-    exact foldl_min_mem d ds
-
-theorem mem_gapSegments_decl {p : Proper} {sx tx : List Int} {g : Nat} {s : RoutingSegment}
-    (h : s ∈ (numberGap (gapSegments p sx tx g)).segments) :
-    ∃ i, i ∈ gapEdges p g ∧ segKey p i = (s.tail, s.head) ∧ s.decl = (edgeAt p i).decl := by
-  obtain ⟨k, hk, rfl⟩ := mem_numberGap_segments h
-  have hk' : k < (gapKeys p g).length := by simpa [gapSegments] using hk
-  have hseg : (gapSegments p sx tx g).getD k default =
-      buildSegment p sx tx g ((gapKeys p g)[k]) := by
-    simp [gapSegments, List.getD_eq_getElem?_getD, hk']
-  have hmem : (gapKeys p g)[k] ∈ gapKeys p g := List.getElem_mem hk'
-  have hex : ∃ i₁ ∈ gapEdges p g, segKey p i₁ = (gapKeys p g)[k] := by
-    simp only [gapKeys, List.mem_eraseDups, List.mem_map] at hmem
-    exact hmem
-  obtain ⟨i₁, hi₁, hkey⟩ := hex
-  rw [hseg]
-  unfold buildSegment
-  simp only
-  generalize hE : (gapEdges p g).filter (fun i => segKey p i == (gapKeys p g)[k]) = es
-  have hi₁es : i₁ ∈ es := by
-    rw [← hE]
-    simp [List.mem_filter, hi₁, hkey]
-  have hne : es.map (fun i => (edgeAt p i).decl) ≠ [] := by
-    intro h0
-    have := List.mem_map_of_mem (f := fun i => (edgeAt p i).decl) hi₁es
-    rw [h0] at this
-    simp at this
-  obtain ⟨i, hi, hdi⟩ := List.mem_map.mp (minDecl_mem _ hne)
-  have hi' : i ∈ (gapEdges p g).filter (fun i => segKey p i == (gapKeys p g)[k]) := by
-    rw [hE]
-    exact hi
-  obtain ⟨hig, hkeyi⟩ := List.mem_filter.mp hi'
-  refine ⟨i, hig, ?_, hdi.symm⟩
-  have := beq_iff_eq.mp hkeyi
-  rw [this]
-
-theorem distinctSegmentKeys_of_gap_decls {p : Proper} {layers : List (List Nat)} {x : List Int}
-    {r : Routing} (hr : route p layers x = .ok r) (hD : GapDeclsDistinct p) :
-    DistinctSegmentKeys r := by
-  obtain ⟨_, _, _, _, _, hgaps, _⟩ := route_spec hr
-  intro g hg s hs t ht htr
-  right
-  intro hdecl
-  have hg' := hg
-  rw [hgaps] at hg'
-  obtain ⟨k, _, hgk⟩ := List.mem_map.mp hg'
-  subst hgk
-  obtain ⟨i, hi, hki, hdi⟩ := mem_gapSegments_decl hs
-  obtain ⟨j, hj, hkj, hdj⟩ := mem_gapSegments_decl ht
-  simp only [gapEdges, List.mem_filter, List.mem_range, beq_iff_eq] at hi hj
-  have hij : i = j := hD i j hi.1 hj.1 (by rw [hi.2, hj.2]) (by rw [← hdi, ← hdj]; exact hdecl)
-  subst hij
-  rw [hki] at hkj
-  have h1 := congrArg Prod.fst hkj
-  have h2 := congrArg Prod.snd hkj
-  simp only at h1 h2
-  rcases htr with h | h
-  · exact h h1
-  · exact h h2
 
 theorem routePoints_eq {p : Proper} {layers : List (List Nat)} {x y top : List Int}
     {r : Routing} {routes : List EdgeRoute} (h : routePoints p layers x y top r = .ok routes) :
@@ -2633,123 +2557,103 @@ def reverseRunMid (slot : Int) (top heights : List Int) (r : Routing)
     slot * (((r.gaps.getD gap default).segments.getD segment default).slot + 1) +
       Int.fdiv slot 2
 
+def laneCrossings (slot : Int) (top heights : List Int) (r : Routing) (runs : List ReversedLane)
+    (left right : Int) : List Int :=
+  runs.flatMap fun run =>
+    [(run.sourceX, reverseRunMid slot top heights r run.sourceGap run.sourceSegment),
+      (run.targetX, reverseRunMid slot top heights r run.targetGap run.targetSegment)].filterMap
+      fun h => if min h.1 run.lane < right ∧ left ≤ max h.1 run.lane then some h.2 else none
+
+def labelTopFree (height clearance : Int) (lines : List Int) (t : Int) : Bool :=
+  lines.all fun l => decide (l < t - clearance ∨ t + height + clearance ≤ l)
+
+def closerTop (center best t : Int) : Int :=
+  if (t - center).natAbs < (best - center).natAbs ∨
+      ((t - center).natAbs = (best - center).natAbs ∧ t < best) then t else best
+
+def clearLabelTop (center height clearance : Int) (lines : List Int) : Int :=
+  if labelTopFree height clearance lines center then center
+  else
+    match (lines.flatMap fun l => [l + clearance + 1, l - height - clearance]).filter
+        (labelTopFree height clearance lines) with
+    | [] => center
+    | t :: ts => ts.foldl (closerTop center) t
+
 def reversedLabelRect (slot : Int) (top heights : List Int) (r : Routing)
-    (run : ReversedLane) (width height : Int) : Rect :=
+    (runs : List ReversedLane) (run : ReversedLane) (width height : Int) : Rect :=
   { x := run.lane + slot
-    y := Int.fdiv (reverseRunMid slot top heights r run.sourceGap run.sourceSegment +
-      reverseRunMid slot top heights r run.targetGap run.targetSegment) 2 - Int.fdiv height 2
+    y := clearLabelTop (Int.fdiv (reverseRunMid slot top heights r run.sourceGap run.sourceSegment +
+      reverseRunMid slot top heights r run.targetGap run.targetSegment) 2 - Int.fdiv height 2)
+      height (Int.fdiv slot 2)
+      (laneCrossings slot top heights r runs (run.lane + slot) (run.lane + slot + width))
     w := width, h := height }
+
+theorem foldl_closerTop_mem (center : Int) :
+    ∀ (ts : List Int) (acc : Int), ts.foldl (closerTop center) acc ∈ acc :: ts
+  | [], acc => by simp
+  | t :: ts, acc => by
+    simp only [List.foldl_cons]
+    have ih := foldl_closerTop_mem center ts (closerTop center acc t)
+    have hc : closerTop center acc t = t ∨ closerTop center acc t = acc := by
+      unfold closerTop
+      split <;> simp
+    rcases List.mem_cons.mp ih with h | h
+    · rcases hc with hc | hc <;> rw [h, hc] <;> simp
+    · simp [h]
+
+theorem exists_max_mem : ∀ (l : Int) (ls : List Int), ∃ m ∈ l :: ls, ∀ k ∈ l :: ls, k ≤ m
+  | l, [] => ⟨l, by simp, fun k hk => by simp at hk; omega⟩
+  | l, l' :: ls => by
+    obtain ⟨m, hm, hle⟩ := exists_max_mem l' ls
+    by_cases h : l ≤ m
+    · refine ⟨m, List.mem_cons_of_mem _ hm, fun k hk => ?_⟩
+      rcases List.mem_cons.mp hk with rfl | hk
+      · exact h
+      · exact hle k hk
+    · refine ⟨l, by simp, fun k hk => ?_⟩
+      rcases List.mem_cons.mp hk with rfl | hk
+      · exact Int.le_refl _
+      · have := hle k hk; omega
+
+theorem clearLabelTop_free (center height clearance : Int) (lines : List Int) :
+    labelTopFree height clearance lines (clearLabelTop center height clearance lines) = true := by
+  unfold clearLabelTop
+  split
+  · assumption
+  · rename_i hcenter
+    split
+    · rename_i hnil
+      cases lines with
+      | nil => simp [labelTopFree] at hcenter
+      | cons l ls =>
+        obtain ⟨m, hm, hle⟩ := exists_max_mem l ls
+        have hfree : labelTopFree height clearance (l :: ls) (m + clearance + 1) = true := by
+          simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq]
+          intro k hk
+          have := hle k hk
+          omega
+        have hin : m + clearance + 1 ∈ ((l :: ls).flatMap fun l =>
+            [l + clearance + 1, l - height - clearance]).filter
+              (labelTopFree height clearance (l :: ls)) :=
+          List.mem_filter.mpr ⟨List.mem_flatMap.mpr ⟨m, hm, by simp⟩, hfree⟩
+        rw [hnil] at hin
+        simp at hin
+    · rename_i t ts hcons
+      have hmem := foldl_closerTop_mem center ts t
+      rw [← hcons] at hmem
+      exact (List.mem_filter.mp hmem).2
+
+theorem reversedLabelRect_clear (slot : Int) (top heights : List Int) (r : Routing)
+    (runs : List ReversedLane) (run : ReversedLane) (width height : Int) :
+    labelTopFree height (Int.fdiv slot 2)
+      (laneCrossings slot top heights r runs (run.lane + slot) (run.lane + slot + width))
+      (reversedLabelRect slot top heights r runs run width height).y = true :=
+  clearLabelTop_free _ _ _ _
 
 def laneSegment (p : Proper) (o order : Nat) (px lane : Int) : RoutingSegment :=
   { tail := p.nodes.length + 2 * o + order, head := p.nodes.length + 2 * o + order
     decl := (edgeAt p ((edgesOf p o).headD 0)).decl
     slot := -1, sourceX := px, targetX := lane, edges := [], run := order }
-
-def laneBefore (segs : List RoutingSegment) (i j : Nat) : Prop :=
-  let a := segs.getD i default
-  let b := segs.getD j default
-  segClass a < segClass b ∨ (segClass a = segClass b ∧
-    (segSide a < segSide b ∨ (segSide a = segSide b ∧
-      (a.decl < b.decl ∨ (a.decl = b.decl ∧ (a.run < b.run ∨ (a.run = b.run ∧ i < j)))))))
-
-instance (segs : List RoutingSegment) (i j : Nat) : Decidable (laneBefore segs i j) := by
-  unfold laneBefore
-  infer_instance
-
-def laneArc (segs : List RoutingSegment) (i j : Nat) : Bool :=
-  segConflict (segs.getD i default) (segs.getD j default) && decide (laneBefore segs i j)
-
-def numberLaneSlots (segs : List RoutingSegment) : Nat → Int :=
-  kahn segs.length (laneArc segs) (fun j => (segs.getD j default).decl)
-    (fun j => segStraight (segs.getD j default)) segs.length [] (fun _ => -1)
-
-def numberLaneGap (segs : List RoutingSegment) : RoutingGap :=
-  let sl := numberLaneSlots segs
-  { segments := (List.range segs.length).map fun i => { segs.getD i default with slot := sl i }
-    slots := (List.range segs.length).foldl
-      (fun m i => if !segStraight (segs.getD i default) then max m (sl i + 1) else m) 0 }
-
-def numberLaneGapFast (segs : List RoutingSegment) : RoutingGap :=
-  let sl := kahnSlots segs.length (laneArc segs) (fun j => (segs.getD j default).decl)
-    (fun j => segStraight (segs.getD j default))
-  { segments := (List.range segs.length).map fun i =>
-      { segs.getD i default with slot := sl.getD i (-1) }
-    slots := (List.range segs.length).foldl
-      (fun m i => if !segStraight (segs.getD i default) then max m (sl.getD i (-1) + 1) else m) 0 }
-
-theorem numberLaneGapFast_eq : numberLaneGapFast = numberLaneGap := by
-  funext segs
-  unfold numberLaneGapFast numberLaneGap
-  have hs : ∀ i, i < segs.length →
-      (kahnSlots segs.length (laneArc segs) (fun j => (segs.getD j default).decl)
-        (fun j => segStraight (segs.getD j default))).getD i (-1) = numberLaneSlots segs i :=
-    fun i hi => kahnSlots_get hi
-  dsimp only
-  congr 1
-  · apply List.map_congr_left
-    intro i hi
-    rw [hs i (List.mem_range.mp hi)]
-  · apply foldl_congr_mem
-    intro i hi m
-    rw [hs i (List.mem_range.mp hi)]
-
-@[csimp] theorem numberLaneGap_eq_numberLaneGapFast : @numberLaneGap = @numberLaneGapFast :=
-  numberLaneGapFast_eq.symm
-
-theorem numberLaneSlots_full_spec (segs : List RoutingSegment) :
-    (∀ i j, i < segs.length → j < segs.length → laneArc segs i j = true →
-      numberLaneSlots segs i + 1 ≤ numberLaneSlots segs j) ∧
-    (∀ j, j < segs.length → segStraight (segs.getD j default) = false →
-      0 ≤ numberLaneSlots segs j) := by
-  have key := kahn_spec (n := segs.length)
-    (arc := laneArc segs) (decl := fun j => (segs.getD j default).decl)
-    (straight := fun j => segStraight (segs.getD j default))
-    (laneBefore segs)
-    (fun i h => by simp [laneBefore] at h)
-    (fun i j k h1 h2 => by
-      have ha := segClass_spec (segs.getD i default)
-      have hb := segClass_spec (segs.getD j default)
-      have hc := segClass_spec (segs.getD k default)
-      simp only [laneBefore] at h1 h2 ⊢
-      omega)
-    (fun i j h => by
-      simp only [laneArc, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact h.2)
-    (fun i j h => by
-      simp only [laneArc, Bool.and_eq_true, decide_eq_true_eq] at h
-      have hc := h.1
-      simp only [segConflict, Bool.and_eq_true, Bool.not_eq_true'] at hc
-      exact hc.1)
-    segs.length [] (fun _ => -1)
-    ⟨List.nodup_nil, fun j hj => by simp at hj, fun j hj => by simp at hj,
-      fun j hj => by simp at hj⟩ (by simp)
-  exact ⟨fun i j hi hj h => key.1 j hj i hi h, key.2⟩
-
-theorem numberLaneSlots_spec (segs : List RoutingSegment) :
-    ∀ i j, i < segs.length → j < segs.length → laneArc segs i j = true →
-      numberLaneSlots segs i + 1 ≤ numberLaneSlots segs j :=
-  (numberLaneSlots_full_spec segs).1
-
-theorem numberLaneGap_separates (segs : List RoutingSegment) {i j : Nat}
-    (hi : i < segs.length) (hj : j < segs.length) (hne : i ≠ j)
-    (hc : segConflict (segs.getD i default) (segs.getD j default) = true) :
-    numberLaneSlots segs i ≠ numberLaneSlots segs j := by
-  have order : laneBefore segs i j ∨ laneBefore segs j i := by
-    have ha := segClass_spec (segs.getD i default)
-    have hb := segClass_spec (segs.getD j default)
-    simp only [laneBefore]
-    omega
-  rcases order with h | h
-  · have arc : laneArc segs i j = true := by
-      simp only [laneArc, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hc, h⟩
-    have := numberLaneSlots_spec segs i j hi hj arc
-    omega
-  · have arc : laneArc segs j i = true := by
-      simp only [laneArc, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨segConflict_comm hc, h⟩
-    have := numberLaneSlots_spec segs j i hj hi arc
-    omega
 
 def laneOriginals (p : Proper) (reversed : List Bool) : List Nat :=
   (List.range p.chains.length).filter fun o =>
@@ -2799,14 +2703,237 @@ def laneGapSegments (p : Proper) (base : Routing) (reversed : List Bool)
     (if run.sourceGap = gap then [laneSegment p run.original 0 run.sourceX run.lane] else []) ++
     (if run.targetGap = gap then [laneSegment p run.original 1 run.targetRun run.lane] else [])
 
+def columnCycle (segs : List RoutingSegment) (k : Nat) : Bool :=
+  (List.range segs.length).any fun j =>
+    j != k && slotAbove (segs.getD k default) (segs.getD j default) &&
+      slotAbove (segs.getD j default) (segs.getD k default)
+
+def columnFree (segs : List RoutingSegment) (c : Int) : Bool :=
+  segs.all fun s => s.sourceX != c && s.targetX != c
+
+def jogNeighbour (sources : List Int) (segs : List RoutingSegment) (k : Nat) (left : Bool) :
+    Int :=
+  (List.range segs.length).foldl (fun n i =>
+    if !(segs.getD i default).edges.isEmpty &&
+        (segs.getD i default).tail == (segs.getD k default).tail &&
+        (left && decide (sources.getD i 0 < sources.getD k 0) &&
+            (n == sources.getD k 0 || decide (n < sources.getD i 0)) ||
+          !left && decide (sources.getD k 0 < sources.getD i 0) &&
+            (n == sources.getD k 0 || decide (sources.getD i 0 < n)))
+    then sources.getD i 0 else n) (sources.getD k 0)
+
+def jogAt (segs : List RoutingSegment) (own n : Int) : Option Int :=
+  if Int.fdiv (own + n) 2 ≠ own ∧ Int.fdiv (own + n) 2 ≠ n ∧
+      columnFree segs (Int.fdiv (own + n) 2) = true then
+    some (Int.fdiv (own + n) 2)
+  else none
+
+def jogColumn (sources : List Int) (segs : List RoutingSegment) (k : Nat) : Option Int :=
+  match jogAt segs (sources.getD k 0)
+      (jogNeighbour sources segs k !(decide (sources.getD k 0 < (segs.getD k default).targetX))) with
+  | some c => some c
+  | none => jogAt segs (sources.getD k 0)
+      (jogNeighbour sources segs k (decide (sources.getD k 0 < (segs.getD k default).targetX)))
+
+def jogStep (sources : List Int) (segs : List RoutingSegment) (k : Nat) : List RoutingSegment :=
+  if columnCycle segs k then
+    match jogColumn sources segs k with
+    | some c => segs.set k { segs.getD k default with sourceX := c }
+    | none => segs
+  else segs
+
+def jogOrder (segs : List RoutingSegment) : List Nat :=
+  ((List.range segs.length).filter fun k => !(segs.getD k default).edges.isEmpty).mergeSort
+    fun a b => decide (segBefore segs b a)
+
+def jogGap (segs : List RoutingSegment) : List RoutingSegment :=
+  (jogOrder segs).foldl (jogStep (segs.map (·.sourceX))) segs
+
+def segmentRun (segs : List RoutingSegment) (i : Nat) (run : Int) : Int :=
+  match segs.findIdx? (fun s => s.edges.contains i) with
+  | some j => (segs.getD j default).sourceX
+  | none => run
+
 def assembleLaneRouting (p : Proper) (base : Routing) (reversed : List Bool)
     (runs : List ReversedLane) : LaneRouting :=
-  let raw := laneGapSegments p base reversed runs
+  let raw := fun gap => jogGap (laneGapSegments p base reversed runs gap)
   { routing := { base with
-      gaps := (List.range base.gaps.length).map fun gap => numberLaneGap (raw gap)
+      gaps := (List.range base.gaps.length).map fun gap => numberGap (raw gap)
+      sourceRun := (List.range p.edges.length).map fun i =>
+        segmentRun (raw (gapOf p i)) i (base.sourceRun.getD i 0)
       segment := (List.range p.edges.length).map fun i =>
         ((raw (gapOf p i)).findIdx? fun s => s.edges.contains i).getD 0 }
     runs := runs }
+
+theorem jog_foldl {α β : Type} (P : α → Prop) (f : α → β → α) :
+    ∀ (l : List β) (a : α), P a → (∀ b ∈ l, ∀ c, P c → P (f c b)) → P (l.foldl f a)
+  | [], _, ha, _ => ha
+  | b :: l, a, ha, hf =>
+    jog_foldl P f l (f a b) (hf b (by simp) a ha) (fun b' hb' => hf b' (by simp [hb']))
+
+theorem getD_mem_of_lt {l : List RoutingSegment} {m : Nat} (hm : m < l.length) :
+    l.getD m default ∈ l := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm, Option.getD_some]
+  exact List.getElem_mem hm
+
+theorem jogNeighbour_cases (sources : List Int) (segs : List RoutingSegment) (k : Nat)
+    (left : Bool) :
+    jogNeighbour sources segs k left = sources.getD k 0 ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD k default).tail ∧
+        jogNeighbour sources segs k left = sources.getD i 0 := by
+  unfold jogNeighbour
+  refine jog_foldl (fun n => n = sources.getD k 0 ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD k default).tail ∧ n = sources.getD i 0)
+    _ _ _ (Or.inl rfl) ?_
+  intro i hi n hn
+  split
+  · next h =>
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+      beq_iff_eq] at h
+    exact Or.inr ⟨i, List.mem_range.mp hi, h.1.1, h.1.2, rfl⟩
+  · exact hn
+
+theorem jogAt_some {segs : List RoutingSegment} {own n c : Int} (h : jogAt segs own n = some c) :
+    c = Int.fdiv (own + n) 2 ∧ c ≠ own ∧ c ≠ n := by
+  unfold jogAt at h
+  split at h
+  · next hc =>
+    simp only [Option.some.injEq] at h
+    subst h
+    exact ⟨rfl, hc.1, hc.2.1⟩
+  · cases h
+
+theorem jogColumn_spec {sources : List Int} {segs : List RoutingSegment} {k : Nat} {c : Int}
+    (h : jogColumn sources segs k = some c) :
+    ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+      (segs.getD i default).tail = (segs.getD k default).tail ∧
+      sources.getD i 0 ≠ sources.getD k 0 ∧
+      c = Int.fdiv (sources.getD k 0 + sources.getD i 0) 2 := by
+  have hside : ∃ left, c = Int.fdiv (sources.getD k 0 + jogNeighbour sources segs k left) 2 ∧
+      c ≠ sources.getD k 0 := by
+    unfold jogColumn at h
+    split at h
+    · next c' hc =>
+      simp only [Option.some.injEq] at h
+      subst h
+      exact ⟨_, (jogAt_some hc).1, (jogAt_some hc).2.1⟩
+    · exact ⟨_, (jogAt_some h).1, (jogAt_some h).2.1⟩
+  obtain ⟨left, hc, hown⟩ := hside
+  rcases jogNeighbour_cases sources segs k left with he | ⟨i, hi, hed, ht, he⟩
+  · rw [he, Int.fdiv_eq_ediv_of_nonneg _ (by decide)] at hc
+    exact (hown (by omega)).elim
+  · rw [he] at hc
+    refine ⟨i, hi, hed, ht, fun heq => ?_, hc⟩
+    rw [heq, Int.fdiv_eq_ediv_of_nonneg _ (by decide)] at hc
+    exact hown (by omega)
+
+def JogShape (segs cur : List RoutingSegment) : Prop :=
+  cur.length = segs.length ∧ ∀ m, m < segs.length → ∃ c,
+    cur.getD m default = { segs.getD m default with sourceX := c } ∧
+    (c = (segs.getD m default).sourceX ∨
+      ((segs.getD m default).edges ≠ [] ∧ ∃ i, i < segs.length ∧
+        (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD m default).tail ∧
+        (segs.getD i default).sourceX ≠ (segs.getD m default).sourceX ∧
+        c = Int.fdiv ((segs.getD m default).sourceX + (segs.getD i default).sourceX) 2))
+
+theorem sources_getD {segs : List RoutingSegment} {m : Nat} (hm : m < segs.length) :
+    (segs.map (·.sourceX)).getD m 0 = (segs.getD m default).sourceX := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hm]
+
+theorem jogStep_shape {segs cur : List RoutingSegment} {k : Nat} (hk : k < segs.length)
+    (hfw : (segs.getD k default).edges ≠ []) (h : JogShape segs cur) :
+    JogShape segs (jogStep (segs.map (·.sourceX)) cur k) := by
+  unfold jogStep
+  split
+  · split
+    · next c hc =>
+      obtain ⟨i, hi, hie, hit, hne, hcv⟩ := jogColumn_spec hc
+      obtain ⟨hlen, hall⟩ := h
+      have hi' : i < segs.length := by omega
+      obtain ⟨ci, hci, _⟩ := hall i hi'
+      obtain ⟨ck, hck, _⟩ := hall k hk
+      simp only [hci, hck] at hie hit
+      rw [sources_getD hi', sources_getD hk] at hne hcv
+      refine ⟨by rw [List.length_set, hlen], fun m hm => ?_⟩
+      have hkc : k < cur.length := by omega
+      by_cases hkm : k = m
+      · subst hkm
+        refine ⟨c, ?_, Or.inr ⟨hfw, i, hi', hie, hit, hne, hcv⟩⟩
+        rw [List.getD_eq_getElem?_getD, List.getElem?_set_self hkc, Option.getD_some, hck]
+      · obtain ⟨cm, hcm, hprop⟩ := hall m hm
+        refine ⟨cm, ?_, hprop⟩
+        rw [← hcm, List.getD_eq_getElem?_getD, List.getElem?_set_ne hkm,
+          ← List.getD_eq_getElem?_getD]
+    · exact h
+  · exact h
+
+theorem mem_jogOrder {segs : List RoutingSegment} {k : Nat} (h : k ∈ jogOrder segs) :
+    k < segs.length ∧ (segs.getD k default).edges ≠ [] := by
+  unfold jogOrder at h
+  rw [List.mem_mergeSort] at h
+  simp only [List.mem_filter, List.mem_range, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff] at h
+  exact h
+
+theorem jogGap_shape (segs : List RoutingSegment) : JogShape segs (jogGap segs) := by
+  unfold jogGap
+  refine jog_foldl (JogShape segs) _ _ _
+    ⟨rfl, fun m _ => ⟨(segs.getD m default).sourceX, rfl, Or.inl rfl⟩⟩ ?_
+  intro k hk cur hcur
+  obtain ⟨hkl, hfw⟩ := mem_jogOrder hk
+  exact jogStep_shape hkl hfw hcur
+
+theorem jogGap_length (segs : List RoutingSegment) : (jogGap segs).length = segs.length :=
+  (jogGap_shape segs).1
+
+theorem jogGap_getD {segs : List RoutingSegment} {m : Nat} (hm : m < segs.length) :
+    ((jogGap segs).getD m default).edges = (segs.getD m default).edges ∧
+    ((jogGap segs).getD m default).tail = (segs.getD m default).tail ∧
+    ((jogGap segs).getD m default).targetX = (segs.getD m default).targetX ∧
+    (((jogGap segs).getD m default).sourceX = (segs.getD m default).sourceX ∨
+      ∃ i, i < segs.length ∧ (segs.getD i default).edges ≠ [] ∧
+        (segs.getD i default).tail = (segs.getD m default).tail ∧
+        (segs.getD i default).sourceX ≠ (segs.getD m default).sourceX ∧
+        ((jogGap segs).getD m default).sourceX =
+          Int.fdiv ((segs.getD m default).sourceX + (segs.getD i default).sourceX) 2) := by
+  obtain ⟨c, hc, hcase⟩ := (jogGap_shape segs).2 m hm
+  rw [hc]
+  refine ⟨rfl, rfl, rfl, ?_⟩
+  rcases hcase with h | ⟨_, h⟩
+  · exact Or.inl h
+  · exact Or.inr h
+
+theorem jogGap_lane {segs : List RoutingSegment} {k : Nat} {s : RoutingSegment}
+    (hk : segs[k]? = some s) (he : s.edges = []) : (jogGap segs)[k]? = some s := by
+  have hlt : k < segs.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hd : segs.getD k default = s := by simp [List.getD_eq_getElem?_getD, hk]
+  obtain ⟨c, hc, hcase⟩ := (jogGap_shape segs).2 k hlt
+  rw [hd] at hc hcase
+  have hcs : c = s.sourceX := by
+    rcases hcase with h | ⟨hne, _⟩
+    · exact h
+    · exact absurd he hne
+  have hl : k < (jogGap segs).length := by rw [jogGap_length]; exact hlt
+  have hg : (jogGap segs)[k]? = some ((jogGap segs).getD k default) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some]
+  rw [hg, hc, hcs]
+
+theorem lane_run_eq {p : Proper} {base : Routing} {reversed : List Bool}
+    {runs : List ReversedLane} {i j : Nat} (hi : i < p.edges.length)
+    (hf : (jogGap (laneGapSegments p base reversed runs (gapOf p i))).findIdx?
+      (fun s => s.edges.contains i) = some j) :
+    runOf (assembleLaneRouting p base reversed runs).routing i =
+      ((jogGap (laneGapSegments p base reversed runs (gapOf p i))).getD j default).sourceX := by
+  have h : (assembleLaneRouting p base reversed runs).routing.sourceRun.getD i 0 =
+      segmentRun (jogGap (laneGapSegments p base reversed runs (gapOf p i))) i
+        (base.sourceRun.getD i 0) :=
+    getD_map_range _ _ _ hi _
+  unfold runOf
+  rw [h]
+  simp only [segmentRun, hf]
 
 def routeWithLanes (slot : Int) (p : Proper) (layers : List (List Nat)) (x : List Int)
     (reversed : List Bool) (labelWidths : List Int) : Except LayoutError LaneRouting :=
@@ -2847,7 +2974,7 @@ theorem routeWithLanes_geometry {slot : Int} {p : Proper} {layers : List (List N
       (∀ i, i < p.edges.length →
         sourcePort p x i = .ok (lr.routing.sourceX.getD i 0) ∧
         targetPort p x i = .ok (lr.routing.targetX.getD i 0)) ∧
-      ∀ g ∈ lr.routing.gaps, ∃ segs, g = numberLaneGap segs := by
+      ∀ g ∈ lr.routing.gaps, ∃ segs, g = numberGap segs := by
   obtain ⟨base, hb, _, rfl⟩ := routeWithLanes_spec h
   obtain ⟨hl, hx, hs, ht, hp, hg, _⟩ := route_spec hb
   refine ⟨hl, hx, hs, ht, ?_, hp, ?_⟩
@@ -2858,11 +2985,6 @@ theorem routeWithLanes_geometry {slot : Int} {p : Proper} {layers : List (List N
     simp only [assembleLaneRouting, List.mem_map, List.mem_range] at hm
     obtain ⟨k, _, rfl⟩ := hm
     exact ⟨_, rfl⟩
-
-theorem numberLaneGap_nonneg (segs : List RoutingSegment) :
-    0 ≤ (numberLaneGap segs).slots :=
-  foldl_cmax_ge (fun i => numberLaneSlots segs i + 1)
-    (fun i => !segStraight (segs.getD i default)) (List.range segs.length) 0
 
 theorem routeWithLanes_gap_nonneg {slot : Int} {p : Proper} {layers : List (List Nat)}
     {x : List Int} {reversed : List Bool} {widths : List Int} {lr : LaneRouting}
@@ -2876,7 +2998,7 @@ theorem routeWithLanes_gap_nonneg {slot : Int} {p : Proper} {layers : List (List
   rw [heq]
   obtain ⟨segs, hs⟩ := hg _ (List.getElem_mem hkl)
   rw [hs]
-  exact numberLaneGap_nonneg segs
+  exact numberGap_slots_nonneg segs
 
 theorem geo_ok_withLanes {slot gap : Int} {rankGap : Nat → Int} {p : Proper} {layers : List (List Nat)}
     {x y top : List Int} {reversed : List Bool} {widths : List Int} {lr : LaneRouting}
@@ -2884,15 +3006,6 @@ theorem geo_ok_withLanes {slot gap : Int} {rankGap : Nat → Int} {p : Proper} {
     (hF : CoordFacts p layers x y top lr.routing gap rankGap slot) :
     (routeGeo p layers x y top).Ok p.nodes.length layers.length :=
   geo_ok_of_layers (routeWithLanes_geometry h).1 (routeWithLanes_gap_nonneg h) hF
-
-theorem numberLaneGap_slot_bounds {segs : List RoutingSegment} {i : Nat}
-    (hi : i < segs.length) (hs : segStraight (segs.getD i default) = false) :
-    0 ≤ numberLaneSlots segs i ∧
-      numberLaneSlots segs i + 1 ≤ (numberLaneGap segs).slots := by
-  refine ⟨(numberLaneSlots_full_spec segs).2 i hi hs, ?_⟩
-  exact foldl_cmax_ge_mem (fun j => numberLaneSlots segs j + 1)
-    (fun j => !segStraight (segs.getD j default)) (List.range segs.length) 0 i
-    (List.mem_range.mpr hi) (by rw [hs]; rfl)
 
 theorem reverseRunMid_bounds {slot rankGap : Int} {top heights : List Int} {r : Routing}
     {gap index : Nat} (hslot : 1 ≤ slot) (hhalf : Int.fdiv slot 2 ≤ rankGap)
@@ -2918,11 +3031,11 @@ theorem laneSlots_separate_overlapping_segments {slot : Int} {p : Proper}
   intro g hg s hs t ht hne hc
   obtain ⟨_, _, _, _, _, _, hgap⟩ := routeWithLanes_geometry h
   obtain ⟨segs, rfl⟩ := hgap g hg
-  simp only [numberLaneGap, List.mem_map, List.mem_range] at hs ht
+  simp only [numberGap, List.mem_map, List.mem_range] at hs ht
   obtain ⟨i, hi, rfl⟩ := hs
   obtain ⟨j, hj, rfl⟩ := ht
   have hij : i ≠ j := by intro heq; subst heq; exact hne rfl
-  exact numberLaneGap_separates segs hi hj hij hc
+  exact numberGap_separates segs hi hj hij hc
 
 theorem laneRight_bound (p : Proper) (x : List Int) {v : Nat} (hv : v < p.nodes.length) :
     xAt x v - Int.fdiv (nodeW p v) 2 + nodeW p v +
@@ -3683,7 +3796,7 @@ theorem midOf_eq_of_segKey_eq {p : Proper} {layers : List (List Nat)} {x : List 
   exact midOf_eq_of_segment_eq p slot top heights r hgap hseg
 end RouteImpl
 export RouteImpl (route routePointsWith routePoints ProperShape CoordFacts IsReal boxRect edgesOf
-  edgeAt pieceStart pieceEnd frameKind segConflict sourcePort targetPort DistinctSegmentKeys
+  edgeAt pieceStart pieceEnd frameKind segConflict sourcePort targetPort
   GapDeclsDistinct reverseRunMid midOf runOf pieceOf routeOf reversedPoints laneRouteOf
   routeWithLanes routePointsWithLanes mapOk_zipped mapOk_mem
   dedupFrom dedup pieceOf_cases mapOk layerHeight
@@ -3769,10 +3882,10 @@ theorem forward_route_avoids_nodes {slot gap : Int} {rankGap : Nat → Int} {p :
   RouteImpl.route_avoids_aux hP hr h hF
 
 theorem forward_slots_separate_overlapping_segments {p : Proper} {layers : List (List Nat)}
-    {x : List Int} {r : Routing} (hr : route p layers x = .ok r) (hkeys : DistinctSegmentKeys r) :
+    {x : List Int} {r : Routing} (hr : route p layers x = .ok r) :
     ∀ g ∈ r.gaps, ∀ s ∈ g.segments, ∀ t ∈ g.segments,
       (s.tail ≠ t.tail ∨ s.head ≠ t.head) → segConflict s t = true → s.slot ≠ t.slot :=
-  RouteImpl.slots_separate_aux hr hkeys
+  RouteImpl.slots_separate_aux hr
 
 theorem slots_separate_overlapping_segments {slot : Int} {p : Proper}
     {layers : List (List Nat)} {x : List Int} {reversed : List Bool} {widths : List Int}
@@ -3789,13 +3902,6 @@ theorem slots_separate_overlapping_segments {slot : Int} {p : Proper}
 theorem normalize_shape {g : Graph} {rank : List Int} {p : Proper}
     (h : normalize g rank = .ok p) : ProperShape p :=
   RouteImpl.normalize_shape h
-
-theorem slots_separate_of_gap_decls {p : Proper} {layers : List (List Nat)}
-    {x : List Int} {r : Routing} (hr : route p layers x = .ok r) (hD : GapDeclsDistinct p) :
-    ∀ g ∈ r.gaps, ∀ s ∈ g.segments, ∀ t ∈ g.segments,
-      (s.tail ≠ t.tail ∨ s.head ≠ t.head) → segConflict s t = true → s.slot ≠ t.slot :=
-  forward_slots_separate_overlapping_segments hr (RouteImpl.distinctSegmentKeys_of_gap_decls hr hD)
-
 
 theorem reverseRunMid_ne_of_slot_ne {slot : Int} {top heights : List Int} {r : Routing}
     {gap i j : Nat} (hslot : 1 ≤ slot)
@@ -3878,7 +3984,7 @@ theorem slots_separate_trunk_coordinates_of_indices {slot : Int} {top heights : 
 
 theorem forward_slots_separate_trunk_coordinates {p : Proper} {layers : List (List Nat)}
     {x top heights : List Int} {r : Routing} {slot : Int}
-    (hr : route p layers x = .ok r) (hkeys : DistinctSegmentKeys r) (hslot : 1 ≤ slot)
+    (hr : route p layers x = .ok r) (hslot : 1 ≤ slot)
     {gap : Nat} (hgap : gap < r.gaps.length)
     {i j : Nat}
     (hi : i < (r.gaps.getD gap default).segments.length)
@@ -3912,7 +4018,7 @@ theorem forward_slots_separate_trunk_coordinates {p : Proper} {layers : List (Li
   have htj_mem : (r.gaps.getD gap default).segments.getD j default ∈ (r.gaps.getD gap default).segments := by
     rw [hg_eq, hget_j]
     exact List.getElem_mem hj'
-  have hslot_ne := forward_slots_separate_overlapping_segments hr hkeys (r.gaps.getD gap default) hg
+  have hslot_ne := forward_slots_separate_overlapping_segments hr (r.gaps.getD gap default) hg
     ((r.gaps.getD gap default).segments.getD i default) hsi_mem
     ((r.gaps.getD gap default).segments.getD j default) htj_mem hne hc
   exact RouteImpl.reverseRunMid_ne_of_slot_ne hslot hslot_ne
@@ -3964,7 +4070,7 @@ theorem route_segments_tail_head_ne_iff_segKey_ne {p : Proper} {layers : List (L
 
 theorem forward_midOf_ne_of_segKey_ne {p : Proper} {layers : List (List Nat)}
     {x top heights : List Int} {r : Routing} {slot : Int}
-    (hr : route p layers x = .ok r) (hkeys : DistinctSegmentKeys r) (hslot : 1 ≤ slot)
+    (hr : route p layers x = .ok r) (hslot : 1 ≤ slot)
     {i j : Nat} (hi : i < p.edges.length) (hj : j < p.edges.length)
     (hgap : RouteImpl.gapOf p i = RouteImpl.gapOf p j) (hg : RouteImpl.gapOf p i + 1 < layers.length)
     (hkey_ne : RouteImpl.segKey p i ≠ RouteImpl.segKey p j)
@@ -3993,7 +4099,7 @@ theorem forward_midOf_ne_of_segKey_ne {p : Proper} {layers : List (List Nat)}
   have hc' : segConflict ((r.gaps.getD (RouteImpl.gapOf p i) default).segments.getD (r.segment.getD i 0) default)
                          ((r.gaps.getD (RouteImpl.gapOf p i) default).segments.getD (r.segment.getD j 0) default) = true := by
     rwa [← hgap] at hc
-  exact forward_slots_separate_trunk_coordinates hr hkeys hslot hgap_lt hsegi_lt hsegj_lt' hne' hc'
+  exact forward_slots_separate_trunk_coordinates hr hslot hgap_lt hsegi_lt hsegj_lt' hne' hc'
 
 theorem midOf_ne_of_lane_segments {slot : Int} {top heights : List Int} {p : Proper}
     {layers : List (List Nat)} {x : List Int} {reversed : List Bool} {widths : List Int}

@@ -514,3 +514,16 @@ fn step14_all_five_portfolio_candidates_are_deterministic() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn crossing_routes_that_swap_columns_share_no_cells() -> TestResult {
+    let model = input(
+        "flowchart TB\nA --> C\nA --> D\nB --> C\nB --> D\n",
+        Profile::Cell,
+    );
+    let scene = layout::families::layout(&model)?.0;
+    let rendered =
+        elegant_mermaid::cells::render(&scene, &elegant_mermaid::cells::Options::default())?;
+    assert_eq!(rendered.route_conflicts, 0, "{}", rendered.text);
+    Ok(())
+}

@@ -189,34 +189,35 @@ theorem segMisses_y_vert_aux (p q : Point) (r : Rect) (o : Obstacle)
   omega
 
 /-- (1) A successful `findRoute` returned a polyline that passed the Bool
-clearance test for the inflate it was found with. -/
+clearance test for the attempt it was found with. -/
 theorem findRoute_ok_clear (axis : Axis) (ends : RouteEnds) (obs : List Obstacle)
-    (bend : Int) (inflates : List Int) (points : List Point)
-    (h : findRoute axis ends obs bend inflates = .ok points) :
-    ∃ inflate ∈ inflates, ∃ g : RouteGrid,
-      g = routeGrid obs inflate ends.entry ends.exit ∧
+    (bend : Int) (attempts : List (Int × List Reservation)) (points : List Point)
+    (h : findRoute axis ends obs bend attempts = .ok points) :
+    ∃ inflate reserved, (inflate, reserved) ∈ attempts ∧ ∃ g : RouteGrid,
+      g = routeGrid obs reserved inflate ends.entry ends.exit ∧
       g.obstacles = obs ∧
       clearPolyline g axis points = true := by
-  induction inflates with
+  induction attempts with
   | nil =>
     rw [findRoute.eq_1] at h
     cases h
-  | cons inflate rest ih =>
+  | cons attempt rest ih =>
+    obtain ⟨inflate, reserved⟩ := attempt
     rw [findRoute.eq_2] at h
     split at h
     · have hRest : findRoute axis ends obs bend rest = .ok points := h
-      obtain ⟨inf, hmem, g, hg, hobs, hclear⟩ := ih hRest
-      exact ⟨inf, List.mem_cons_of_mem _ hmem, g, hg, hobs, hclear⟩
+      obtain ⟨inf, res, hmem, g, hg, hobs, hclear⟩ := ih hRest
+      exact ⟨inf, res, List.mem_cons_of_mem _ hmem, g, hg, hobs, hclear⟩
     · split at h
       · cases h
       · split at h
         · have hEq := Except.ok.inj h
           subst hEq
-          exact ⟨inflate, List.mem_cons_self, routeGrid obs inflate ends.entry ends.exit,
-            rfl, rfl, by assumption⟩
+          exact ⟨inflate, reserved, List.mem_cons_self,
+            routeGrid obs reserved inflate ends.entry ends.exit, rfl, rfl, by assumption⟩
         · have hRest : findRoute axis ends obs bend rest = .ok points := h
-          obtain ⟨inf, hmem, g, hg, hobs, hclear⟩ := ih hRest
-          exact ⟨inf, List.mem_cons_of_mem _ hmem, g, hg, hobs, hclear⟩
+          obtain ⟨inf, res, hmem, g, hg, hobs, hclear⟩ := ih hRest
+          exact ⟨inf, res, List.mem_cons_of_mem _ hmem, g, hg, hobs, hclear⟩
 
 /-- (2) The Bool segment test against an obstacle implies `segMisses` for the
 rect that maps to that obstacle, for axis-aligned segments. -/
@@ -373,45 +374,45 @@ returned polyline that is orthogonal. The orthogonality premise is exactly what
 (aligned ends return an orthogonal `.ok` route). The unconditional statement
 needs the open search-chain induction (neighbour div-mod, `searchGrid`
 invariant, `routePolyline` mapM roundtrip, `simplifyPoints` preservation).
-`pinBands` passes `inflates = [sp.slot, 0]`; inflate only widens grid lines
-while `g.obstacles` stays `obs`, so no nonnegativity hypothesis is needed. -/
+Each attempt only changes the grid lines and the reservations while `g.obstacles`
+stays `obs`, so no nonnegativity hypothesis is needed. -/
 theorem pinBandsFindRouteClear_of_orthogonal
     (axis : Axis) (ends : RouteEnds) (obs : List Obstacle) (bend : Int)
-    (inflates : List Int) (points : List Point)
-    (h : findRoute axis ends obs bend inflates = .ok points)
+    (attempts : List (Int × List Reservation)) (points : List Point)
+    (h : findRoute axis ends obs bend attempts = .ok points)
     (horth : ∀ a b : Point, (a, b) ∈ points.zip points.tail →
       a.x = b.x ∨ a.y = b.y)
     (o : Obstacle) (hos : o ∈ obs) (r : Rect) (hob : obstacleOf axis r = o) :
     ¬ Polyline.hitsRect points r := by
-  obtain ⟨inflate, _, g, hg, hobs, hclear⟩ :=
-    findRoute_ok_clear axis ends obs bend inflates points h
+  obtain ⟨inflate, reserved, _, g, hg, hobs, hclear⟩ :=
+    findRoute_ok_clear axis ends obs bend attempts points h
   subst hg
-  have hmem : o ∈ (routeGrid obs inflate ends.entry ends.exit).obstacles := by
+  have hmem : o ∈ (routeGrid obs reserved inflate ends.entry ends.exit).obstacles := by
     rw [hobs]
     exact hos
   exact Polyline.not_hits_of_allMiss
     (clear_allSegs_of_free axis _ points r o hmem hob hclear horth)
 
 
-/-- Clearance for the ends `rerouteBands` actually passes
-(`LaneBands.lean:588`: `ends` from `routeEnds`, `inflates = [sp.slot, 0]`).
-`_hends` is the exact witness `rerouteBands_mem` provides (line 868); it is
+/-- Clearance for the ends `rerouteBands` actually passes (`ends` from `routeEnds`).
+`_hends` is the exact witness `rerouteBands_mem` provides; it is
 consumed by `routeEndsAligned_holds` for the attachment half once the middle
 closes under `SearchGridPathStep` plus the vertex roundtrip, `routePolyline`
 mapM, and `simplifyPoints` assembly. Until then the per-pair orthogonality
-premise stands. `pinBands_c6` (lines 982-984) applies the pinned `hfind`
+premise stands. `pinBands_c6` applies the pinned `hfind`
 with `fb tb old.points ends hends` from its fresh-route tuple. -/
 theorem pinBandsFindRouteClear_of_routeEnds
     (axis : Axis) (sp : Spacing) (pin : Pin) (fromBox toBox : Box)
     (original : List Point) (ends : RouteEnds)
     (_hends : routeEnds axis sp pin fromBox toBox original = .ok ends)
     (obs : List Obstacle) (bend : Int) (points : List Point)
-    (h : findRoute axis ends obs bend [sp.slot, 0] = .ok points)
+    {attempts : List (Int × List Reservation)}
+    (h : findRoute axis ends obs bend attempts = .ok points)
     (horth : ∀ a b : Point, (a, b) ∈ points.zip points.tail →
       a.x = b.x ∨ a.y = b.y)
     (o : Obstacle) (hos : o ∈ obs) (r : Rect) (hob : obstacleOf axis r = o) :
     ¬ Polyline.hitsRect points r := by
-  exact pinBandsFindRouteClear_of_orthogonal axis ends obs bend [sp.slot, 0]
+  exact pinBandsFindRouteClear_of_orthogonal axis ends obs bend attempts
     points h horth o hos r hob
 
 /-- Consecutive vertices of a search path share a grid coordinate: the
@@ -655,14 +656,14 @@ theorem sortedCoordinates_idx (xs : List Int) (x : Int)
 
 
 /-- The vertex of `entry` reads back to `entry`. -/
-theorem vertex_point_entry (obs : List Obstacle) (inflate : Int)
+theorem vertex_point_entry (obs : List Obstacle) (reserved : List Reservation) (inflate : Int)
     (entry exit_ : GridPoint) :
-    (routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex entry) = entry := by
-  have hboth : ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex entry)).cross = entry.cross ∧
-      ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex entry)).rank = entry.rank := by
+    (routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex entry) = entry := by
+  have hboth : ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex entry)).cross = entry.cross ∧
+      ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex entry)).rank = entry.rank := by
     have hsortC := sortedCoordinates_sorted
       ([entry.cross, exit_.cross] ++ obs.flatMap (fun o => [o.cross0 - inflate, o.cross1 + inflate]))
     have hnodC := sortedCoordinates_nodup
@@ -689,8 +690,8 @@ theorem vertex_point_entry (obs : List Obstacle) (inflate : Int)
   have hc := hboth.1
   have hr := hboth.2
   revert hc hr
-  cases hP : ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex entry)) with
+  cases hP : ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex entry)) with
   | mk px py =>
     intro hc hr
     have hcx : px = entry.cross := hc
@@ -700,14 +701,14 @@ theorem vertex_point_entry (obs : List Obstacle) (inflate : Int)
     rfl
 
 /-- The vertex of `exit` reads back to `exit`. -/
-theorem vertex_point_exit (obs : List Obstacle) (inflate : Int)
+theorem vertex_point_exit (obs : List Obstacle) (reserved : List Reservation) (inflate : Int)
     (entry exit_ : GridPoint) :
-    (routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex exit_) = exit_ := by
-  have hboth : ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex exit_)).cross = exit_.cross ∧
-      ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex exit_)).rank = exit_.rank := by
+    (routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex exit_) = exit_ := by
+  have hboth : ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex exit_)).cross = exit_.cross ∧
+      ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex exit_)).rank = exit_.rank := by
     have hsortC := sortedCoordinates_sorted
       ([entry.cross, exit_.cross] ++ obs.flatMap (fun o => [o.cross0 - inflate, o.cross1 + inflate]))
     have hnodC := sortedCoordinates_nodup
@@ -736,8 +737,8 @@ theorem vertex_point_exit (obs : List Obstacle) (inflate : Int)
   have hc := hboth.1
   have hr := hboth.2
   revert hc hr
-  cases hP : ((routeGrid obs inflate entry exit_).point
-      ((routeGrid obs inflate entry exit_).vertex exit_)) with
+  cases hP : ((routeGrid obs reserved inflate entry exit_).point
+      ((routeGrid obs reserved inflate entry exit_).vertex exit_)) with
   | mk px py =>
     intro hc hr
     have hcx : px = exit_.cross := hc
@@ -1117,10 +1118,10 @@ theorem raw_chain (source target : Point)
 clearance witness: the search really found `node`, and `routePolyline` plus
 `clearPolyline` approved its path. -/
 theorem findRoute_ok_node (axis : Axis) (ends : RouteEnds) (obs : List Obstacle)
-    (bend : Int) (inflates : List Int) (points : List Point)
-    (h : findRoute axis ends obs bend inflates = .ok points) :
-    ∃ inflate ∈ inflates, ∃ g : RouteGrid,
-      g = routeGrid obs inflate ends.entry ends.exit ∧
+    (bend : Int) (attempts : List (Int × List Reservation)) (points : List Point)
+    (h : findRoute axis ends obs bend attempts = .ok points) :
+    ∃ inflate reserved, (inflate, reserved) ∈ attempts ∧ ∃ g : RouteGrid,
+      g = routeGrid obs reserved inflate ends.entry ends.exit ∧
       g.obstacles = obs ∧
       ∃ node : SearchNode,
         searchGrid g (g.vertex ends.exit) ends.endMove bend
@@ -1129,30 +1130,31 @@ theorem findRoute_ok_node (axis : Axis) (ends : RouteEnds) (obs : List Obstacle)
           some node ∧
         routePolyline axis g ends node.path = .ok points ∧
         clearPolyline g axis points = true := by
-  induction inflates with
+  induction attempts with
   | nil =>
     rw [findRoute.eq_1] at h
     cases h
-  | cons inflate rest ih =>
+  | cons attempt rest ih =>
+    obtain ⟨inflate, reserved⟩ := attempt
     rw [findRoute.eq_2] at h
-    cases hsg : searchGrid (routeGrid obs inflate ends.entry ends.exit)
-        ((routeGrid obs inflate ends.entry ends.exit).vertex ends.exit)
+    cases hsg : searchGrid (routeGrid obs reserved inflate ends.entry ends.exit)
+        ((routeGrid obs reserved inflate ends.entry ends.exit).vertex ends.exit)
         ends.endMove bend
-        (List.range ((routeGrid obs inflate ends.entry ends.exit).cross.size *
-          (routeGrid obs inflate ends.entry ends.exit).rank.size * 4))
+        (List.range ((routeGrid obs reserved inflate ends.entry ends.exit).cross.size *
+          (routeGrid obs reserved inflate ends.entry ends.exit).rank.size * 4))
         { queue :=
-            [{ state := (routeGrid obs inflate ends.entry ends.exit).vertex ends.entry * 4 +
+            [{ state := (routeGrid obs reserved inflate ends.entry ends.exit).vertex ends.entry * 4 +
                 ends.startMove, cost := 0,
-                path := [(routeGrid obs inflate ends.entry ends.exit).vertex ends.entry] }],
+                path := [(routeGrid obs reserved inflate ends.entry ends.exit).vertex ends.entry] }],
           best := none } with
     | none =>
       simp only [hsg] at h
-      obtain ⟨inf, hmem, g, hg, hobs, node, hnode, hpoly, hclear⟩ := ih h
-      exact ⟨inf, List.mem_cons_of_mem _ hmem, g, hg, hobs, node, hnode, hpoly, hclear⟩
+      obtain ⟨inf, res, hmem, g, hg, hobs, node, hnode, hpoly, hclear⟩ := ih h
+      exact ⟨inf, res, List.mem_cons_of_mem _ hmem, g, hg, hobs, node, hnode, hpoly, hclear⟩
     | some node =>
       simp only [hsg] at h
       cases hpoly : routePolyline axis
-          (routeGrid obs inflate ends.entry ends.exit) ends node.path with
+          (routeGrid obs reserved inflate ends.entry ends.exit) ends node.path with
       | error e =>
         simp only [hpoly] at h
         cases h
@@ -1160,11 +1162,11 @@ theorem findRoute_ok_node (axis : Axis) (ends : RouteEnds) (obs : List Obstacle)
         simp only [hpoly] at h
         split at h
         · obtain rfl := Except.ok.inj h
-          exact ⟨inflate, List.mem_cons_self,
-            routeGrid obs inflate ends.entry ends.exit, rfl, rfl,
+          exact ⟨inflate, reserved, List.mem_cons_self,
+            routeGrid obs reserved inflate ends.entry ends.exit, rfl, rfl,
             node, hsg, hpoly, by assumption⟩
-        · obtain ⟨inf, hmem, g, hg, hobs, node', hnode, hpoly', hclear⟩ := ih h
-          exact ⟨inf, List.mem_cons_of_mem _ hmem, g, hg, hobs, node', hnode, hpoly', hclear⟩
+        · obtain ⟨inf, res, hmem, g, hg, hobs, node', hnode, hpoly', hclear⟩ := ih h
+          exact ⟨inf, res, List.mem_cons_of_mem _ hmem, g, hg, hobs, node', hnode, hpoly', hclear⟩
 /-- Every `findRoute` polyline from `routeEnds` ends is pairwise aligned:
 the search node is usable (`searchGrid_ok` over the singleton start queue),
 so its reversed path maps through the grid to an aligned middle
@@ -1178,10 +1180,11 @@ theorem findRoute_orthogonal (axis : Axis) (sp : Spacing) (pin : Pin)
     (fromBox toBox : Box) (original : List Point) (ends : RouteEnds)
     (hends : routeEnds axis sp pin fromBox toBox original = .ok ends)
     (obs : List Obstacle) (bend : Int) (points : List Point)
-    (hfind : findRoute axis ends obs bend [sp.slot, 0] = .ok points) :
+    {attempts : List (Int × List Reservation)}
+    (hfind : findRoute axis ends obs bend attempts = .ok points) :
     ∀ a b : Point, (a, b) ∈ points.zip points.tail → a.x = b.x ∨ a.y = b.y := by
-  obtain ⟨inflate, -, g, hg, hobs, node, hnode, hpoly, hclear⟩ :=
-    findRoute_ok_node axis ends obs bend [sp.slot, 0] points hfind
+  obtain ⟨inflate, reserved, -, g, hg, hobs, node, hnode, hpoly, hclear⟩ :=
+    findRoute_ok_node axis ends obs bend attempts points hfind
   have hstart : ends.startMove < 4 :=
     routeEnds_startMove_lt axis sp pin fromBox toBox original ends hends
   have hq : ∀ n ∈ ([⟨(g.vertex ends.entry) * 4 + ends.startMove, 0,
@@ -1200,10 +1203,10 @@ theorem findRoute_orthogonal (axis : Axis) (sp : Spacing) (pin : Pin)
   obtain ⟨hne, hlast, hhead, hchain⟩ := hok.1
   have haim := hok.2
   have hps : g.point (g.vertex ends.entry) = ends.entry := by
-    have h := vertex_point_entry obs inflate ends.entry ends.exit
+    have h := vertex_point_entry obs reserved inflate ends.entry ends.exit
     rwa [← hg] at h
   have hpt : g.point (g.vertex ends.exit) = ends.exit := by
-    have h := vertex_point_exit obs inflate ends.entry ends.exit
+    have h := vertex_point_exit obs reserved inflate ends.entry ends.exit
     rwa [← hg] at h
   have hal := routeEndsAligned_holds axis sp pin fromBox toBox original ends hends
   obtain ⟨hsrcA, htgtA⟩ := hal
@@ -1276,7 +1279,8 @@ ends clears every obstacle. Orthogonality (`findRoute_orthogonal`) feeds the
 proved orthogonal-clearance theorem; the blocked set needs no extra premise
 (`obstacle_cover` already shows the filter keeps a superset of C6 boxes). -/
 theorem pinBandsFindRouteClear_holds : pinBandsFindRouteClear := by
-  intro axis sp pin fromBox toBox original ends hends obs bend points hfind o hos r hob
+  intro axis sp pin fromBox toBox original ends hends obs bend points hband o hos r hob
+  obtain ⟨_, hfind⟩ := hband
   exact pinBandsFindRouteClear_of_routeEnds axis sp pin fromBox toBox original ends hends
     obs bend points hfind
     (findRoute_orthogonal axis sp pin fromBox toBox original ends hends obs bend points hfind)

@@ -76,12 +76,9 @@ pub fn number(
         .unwrap_or(0);
     let mut lanes = Vec::new();
     collect_lanes(&mut lanes, input, r, all, (right, max_label))?;
-    for gap in &mut r.gaps {
-        gap.slots = 0;
-        for segment in &mut gap.segments {
-            segment.slot = -1;
-        }
-        route::number_gap(gap)?;
+    for gap in 0..r.gaps.len() {
+        route::jog_gap(r, gap)?;
+        route::number_gap(&mut r.gaps[gap])?;
     }
     Ok(lanes)
 }
@@ -144,6 +141,7 @@ fn collect_lanes(
             source_x: leading_boundary(p, x, edge.tail, source)?,
             target_x: lane,
             edges: Vec::new(),
+            order: 0,
         });
         let target_run = r.gaps[lower].segments.len();
         r.gaps[lower].segments.push(RoutingSegment {
@@ -154,6 +152,7 @@ fn collect_lanes(
             source_x: leading_boundary(p, x, edge.head, target)?,
             target_x: lane,
             edges: Vec::new(),
+            order: 1,
         });
         lanes.push(Lane {
             edge: i,
@@ -192,11 +191,16 @@ pub fn place(
                 + i64::from(g.params.slot) / 2,
         )
     };
-    let mut labels = Vec::new();
+    let mut lines = Vec::with_capacity(lanes.len());
     for lane in lanes {
+        lines.push((
+            line(lane.upper, lane.source_run)?,
+            line(lane.lower, lane.target_run)?,
+        ));
+    }
+    let mut labels = Vec::new();
+    for (lane, &(cs, ct)) in lanes.iter().zip(&lines) {
         let edge = g.edges[lane.edge];
-        let cs = line(lane.upper, lane.source_run)?;
-        let ct = line(lane.lower, lane.target_run)?;
         routes[lane.edge].points = vec![
             Point {
                 x: lane.source,
@@ -217,20 +221,56 @@ pub fn place(
                 y: narrow(i64::from(y[edge.head]) + i64::from(g.nodes[edge.head].h))?,
             },
         ];
+        let (w, h) = sizes[lane.edge];
+        let x = i64::from(lane.x) + i64::from(g.params.slot);
+        let center = crate::geom::floor_div(i64::from(ct) + i64::from(cs), 2) - i64::from(h) / 2;
+        let crossings = lane_crossings(lanes, &lines, x, x + i64::from(w));
+        let top = clear_label_top(
+            center,
+            i64::from(h),
+            i64::from(g.params.slot) / 2,
+            &crossings,
+        );
         labels.push((
             lane.edge,
             Rect {
-                x: narrow(i64::from(lane.x) + i64::from(g.params.slot))?,
-                y: narrow(
-                    crate::geom::floor_div(i64::from(ct) + i64::from(cs), 2)
-                        - i64::from(sizes[lane.edge].1) / 2,
-                )?,
-                w: sizes[lane.edge].0,
-                h: sizes[lane.edge].1,
+                x: narrow(x)?,
+                y: narrow(top)?,
+                w,
+                h,
             },
         ));
     }
     Ok(labels)
+}
+
+fn lane_crossings(lanes: &[Lane], lines: &[(i32, i32)], left: i64, right: i64) -> Vec<i64> {
+    let mut ys = Vec::new();
+    for (lane, &(cs, ct)) in lanes.iter().zip(lines) {
+        for (from, line) in [(lane.source, cs), (lane.target, ct)] {
+            if i64::from(from.min(lane.x)) < right && i64::from(from.max(lane.x)) >= left {
+                ys.push(i64::from(line));
+            }
+        }
+    }
+    ys
+}
+
+fn clear_label_top(center: i64, height: i64, clearance: i64, lines: &[i64]) -> i64 {
+    let free = |top: i64| {
+        lines
+            .iter()
+            .all(|&line| line < top - clearance || line >= top + height + clearance)
+    };
+    if free(center) {
+        return center;
+    }
+    lines
+        .iter()
+        .flat_map(|&line| [line + clearance + 1, line - height - clearance])
+        .filter(|&top| free(top))
+        .min_by_key(|&top| ((top - center).abs(), top))
+        .unwrap_or(center)
 }
 
 fn leading_boundary(p: &Proper, x: &[i32], node: usize, port: i32) -> Result<i32, LayoutError> {

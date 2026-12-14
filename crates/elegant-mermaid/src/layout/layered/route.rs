@@ -13,6 +13,7 @@ pub struct RoutingSegment {
     pub source_x: i32,
     pub target_x: i32,
     pub edges: Vec<usize>,
+    pub order: u8,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoutingGap {
@@ -25,6 +26,7 @@ pub struct Routing {
     pub source_x: Vec<i32>,
     pub target_x: Vec<i32>,
     pub segment: Vec<usize>,
+    pub source_run: Vec<i32>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EdgeRoute {
@@ -79,47 +81,150 @@ fn conflict(a: &RoutingSegment, b: &RoutingSegment) -> bool {
         && a.source_x.min(a.target_x).max(b.source_x.min(b.target_x))
             <= a.source_x.max(a.target_x).min(b.source_x.max(b.target_x))
 }
-fn arc_key(s: &RoutingSegment, index: usize) -> (bool, i64, i32, usize) {
+fn arc_key(s: &RoutingSegment, index: usize) -> (bool, i64, i32, u8, usize) {
     let right = s.target_x > s.source_x;
     let x = i64::from(s.source_x);
-    (right, if right { -x } else { x }, s.decl, index)
+    (right, if right { -x } else { x }, s.decl, s.order, index)
 }
-pub(crate) fn number_gap(g: &mut RoutingGap) -> Result<(), LayoutError> {
-    let n = g.segments.len();
-    let mut incoming = vec![0; n];
-    let mut out = vec![Vec::new(); n];
-    let mut done = vec![false; n];
-    for (i, a) in g.segments.iter().enumerate() {
-        for (j, b) in g.segments.iter().enumerate() {
-            if arc_key(a, i) < arc_key(b, j) && conflict(a, b) {
-                out[i].push(j);
-                incoming[j] += 1;
+fn up_column(s: &RoutingSegment) -> i32 {
+    if s.edges.is_empty() && s.order == 0 {
+        s.target_x
+    } else {
+        s.source_x
+    }
+}
+fn down_column(s: &RoutingSegment) -> i32 {
+    if s.edges.is_empty() && s.order == 0 {
+        s.source_x
+    } else {
+        s.target_x
+    }
+}
+fn slot_above(b: &RoutingSegment, a: &RoutingSegment) -> bool {
+    if b.source_x == b.target_x || a.source_x == a.target_x {
+        return false;
+    }
+    if b.edges.is_empty() && a.edges.is_empty() && b.target_x == a.target_x {
+        return b.order > a.order;
+    }
+    up_column(b) == down_column(a)
+}
+fn slot_order(segments: &[RoutingSegment]) -> Result<Vec<usize>, LayoutError> {
+    let mut below: Vec<usize> = segments
+        .iter()
+        .map(|a| segments.iter().filter(|b| slot_above(a, b)).count())
+        .collect();
+    let mut placed = vec![false; segments.len()];
+    let mut order = vec![0; segments.len()];
+    for k in (0..segments.len()).rev() {
+        let last = |free: bool| {
+            (0..segments.len())
+                .filter(|&i| !placed[i] && (!free || below[i] == 0))
+                .max_by_key(|&i| arc_key(&segments[i], i))
+        };
+        let v = last(true)
+            .or_else(|| last(false))
+            .ok_or(LayoutError::Domain)?;
+        placed[v] = true;
+        order[k] = v;
+        for (i, a) in segments.iter().enumerate() {
+            if slot_above(a, &segments[v]) {
+                below[i] -= 1;
             }
         }
     }
-    for _ in 0..n {
-        let v = (0..n)
-            .filter(|&i| !done[i] && incoming[i] == 0)
-            .min_by_key(|&i| (g.segments[i].decl, i))
-            .ok_or(LayoutError::Domain)?;
-        done[v] = true;
-        if g.segments[v].source_x != g.segments[v].target_x {
-            g.segments[v].slot = g.segments[v].slot.max(0);
-            g.slots = g.slots.max(
-                g.segments[v]
-                    .slot
-                    .checked_add(1)
-                    .ok_or(LayoutError::Overflow)?,
-            );
+    Ok(order)
+}
+pub(crate) fn number_gap(g: &mut RoutingGap) -> Result<(), LayoutError> {
+    let order = slot_order(&g.segments)?;
+    g.slots = 0;
+    for (k, &v) in order.iter().enumerate() {
+        g.segments[v].slot = -1;
+        if g.segments[v].source_x == g.segments[v].target_x {
+            continue;
         }
-        for &w in &out[v] {
-            incoming[w] -= 1;
-            g.segments[w].slot = g.segments[w].slot.max(
-                g.segments[v]
-                    .slot
-                    .checked_add(1)
-                    .ok_or(LayoutError::Overflow)?,
-            );
+        let mut slot = 0;
+        for &u in &order[..k] {
+            if conflict(&g.segments[u], &g.segments[v]) {
+                slot = slot.max(
+                    g.segments[u]
+                        .slot
+                        .checked_add(1)
+                        .ok_or(LayoutError::Overflow)?,
+                );
+            }
+        }
+        g.segments[v].slot = slot;
+        g.slots = g
+            .slots
+            .max(slot.checked_add(1).ok_or(LayoutError::Overflow)?);
+    }
+    Ok(())
+}
+fn column_cycle(segments: &[RoutingSegment], k: usize) -> bool {
+    segments
+        .iter()
+        .enumerate()
+        .any(|(j, s)| j != k && slot_above(&segments[k], s) && slot_above(s, &segments[k]))
+}
+fn free_column(segments: &[RoutingSegment], c: i32) -> bool {
+    segments.iter().all(|s| s.source_x != c && s.target_x != c)
+}
+fn jog_column(
+    sources: &[i32],
+    segments: &[RoutingSegment],
+    k: usize,
+) -> Result<Option<i32>, LayoutError> {
+    let own = sources[k];
+    let tail = segments[k].tail;
+    let (mut left, mut right) = (own, own);
+    for (s, &x) in segments.iter().zip(sources) {
+        if s.edges.is_empty() || s.tail != tail {
+            continue;
+        }
+        if x < own && (left == own || x > left) {
+            left = x;
+        } else if x > own && (right == own || x < right) {
+            right = x;
+        }
+    }
+    let sides = if segments[k].target_x > own {
+        [right, left]
+    } else {
+        [left, right]
+    };
+    for n in sides {
+        let c = narrow(crate::geom::floor_div(i64::from(own) + i64::from(n), 2))?;
+        if c != own && c != n && free_column(segments, c) {
+            return Ok(Some(c));
+        }
+    }
+    Ok(None)
+}
+pub(crate) fn jog_gap(r: &mut Routing, gap: usize) -> Result<(), LayoutError> {
+    let segments = &r.gaps[gap].segments;
+    if !(0..segments.len()).any(|k| !segments[k].edges.is_empty() && column_cycle(segments, k)) {
+        return Ok(());
+    }
+    let sources: Vec<i32> = segments.iter().map(|s| s.source_x).collect();
+    let mut order: Vec<usize> = (0..segments.len())
+        .filter(|&k| !segments[k].edges.is_empty())
+        .collect();
+    order.sort_by_key(|&k| std::cmp::Reverse(arc_key(&segments[k], k)));
+    for k in order {
+        if !column_cycle(&r.gaps[gap].segments, k) {
+            continue;
+        }
+        let Some(c) = jog_column(&sources, &r.gaps[gap].segments, k)? else {
+            continue;
+        };
+        if r.source_run.is_empty() {
+            r.source_run.clone_from(&r.source_x);
+        }
+        let segment = &mut r.gaps[gap].segments[k];
+        segment.source_x = c;
+        for &e in &segment.edges {
+            r.source_run[e] = c;
         }
     }
     Ok(())
@@ -144,6 +249,7 @@ pub fn route_selected(
         source_x: vec![0; p.edges.len()],
         target_x: vec![0; p.edges.len()],
         segment: vec![usize::MAX; p.edges.len()],
+        source_run: Vec::new(),
     };
     let mut incoming = vec![Vec::new(); p.nodes.len()];
     let mut outgoing = vec![Vec::new(); p.nodes.len()];
@@ -186,6 +292,7 @@ fn collect_segments(r: &mut Routing, p: &Proper, reversed: &[bool]) -> Result<()
                 source_x: r.source_x[i],
                 target_x: r.target_x[i],
                 edges: vec![i],
+                order: 0,
             });
         }
     }
@@ -209,6 +316,7 @@ pub fn route_points(
         || r.source_x.len() != p.edges.len()
         || r.target_x.len() != p.edges.len()
         || r.segment.len() != p.edges.len()
+        || !(r.source_run.is_empty() || r.source_run.len() == p.edges.len())
     {
         return Err(LayoutError::Domain);
     }
@@ -251,7 +359,12 @@ pub fn route_points(
                 }
             }
         }
-        let mut points = vec![a];
+        let run = if r.source_run.is_empty() {
+            a.x
+        } else {
+            r.source_run[i]
+        };
+        let mut points = vec![a, Point { x: run, y: a.y }];
         let rank = usize::try_from(p.rank[e.tail]).map_err(|_| LayoutError::Domain)?;
         let segment = r
             .gaps
@@ -265,7 +378,7 @@ pub fn route_points(
             let mid = narrow(
                 i64::from(rank_top[rank]) + i64::from(h[rank]) + offset + i64::from(d.slot) / 2,
             )?;
-            points.push(Point { x: a.x, y: mid });
+            points.push(Point { x: run, y: mid });
             points.push(Point { x: b.x, y: mid });
         }
         points.push(b);
@@ -385,7 +498,20 @@ mod tests {
             slot: -1,
             source_x,
             target_x,
+            edges: vec![0],
+            order: 0,
+        }
+    }
+    fn lane_seg(source_x: i32, lane: i32, decl: i32, order: u8) -> RoutingSegment {
+        RoutingSegment {
+            tail: 0,
+            head: 0,
+            decl,
+            slot: -1,
+            source_x,
+            target_x: lane,
             edges: Vec::new(),
+            order,
         }
     }
     #[test]
@@ -418,6 +544,26 @@ mod tests {
         let slots: Vec<i32> = g.segments.iter().map(|s| s.slot).collect();
         assert_eq!(slots, [1, 2, 0, -1]);
         assert_eq!(g.slots, 3);
+        Ok(())
+    }
+    #[test]
+    fn layered_gap_shared_column() -> Result<(), LayoutError> {
+        let cases = [
+            ([seg(21, 15, 0), seg(15, 20, 1)], 1, 0),
+            ([lane_seg(70, 87, 2, 0), lane_seg(65, 87, 2, 1)], 1, 0),
+        ];
+        for (segments, above, below) in cases {
+            let mut g = RoutingGap {
+                segments: segments.to_vec(),
+                slots: 0,
+            };
+            number_gap(&mut g)?;
+            assert!(
+                g.segments[above].slot < g.segments[below].slot,
+                "{:?}",
+                g.segments
+            );
+        }
         Ok(())
     }
     fn number_by_old_key(g: &mut RoutingGap) {

@@ -911,129 +911,15 @@ private theorem pinRoutes_mem_id (l : List Route) (pin : Pin) (axis : Axis) :
       exact ⟨rt, List.mem_cons.mpr (Or.inr hrt), hidr⟩
 
 -- Route id transport through the `pinBands` phase chain.
-/-- One reroute step preserves the route id: every branch of the `rerouteBands`
-match returns `r` or `{ r with points := ... }`. The match is copied verbatim
-from `rerouteBands` (the `band` let is inlined). -/
-private theorem reroutePair_id {axis : Axis} {sp : Spacing} {pin : Pin}
-    {bands : List Band} {bend : Int} {s : Scene} {r old : Route} {y : Route}
-    (h : ((match bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId),
-        bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId),
-        s.boxes.find? (·.id == r.fromId),
-        s.boxes.find? (·.id == r.toId) with
-      | some fi, some ti, some fb, some tb =>
-        if fi == ti || old.points.length < 2 then (pure r : Except LayoutError Route)
-        else do
-          let ends ← routeEnds axis sp pin fb tb old.points
-          let boxes := (s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
-            b.id != r.toId)).map (fun b => obstacleOf axis b.rect)
-          let obs := boxes ++ textObstacles axis s
-          pure { r with points := ← findRoute axis ends obs bend [sp.slot, 0] }
-      | _, _, _, _ => (pure r : Except LayoutError Route)) : Except LayoutError Route) = .ok y) :
-    y.id = r.id := by
-  cases hfi : bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) with
-  | none =>
-    rw [hfi] at h
-    dsimp only at h
-    simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    rfl
-  | some fi =>
-    cases hti : bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) with
-    | none =>
-      rw [hfi, hti] at h
-      dsimp only at h
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      rfl
-    | some ti =>
-      cases hfb : s.boxes.find? (fun b => b.id == r.fromId) with
-      | none =>
-        rw [hfi, hti, hfb] at h
-        dsimp only at h
-        simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-        subst h
-        rfl
-      | some fb =>
-        cases htb : s.boxes.find? (fun b => b.id == r.toId) with
-        | none =>
-          rw [hfi, hti, hfb, htb] at h
-          dsimp only at h
-          simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-          subst h
-          rfl
-        | some tb =>
-          rw [hfi, hti, hfb, htb] at h
-          dsimp only at h
-          by_cases hc : fi == ti || old.points.length < 2
-          · simp [hc] at h
-            simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-            subst h
-            rfl
-          · simp [hc] at h
-            obtain ⟨ends, _, hy⟩ := bind_ok2 h
-            obtain ⟨pts, _, hy2⟩ := bind_ok2 hy
-            simp only [Except.ok.injEq] at hy2
-            subst hy2
-            rfl
-
 /-- Every rerouted route comes from a pinned route with the same id. -/
 private theorem rerouteRoutes_mem_id (axis : Axis) (sp : Spacing) (bend : Int)
     (bands : List Band) (pin : Pin) (original : List Route) (s routed : Scene)
     (h : rerouteBands axis sp bend bands pin original s = .ok routed) :
     ∀ r' ∈ routed.routes, ∃ r ∈ s.routes, r'.id = r.id := by
-  unfold rerouteBands at h
-  obtain ⟨routes, hmap, hcont⟩ := bind_ok2 h
-  have hreq : routed.routes = routes := by
-    dsimp only at hcont
-    simp only [Pure.pure, Except.pure, Except.ok.injEq] at hcont
-    rw [← hcont]
-  rw [hreq]
-  clear h hcont hreq
-  obtain ⟨l, hl⟩ : ∃ l, s.routes = l := ⟨_, rfl⟩
-  rw [hl] at hmap ⊢
-  clear hl
-  revert original routes hmap
-  induction l with
-  | nil =>
-    intro original routes hmap r' hr'
-    cases original with
-    | nil =>
-      have hempty : (([] : List Route).zip ([] : List Route)) = [] := rfl
-      rw [hempty, List.mapM_nil] at hmap
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hmap
-      subst hmap
-      exact absurd hr' (by simp)
-    | cons o os =>
-      have hempty : (([] : List Route).zip (o :: os)) = [] := rfl
-      rw [hempty, List.mapM_nil] at hmap
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hmap
-      subst hmap
-      exact absurd hr' (by simp)
-  | cons hd tl ih =>
-    intro original routes hmap r' hr'
-    cases original with
-    | nil =>
-      have hempty : (hd :: tl).zip ([] : List Route) = [] := rfl
-      rw [hempty, List.mapM_nil] at hmap
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hmap
-      subst hmap
-      exact absurd hr' (by simp)
-    | cons o os =>
-      have hzip : (hd :: tl).zip (o :: os) = (hd, o) :: (tl.zip os) := rfl
-      rw [hzip, List.mapM_cons] at hmap
-      obtain ⟨fst, hfst, hrest⟩ := bind_ok2 hmap
-      obtain ⟨rest, hrestM, hcons⟩ := bind_ok2 hrest
-      have hroutes : routes = fst :: rest := by
-        simp only [Pure.pure, Except.pure, Except.ok.injEq] at hcons
-        exact hcons.symm
-      subst hroutes
-      simp only [List.mem_cons] at hr'
-      rcases hr' with heq | hr'
-      · rw [heq]
-        have hid : fst.id = hd.id := reroutePair_id hfst
-        exact ⟨hd, List.mem_cons.mpr (Or.inl rfl), hid⟩
-      · obtain ⟨r, hr, hid⟩ := ih os rest hrestM r' hr'
-        exact ⟨r, List.mem_cons.mpr (Or.inr hr), hid⟩
+  intro r' hr'
+  obtain ⟨r, _, hpair, _, _, hcase⟩ := rerouteBands_routes h r' hr'
+  refine ⟨r, (List.of_mem_zip hpair).1, ?_⟩
+  rcases hcase with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
 
 /-- Element transport through the `pinBands` phase chain: the output scene shares
 its boxes and routes with the restored origin scene, and every output box/route id

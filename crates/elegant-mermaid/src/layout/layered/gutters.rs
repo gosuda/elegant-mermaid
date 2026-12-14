@@ -27,10 +27,6 @@ pub fn number(
                 .ok_or(LayoutError::Domain)
                 .and_then(super::coords::narrow)?;
         }
-        gap.slots = 0;
-        for segment in &mut gap.segments {
-            segment.slot = -1;
-        }
         super::route::number_gap(gap)?;
     }
     Ok(())

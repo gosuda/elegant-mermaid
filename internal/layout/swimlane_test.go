@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gosuda/elegant-mermaid/internal/cells"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
@@ -214,6 +215,22 @@ func TestSwimlaneLooseRouteStaysClearOfLaneNodes(t *testing.T) {
 	const src = "swimlane-beta LR\n  subgraph A\n    a1\n  end\n  o1 -->|"
 	for _, labelLength := range []int{128, 256} {
 		swimlaneScene(t, src+strings.Repeat("Y", labelLength)+"| o2\n", scene.ProfileVector)
+	}
+}
+
+func TestSwimlaneCellRoutesBetweenBandsNeverRunAlongEachOther(t *testing.T) {
+	sources := []string{
+		"swimlane-beta TD\nsubgraph Legal\nJ\nK\nend\nsubgraph Constr\nE\nL\nend\nJ --> E\nK --> L\n",
+		"swimlane-beta LR\nsubgraph A\nA1\nA2\nend\nsubgraph B\nB1\nB2\nend\nA1 --> B1\nA1 --> B2\nA2 --> B1\nA2 --> B2\nB1 --> A2\nB2 --> A1\n",
+	}
+	for _, src := range sources {
+		rendered, err := cells.Render(swimlaneScene(t, src, scene.ProfileCell), cells.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rendered.RouteConflicts != 0 {
+			t.Fatalf("%d cells where routes with no shared endpoint run along each other:\n%s", rendered.RouteConflicts, src)
+		}
 	}
 }
 
