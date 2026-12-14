@@ -206,7 +206,7 @@ structure Table.WellFormed (t : Table) : Prop where
   attribute_rows : ∀ s ∈ t.attributes, s ≠ "" ∧ '\n' ∉ s.toList
   method_rows : ∀ s ∈ t.methods, s ≠ "" ∧ '\n' ∉ s.toList
 
-/-- The recovery of the compartments is exact on every label that the model writes. -/
+/-- The last two blank lines recover a table exactly when its members have no blank rows. -/
 theorem tableOfChars_chars {t : Table} (h : t.WellFormed) : tableOfChars t.chars = some t := by
   have hm : NoBlank (compartmentChars t.methods) ∧
       (compartmentChars t.methods).head? ≠ some '\n' := joinLines_head_ne (ls := t.methods.map String.toList) (by

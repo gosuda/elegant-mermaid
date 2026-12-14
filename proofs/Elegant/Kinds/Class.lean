@@ -4,9 +4,9 @@ import Elegant.Layered.LayeredAdmission
 set_option autoImplicit false
 
 /-! Class model adapter. A class box carries its three compartments (heading, attributes,
-methods) in its box label, joined by blank lines. The adapter recovers them from the label
-text at the last two blank lines, because members are single nonempty lines and only the
-heading can hold a blank line. It measures each compartment as styled text (the heading as a
+methods) in its box label, joined by blank lines. If a member contains a blank row, the model
+supplies the physical row counts. Otherwise the last two blank lines delimit the compartments.
+The adapter measures each compartment as styled text (the heading as a
 label, the members as body text), sizes the box as a compartment table (class-051, class-052),
 runs the layered family with those sizes, and replaces each class group's drawing by the table
 drawing. Every other node box is a note. -/
@@ -159,9 +159,23 @@ def classSize (profile : Profile) (t : Table) (fontFamily : Bool := false) : Exc
   | .error e => .error e
   | .ok compartments => tableSize profile compartments
 
-/-- The compartments of a node box, none for a note. -/
-def boxTable (m : Model) (b : ModelBox) : Option Table :=
-  if b.role = .node then tableOfText (modelBoxText m b) else none
+private def countedTable (text : String) (counts : List Int) : Option Table := do
+  let [h, a, m] := counts | none
+  guard (0 < h && 0 ≤ a && 0 ≤ m)
+  let rows := text.splitOn "\n"
+  let attributes := rows.drop (h.toNat + 1)
+  let methods := attributes.drop (max 1 a.toNat + 1)
+  let t : Table := ⟨rows.take h.toNat, attributes.take a.toNat, methods.take m.toNat⟩
+  guard (t.chars == text.toList)
+  return t
+
+def boxTable (m : Model) (b : ModelBox) : Option Table := do
+  guard (b.role == .node && b.shape == "classBox")
+  let text := modelBoxText m b
+  match m.regionSets.find? (fun r =>
+      r.parent ≥ 0 && m.boxes[r.parent.toNat]?.map (·.id) == some b.id) with
+  | some r => countedTable text r.regions
+  | none => tableOfText text
 
 /-- The size handed to the family for each class box; the family minimum applies. -/
 def classSizes (m : Model) : Except LayoutError (List (String × Size)) :=

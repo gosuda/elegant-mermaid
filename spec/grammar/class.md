@@ -269,11 +269,12 @@ classLiteralName = BQUOTE_STR ;
 - class-048: Link and callback statements MUST retain their parsed values only on existing targets; the default link target MUST be `_blank`, and callbacks MUST NOT run. [just parity]
 - class-049: Callback arguments MUST split on commas outside double quotes, trim outer whitespace, remove paired outer quotes, and default to the class id when no argument exists. [just parity]
 - class-050: Accessibility values MUST trim surrounding whitespace and replace the preceding value; direction MUST default to TB and the last recognized direction MUST win. [just parity]
-- class-051: The layered adapter MUST size a class as a compartment table: widest row plus twice class.padding, sum of row heights, and one separator row between compartments; an empty compartment MUST retain one row. [just validate]
+- class-051: The layered adapter MUST size a class as a compartment table: widest row plus twice class.padding, sum of row heights, and one separator row between compartments; a compartment with zero rows MUST retain one row for sizing, and every empty physical row of a nonempty compartment MUST count as one row. [just validate]
 - class-052: The padding fallback MUST be 16 px, with 2 columns in the cell profile; the separator MUST be 1 px or 1 cell row. [just parity]
     In the cell profile, the box height MUST add 2 rows: one for the top border and one for the bottom border. The first table row MUST start at `box.y + 1`. The cell back end draws the box as a full rectangle, and each separator MUST be a horizontal line that joins both side borders. The vector profile adds no border term.
 - class-053: Notes MUST use note style, namespace frames MUST use group style, and dotted class relations and note connectors MUST use dashed strokes. [just parity]
 - class-062: Model resolution MUST decode entity codes by the entity rule of `spec/preprocessing.md` in class labels, member display text, note text, namespace labels, and trimmed relation labels, and MUST NOT decode class or namespace ids, annotation text, CSS names, style values, or accessibility values, because upstream `Diagram.fromText` encodes entities for every kind. [just parity]
+- class-063: The adapter MUST split each member on LF and keep every line in its compartment, including empty first and last lines. Wrap each annotation once in `«` and `»` before splitting it. The heading also includes the lines of the class name. Count physical lines before interpreting `<br>` tags. Use the row counts in [model-dump-26](../model-dump.md) when an empty member line could be mistaken for a divider. [just parity]
 
 ## Diagnostics
 

@@ -427,11 +427,10 @@ impl Class {
         }
     }
     pub fn rows(&self) -> Vec<Vec<String>> {
-        let mut heading = self
-            .annotations
-            .iter()
-            .map(|annotation| format!("«{annotation}»"))
-            .collect::<Vec<_>>();
+        let mut heading = Vec::new();
+        for annotation in &self.annotations {
+            heading.extend(format!("«{annotation}»").split('\n').map(String::from));
+        }
         let name = if self.generic.is_empty() {
             self.label.clone()
         } else {
@@ -442,11 +441,11 @@ impl Class {
             heading,
             self.attributes
                 .iter()
-                .map(|member| member.text.clone())
+                .flat_map(|member| member.text.split('\n').map(String::from))
                 .collect(),
             self.methods
                 .iter()
-                .map(|member| member.text.clone())
+                .flat_map(|member| member.text.split('\n').map(String::from))
                 .collect(),
         ]
     }
