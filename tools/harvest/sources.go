@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -356,7 +357,7 @@ func extractFences(src []byte) ([][]byte, error) {
 		open   *fence
 	)
 	for _, line := range lineOffsets(src) {
-		trimmed := trimSpaceTab(line.content(src))
+		trimmed := bytes.Trim(line.content(src), " \t\r")
 		if open == nil {
 			if next, ok := fenceOpener(trimmed); ok {
 				open = &next
