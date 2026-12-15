@@ -6,9 +6,9 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 
 - routing-01: Ports MUST belong to the triple (node, side, neighbour). [just lean-parity]
     A node has top ports for its distinct upper neighbours and bottom ports for its distinct lower neighbours.
-- routing-02: Each chain edge MUST leave its source through a bottom port and enter its target through a top port. [just lean-parity]
-- routing-03: Port `i` of `k` on a side (0-indexed in port order) MUST sit at `x = L + floor_div((i + 1) * w, k + 1)`. [just lean-parity]
-    `L` is the left border and `w` the width of the node.
+- routing-02: Except at the group proxies of routing-05, each chain edge MUST leave its source through a bottom port and enter its target through a top port. [just lean-parity]
+- routing-03: A side with one distinct neighbour MUST align its port with that neighbour's label gutter when the node is a real, positive-height node and the gutter is inside the usable span. Otherwise, port `i` of `k` on the side (0-indexed) MUST sit at `L + floor_div((i + 1) * w, k + 1)`, except for label nodes (routing-06). [just lean-parity]
+    `L` is the left border and `w` is the node width. Only a label node offers a gutter, at its left border. The usable span is `[L + inset, L + w - inset]`, where `inset = max(1, floor_div(w, 8))`. This leaves room at both corners. Parallel edges to one neighbour use one port. Group proxies keep the spacing of routing-05.
 - routing-04: The port count `k` MUST be known after the ordering phase, so the size phase can size the node, and port positions MUST be set after the cross-axis coordinate phase. [just lean-parity]
 - routing-05: Port order on a side MUST be the neighbour's `x`, then the neighbour's `decl`. [just lean-parity]
     Group proxy ports MUST use the horizontal span of the proxy's own cluster's ordering borders at the proxy's own rank and the same distinct-neighbour spacing rule. Let `lo_k` be the left edge of the left border at that rank and `hi_k` the right edge of the right border at that rank. The route-input proxy MUST have `w = hi_k - lo_k` and `x = lo_k + floor_div(w, 2)`. If that rank has no left border or no right border for the cluster, the phase MUST fail with a graph error and MUST NOT use the global frame bounds. The bounds over all ranks of the cluster MUST stay the source of the frame rectangle. The phase MUST set these boundary ports before slot assignment, and MUST NOT clip completed routes to a frame afterward. Equal proxy keys MUST sort by cluster declaration index, top before bottom, route declaration index, then source before target. A group self-loop MUST use the loop-band rule on the final frame. Proxy routing MUST NOT change authored endpoint IDs, ancestry, or clearance exemptions.
@@ -16,8 +16,8 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 - routing-37: The target-end run of a reversed edge whose original target is a group top proxy MUST be one routing segment with `x_src = frame_left` and `x_tgt` at its lane. [just lean-parity]
     `frame_left` is the minimum, over every left-border node of the cluster at every rank of the cluster, of `x - floor_div(w, 2)`. It is the leading frame boundary of routing-05, and it is the `x` where the drawn run meets the gutter. The `key` of routing-15 MUST use this `x_src`. The run then ties on `c` and `k` with every segment that leaves the same top proxy through the `frame_left` gutter, and the lower `decl` takes the lower slot line. The phase MUST NOT use the centre of a border node, and MUST NOT use the borders of one rank only.
 - routing-06: A label node MUST have one top port and one bottom port, both at its left border `x - floor_div(w, 2)`. [just lean-parity]
-- routing-07: Edges that share a triple MUST share a trunk: they use one segment in the routing phase. [just lean-parity]
-- routing-08: A layered kind MUST use top and bottom ports only. [just lean-parity]
+- routing-07: Forward chain edges that share both endpoint triples MUST share a trunk: they use one segment in the routing phase. [just lean-parity]
+- routing-08: A chain MUST use top and bottom ports. Self-loops use the side ports in routing-32. [just lean-parity]
     Grid kinds place side ports by the Architecture rules of spec/layout/grid.md.
 
 ## Label chains
@@ -26,7 +26,7 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 
 ## Orthogonal routing
 
-- routing-10: A chain edge between consecutive ranks MUST leave the source bottom port, reach the source-run column of routing-13, and descend to the target top port. If the columns differ, the route MUST turn at its slot line and run horizontally to the target column. [just lean-parity]
+- routing-10: Except at the group proxies of routing-05, a chain edge between consecutive ranks MUST leave the source bottom port, reach the source-run column of routing-13, and descend to the target top port. If the columns differ, the route MUST turn at its slot line and run horizontally to the target column. [just lean-parity]
 - routing-11: The slot line of slot index `s` in `0 .. S_r - 1` MUST be `ys(s) = rank_top[r] + H_r + slot * (s + 1) + floor_div(slot, 2)`. [just lean-parity]
     Every slot line lies above `rank_top[r + 1]`. The distance `rank_top[r + 1] - (rank_top[r] + H_r)` is `g_r + slot * S_r` with `g_r >= ceil_div(rank_gap, 2)` (layered-51), and `floor_div(slot, 2) < ceil_div(rank_gap, 2)` in both profiles.
 - routing-12: The stub length MUST be the distance from the port to its slot line, and it MUST be at least `slot`. [just lean-parity]
@@ -43,7 +43,7 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
     For a segment in a swap, find the nearest distinct source column on each side among chain segments with the same tail. Use the original columns for this search. Try the side toward the target first, then the other side. The jog column is the floor of the mean of the source and its neighbour. It MUST lie strictly between them and be absent from all current source and target columns in the gap. Use the first such column. If neither side works, keep the source column.
     Build the order from last to first. At each step, choose the greatest post-jog key among unplaced segments that need not precede another unplaced segment. If none qualify, choose the greatest remaining key to break the cycle. Then walk the order from first to last. Skip straight segments. Assign slot 0 if no earlier segment conflicts, or one plus the largest slot of an earlier conflicting segment otherwise.
 - routing-17: `S_r` MUST be `max slot + 1` over the non-straight segments of the channel, or 0 when there are none. [just lean-parity]
-- routing-18: Edges that share a trunk MUST use one segment, one slot, and one drawn line. [just lean-parity]
+- routing-18: Edges on a shared trunk MUST use one segment and one drawn line. They share one slot if the segment is not straight and take none if it is straight. [just lean-parity]
 - routing-19: In the vector profile, a corner between segments of lengths `l1` and `l2` MUST have the radius `min(corner_radius, floor_div(min(l1, l2), 2))`. [just go-check]
 - routing-20: In the cell profile, corners MUST be square and drawn with box-drawing glyphs. [just lean-parity]
     Every slot is one cell wide.

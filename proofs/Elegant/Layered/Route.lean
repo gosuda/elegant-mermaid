@@ -114,14 +114,30 @@ def outgoingOf (p : Proper) (v : Nat) : List Nat :=
 def incomingOf (p : Proper) (v : Nat) : List Nat :=
   (List.range p.edges.length).filter fun i => (edgeAt p i).head == v
 
+private def soleLabelPort? (p : Proper) (x : List Int) (v : Nat) (ns : List Nat)
+    (left w : Int) : Option Int :=
+  match ns with
+  | [u] =>
+    if (p.nodes[u]?.map (·.label)).getD false = true ∧
+        (p.nodes[v]?.map (·.dummy)).getD true = false ∧ frameKind p v = 0 ∧
+        0 < nodeH p v then
+      let anchor := leftOf p x u
+      let inset := max 1 (Int.fdiv w 8)
+      if left + inset ≤ anchor ∧ anchor ≤ left + w - inset then some anchor else none
+    else none
+  | _ => none
+
 def portCoord (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) : Int :=
-  let ns := portNeighbours p x v es
   let w := nodeW p v
-  let j := ns.idxOf (otherEnd (edgeAt p i) v)
-  if (p.nodes[v]?.map (·.label)).getD false then
-    xAt x v - Int.fdiv w 2
+  let left := xAt x v - Int.fdiv w 2
+  if (p.nodes[v]?.map (·.label)).getD false then left
   else
-    xAt x v - Int.fdiv w 2 + Int.fdiv (((j : Int) + 1) * w) ((ns.length : Int) + 1)
+    let ns := portNeighbours p x v es
+    match soleLabelPort? p x v ns left w with
+    | some anchor => anchor
+    | none =>
+      let j := ns.idxOf (otherEnd (edgeAt p i) v)
+      left + Int.fdiv (((j : Int) + 1) * w) ((ns.length : Int) + 1)
 
 def portAt (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) :
     Except LayoutError Int :=
@@ -1231,6 +1247,19 @@ theorem portAt_eq {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {i : Nat
   · simp only [Except.ok.injEq] at h
     exact h.symm
 
+theorem portCoord_aligns_sole_label {p : Proper} {x : List Int} {v u : Nat} {es : List Nat}
+    (hns : portNeighbours p x v es = [u])
+    (hv : (p.nodes[v]?.map (·.label)).getD false = false)
+    (hd : (p.nodes[v]?.map (·.dummy)).getD true = false)
+    (hf : frameKind p v = 0)
+    (hh : 0 < nodeH p v) (hu : (p.nodes[u]?.map (·.label)).getD false = true)
+    (hfit : leftOf p x v + max 1 (Int.fdiv (nodeW p v) 8) ≤ leftOf p x u ∧
+      leftOf p x u ≤ leftOf p x v + nodeW p v - max 1 (Int.fdiv (nodeW p v) 8))
+    (i : Nat) (us : List Nat) (j : Nat) :
+    portCoord p x v es i = leftOf p x u ∧ portCoord p x u us j = leftOf p x u := by
+  unfold leftOf at hfit
+  simp [portCoord, hns, hv, soleLabelPort?, hu, hd, hf, hh, leftOf, hfit.1, hfit.2]
+
 theorem portCoord_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {i : Nat}
     (hi : i ∈ es) (hw : 0 ≤ nodeW p v) :
     xAt x v - Int.fdiv (nodeW p v) 2 ≤ portCoord p x v es i ∧
@@ -1241,7 +1270,19 @@ theorem portCoord_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {
     exact List.mem_map.mpr ⟨i, hi, rfl⟩
   have hj := List.idxOf_lt_length_of_mem hmem
   unfold portCoord
-  simp only; split <;> try omega
+  simp only
+  split
+  · omega
+  split
+  · next anchor ha =>
+    unfold soleLabelPort? at ha
+    split at ha <;> try contradiction
+    split at ha <;> try contradiction
+    dsimp only at ha
+    split at ha <;> try contradiction
+    simp only [Option.some.injEq] at ha
+    have := Int.le_max_left 1 (Int.fdiv (nodeW p v) 8)
+    omega
   generalize (portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) = j at hj ⊢
   generalize (portNeighbours p x v es).length = len at hj ⊢
   have h1 : 0 ≤ Int.fdiv (((j : Int) + 1) * nodeW p v) ((len : Int) + 1) :=

@@ -70,10 +70,40 @@ func portNeighbours(p *Proper, v int32, edges []int32, x []int32) []int32 {
 	return ns
 }
 
+func singlePort(p *Proper, x []int32, v, neighbour int32) int64 {
+	node, next := &p.Nodes[v], &p.Nodes[neighbour]
+	center := int64(x[v])
+	if node.Dummy || node.Border != BorderNone || node.H <= 0 || next.Label == nil {
+		return center
+	}
+	width := int64(node.W)
+	left := center - width/2
+	inset := max(int64(1), width/8)
+	anchor := int64(x[neighbour]) - int64(next.W)/2
+	if anchor < left+inset || anchor > left+width-inset {
+		return center
+	}
+	return anchor
+}
+
 func assignPorts(p *Proper, v int32, edges []int32, x, out []int32) error {
 	ns := portNeighbours(p, v, edges, x)
 	w := int64(p.Nodes[v].W)
 	left := int64(x[v]) - w/2
+	if len(ns) == 1 || p.Nodes[v].Label != nil {
+		column := left
+		if p.Nodes[v].Label == nil {
+			column = singlePort(p, x, v, ns[0])
+		}
+		port, err := coordinate(column)
+		if err != nil {
+			return err
+		}
+		for _, i := range edges {
+			out[i] = port
+		}
+		return nil
+	}
 	for _, i := range edges {
 		e := p.Edges[i]
 		other := e.Tail
@@ -82,13 +112,11 @@ func assignPorts(p *Proper, v int32, edges []int32, x, out []int32) error {
 		}
 		j := slices.Index(ns, other)
 		a := left + int64(j+1)*w/int64(len(ns)+1)
-		if p.Nodes[v].Label != nil {
-			a = left
+		port, err := coordinate(a)
+		if err != nil {
+			return err
 		}
-		if a < math.MinInt32 || a > math.MaxInt32 {
-			return geom.ErrOverflow
-		}
-		out[i] = int32(a)
+		out[i] = port
 	}
 	return nil
 }

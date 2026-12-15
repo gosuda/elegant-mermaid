@@ -393,7 +393,14 @@ fn label_rank_halves_rank_gap() {
     let mut p = normalize(&graph, &[0, 2]).unwrap();
     assert_eq!(tops(&p, &layers), [0, 4352, 7424]);
     label_node(&mut p, 2);
-    assert_eq!(tops(&p, &layers), [0, 3584, 7168]);
+    let mut x = cross_coords(&p, &layers).unwrap();
+    for label_x in [x[2], x[2] + 2048] {
+        x[2] = label_x;
+        let r = route(&p, &layers, &x).unwrap();
+        let (_, top) = rank_coords(&p, &layers, &r).unwrap();
+        let step = |i: usize| 1280 + 1536 + p.params.slot * r.gaps[i].slots;
+        assert_eq!(top, [0, step(0), step(0) + step(1)]);
+    }
 }
 #[test]
 fn real_node_keeps_full_rank_gap() {

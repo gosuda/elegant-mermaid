@@ -45,6 +45,22 @@ fn assign_ports(
     x: &[i32],
     out: &mut [i32],
 ) -> Result<(), LayoutError> {
+    if edges.is_empty() {
+        return Ok(());
+    }
+    let node = &p.nodes[v];
+    let left_edge = |u: usize| i64::from(x[u]) - i64::from(p.nodes[u].node.w) / 2;
+    let left = left_edge(v);
+    let mut fixed_port = |column| {
+        let port = narrow(column)?;
+        for &i in edges {
+            out[i] = port;
+        }
+        Ok(())
+    };
+    if node.label {
+        return fixed_port(left);
+    }
     let other = |i: usize| {
         let e = p.edges[i];
         if e.tail == v { e.head } else { e.tail }
@@ -52,15 +68,20 @@ fn assign_ports(
     let mut ns: Vec<_> = edges.iter().map(|&i| other(i)).collect();
     ns.sort_unstable();
     ns.dedup();
-    ns.sort_by_key(|&w| (x[w], p.nodes[w].node.decl, w));
-    let w = i64::from(p.nodes[v].node.w);
-    let left = i64::from(x[v]) - w / 2;
-    if p.nodes[v].label {
-        for &i in edges {
-            out[i] = narrow(left)?;
+    let w = i64::from(node.node.w);
+    if let &[n] = ns.as_slice()
+        && !node.dummy
+        && node.edge == -1
+        && node.node.h > 0
+        && p.nodes[n].label
+    {
+        let anchor = left_edge(n);
+        let inset = (w / 8).max(1);
+        if (left + inset..=left + w - inset).contains(&anchor) {
+            return fixed_port(anchor);
         }
-        return Ok(());
     }
+    ns.sort_by_key(|&w| (x[w], p.nodes[w].node.decl, w));
     for &i in edges {
         let j = ns
             .iter()
@@ -488,6 +509,59 @@ mod tests {
             route(&p, &l, &[2000, 0, 2000, 4000])?.source_x,
             [1488, 2000, 2512]
         );
+        Ok(())
+    }
+    #[test]
+    fn layered_single_label_ports_respect_insets() -> Result<(), LayoutError> {
+        let (mut p, l) = hand(3, &[(0, 1), (0, 1), (1, 2)])?;
+        p.nodes[1].dummy = true;
+        p.nodes[1].label = true;
+        p.nodes[1].node.w = 5;
+        for profile in ["cell", "vector"] {
+            p.params = Params::for_profile(profile)?;
+            for (width, anchor, port) in [
+                (17, -7, 0),
+                (17, -6, -6),
+                (17, 1, 1),
+                (17, 7, 7),
+                (17, 8, 0),
+                (5, -2, 0),
+                (5, -1, -1),
+                (5, 3, 0),
+            ] {
+                p.nodes[0].node.w = width;
+                p.nodes[2].node.w = width;
+                let r = route(&p, &l, &[0, anchor + 2, 0])?;
+                assert_eq!(r.source_x, [port, port, anchor]);
+                assert_eq!(r.target_x, [anchor, anchor, port]);
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn layered_label_ports_exclude_proxies_and_dummies() -> Result<(), LayoutError> {
+        let (mut p, l) = hand(3, &[(0, 1), (1, 2)])?;
+        p.nodes[0].node.h = 0;
+        p.nodes[1].dummy = true;
+        p.nodes[1].label = true;
+        p.nodes[2].dummy = true;
+        let r = route(&p, &l, &[1024, 1536, 1024])?;
+        assert_eq!(r.source_x, [1024, 512]);
+        assert_eq!(r.target_x, [512, 1024]);
+        p.nodes[0].node.h = 1280;
+        p.nodes[0].edge = -4;
+        let with_title = route(&p, &l, &[1024, 1536, 1024])?;
+        assert_eq!(with_title.source_x[0], 1024);
+        Ok(())
+    }
+    #[test]
+    fn layered_multiple_neighbours_keep_even_ports_with_a_label() -> Result<(), LayoutError> {
+        let (mut p, l) = hand(4, &[(0, 1), (0, 2), (1, 3), (2, 3)])?;
+        p.nodes[1].dummy = true;
+        p.nodes[1].label = true;
+        let r = route(&p, &l, &[1024, 1536, 6144, 1024])?;
+        assert_eq!(r.source_x, [682, 1365, 512, 6144]);
+        assert_eq!(r.target_x, [512, 6144, 682, 1365]);
         Ok(())
     }
     fn seg(source_x: i32, target_x: i32, decl: i32) -> RoutingSegment {

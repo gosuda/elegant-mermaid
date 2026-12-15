@@ -159,6 +159,38 @@ func TestStraightRoute(t *testing.T) {
 	}
 }
 
+func TestSinglePortKeepsLabelGutterClearOfCorners(t *testing.T) {
+	p, layers := handProper(t, 3, [][2]int32{{0, 1}, {1, 2}})
+	p.Nodes[1].Dummy = true
+	p.Nodes[1].Label = &EdgeLabel{W: 101, H: 1280}
+	p.Nodes[1].W = 101
+	for _, tc := range []struct{ anchor, want int32 }{
+		{-769, 0}, {-768, -768}, {-1, -1}, {768, 768}, {769, 0},
+	} {
+		r, err := Route(p, layers, []int32{0, tc.anchor + 50, 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.SourceX[0] != tc.want || r.TargetX[1] != tc.want || r.TargetX[0] != tc.anchor || r.SourceX[1] != tc.anchor {
+			t.Fatalf("gutter %d: source %v target %v, want endpoint column %d", tc.anchor, r.SourceX, r.TargetX, tc.want)
+		}
+	}
+}
+
+func TestTitledGroupAnchorsKeepTheirOwnPort(t *testing.T) {
+	p, layers := handProper(t, 3, [][2]int32{{0, 1}, {1, 2}})
+	p.Nodes[0].Border, p.Nodes[2].Border = BorderTop, BorderBottom
+	p.Nodes[1].Dummy = true
+	p.Nodes[1].Label = &EdgeLabel{W: 2048, H: 1280}
+	r, err := Route(p, layers, []int32{1024, 1536, 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SourceX[0] != 1024 || r.TargetX[1] != 1024 {
+		t.Fatalf("positive-height proxies inherited the label gutter: %v %v", r.SourceX, r.TargetX)
+	}
+}
+
 func TestDiamondPorts(t *testing.T) {
 	p, l := handProper(t, 4, [][2]int32{{0, 1}, {0, 2}, {1, 3}, {2, 3}})
 	c := routeCase(t, p, l)
