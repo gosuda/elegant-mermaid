@@ -1,6 +1,11 @@
 package markdown
 
-import "github.com/gosuda/elegant-mermaid/internal/source"
+import (
+	"bytes"
+	"iter"
+
+	"github.com/gosuda/elegant-mermaid/internal/source"
+)
 
 const (
 	maxIndent    = 3
@@ -58,6 +63,51 @@ func Blocks(src []byte) []Block {
 	}
 	s.end()
 	return s.blocks
+}
+
+func LinesWithFences(src []byte) iter.Seq2[[]byte, bool] {
+	return func(yield func([]byte, bool) bool) {
+		s := scanner{src: src}
+		for at := 0; at < len(src); {
+			line := nextLine(src, at)
+			if !yield(src[at:line.next], s.fenceLine(line)) {
+				return
+			}
+			at = line.next
+		}
+	}
+}
+
+func (s *scanner) fenceLine(line hostLine) bool {
+	pos := s.strip(line)
+	if s.skip != nil {
+		s.fenced(line, s.afterQuoteTab(pos, line))
+		return true
+	}
+	depth := len(s.frames)
+	pos = s.openFrames(line, pos)
+	if pos == line.contentEnd {
+		if len(s.frames) > depth && !blank(s.src, pos-1, pos) {
+			item := &s.frames[len(s.frames)-1]
+			if !item.quote {
+				item.indent++
+			}
+		}
+		return false
+	}
+	at, run := s.fenceRun(line, s.afterQuoteTab(pos, line))
+	if run < fenceMin || s.src[at] == '`' && bytes.IndexByte(s.src[at+run:line.contentEnd], '`') >= 0 {
+		return false
+	}
+	s.skip = &skipFence{char: s.src[at], count: run}
+	return true
+}
+
+func (s *scanner) afterQuoteTab(pos int, line hostLine) int {
+	if pos > line.start && pos < line.contentEnd && s.src[pos-1] == '>' && s.src[pos] == '\t' {
+		return pos + 1
+	}
+	return pos
 }
 
 type frame struct {
@@ -170,15 +220,19 @@ func (s *scanner) fenced(l hostLine, pos int) {
 }
 
 func (s *scanner) open(l hostLine, pos int) {
+	pos = s.openFrames(l, pos)
+	if !s.openColon(l, pos) {
+		s.openFence(l, pos)
+	}
+}
+
+func (s *scanner) openFrames(l hostLine, pos int) int {
 	for {
 		next, opened := s.openFrame(l, pos)
 		if !opened {
-			break
+			return pos
 		}
 		pos = next
-	}
-	if !s.openColon(l, pos) {
-		s.openFence(l, pos)
 	}
 }
 
@@ -206,12 +260,16 @@ func (s *scanner) openColon(l hostLine, pos int) bool {
 	return true
 }
 
-func (s *scanner) openFence(l hostLine, pos int) bool {
+func (s *scanner) fenceRun(l hostLine, pos int) (int, int) {
 	at := skipSpaces(s.src, pos, l.contentEnd)
 	if at >= l.contentEnd || !isFenceChar(s.src[at]) {
-		return false
+		return at, 0
 	}
-	run := runLength(s.src, at, l.contentEnd, s.src[at])
+	return at, runLength(s.src, at, l.contentEnd, s.src[at])
+}
+
+func (s *scanner) openFence(l hostLine, pos int) bool {
+	at, run := s.fenceRun(l, pos)
 	if run < fenceMin {
 		return false
 	}

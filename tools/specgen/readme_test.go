@@ -50,6 +50,19 @@ func TestNestedCrateReadmesResolveRootDestinations(t *testing.T) {
 	writeFile(t, reference, "<svg/>\n")
 	writeFile(t, filepath.Join(examples, "ci-pipeline.svg"), "<svg/>\n")
 	writeFile(t, filepath.Join(root, "spec", "topic.md"), "# Topic\n")
+	const tildeExample = "~~~~markdown\n[tilde](spec/topic.md)\n~~~~\n"
+	const tickExample = "   ````markdown\r\n" +
+		"```\r\n[short](spec/topic.md)\r\n" +
+		"~~~~\r\n[other](spec/topic.md)\r\n" +
+		"```` extra\r\n[text](spec/topic.md)\r\n" +
+		"    ````\r\n[indented](spec/topic.md)\r\n" +
+		"   ````` \t\r\n"
+	const numbered = "1. ~~~markdown\n   [sample](spec/topic.md)\n   ~~~\n"
+	const quoted = "> - ````text\n>   [quoted](spec/topic.md)\n"
+	const emptyList = "-\n\n ~~~markdown\n[list sample](spec/topic.md)\n ~~~\n"
+	const continued = "1.\n   ~~~markdown\n   [list continuation](spec/topic.md)\n    ~~~\n"
+	const quoteTab = "> ~~~markdown\n> [quote sample](spec/topic.md)\n>\t~~~\n"
+	const unclosed = "~~~markdown\n[unfinished](spec/topic.md)"
 	readme := "# Demo\n\n" +
 		"![Demo](docs/examples/demo.svg)\n\n" +
 		"[Topic](spec/topic.md#part)\n\n" +
@@ -58,8 +71,18 @@ func TestNestedCrateReadmesResolveRootDestinations(t *testing.T) {
 		"[Site](https://example.com/docs)\n\n" +
 		"`[sample](spec/topic.md)`\n\n" +
 		"```markdown\n[sample](spec/topic.md)\n```\n\n" +
+		tildeExample +
+		"[After tilde](spec/topic.md)\n\n" +
+		tickExample +
+		"[After ticks](spec/topic.md#part)\r\n\r\n" +
+		"    ~~~~\n[After indentation](spec/topic.md)\n\n" +
+		numbered + "\n[After list](spec/topic.md)\n\n" +
+		quoted + "\n[After quote](spec/topic.md)\n\n" +
+		emptyList + "[After empty list](spec/topic.md)\n\n" +
+		continued + "[After continuation](spec/topic.md)\n\n" +
+		quoteTab + "> [Still quoted](spec/topic.md)\n\n" +
 		"<!-- comparison:start -->\n<!-- comparison:end -->\n\n" +
-		"<!-- kinds:start -->\n<!-- kinds:end -->\n"
+		"<!-- kinds:start -->\n<!-- kinds:end -->\n" + unclosed
 	writeFile(t, filepath.Join(root, "README.md"), readme)
 	require.NoError(t, generateRoot(root, discard{}))
 
@@ -83,6 +106,22 @@ func TestNestedCrateReadmesResolveRootDestinations(t *testing.T) {
 			require.Contains(t, content, "`[sample](spec/topic.md)`")
 			require.Contains(t, content, "```markdown\n[sample](spec/topic.md)\n```")
 			require.NotContains(t, content, "[sample](../../spec/topic.md)")
+			require.Contains(t, content, tildeExample)
+			require.Contains(t, content, tickExample)
+			require.Contains(t, content, unclosed)
+			require.Contains(t, content, numbered)
+			require.Contains(t, content, quoted)
+			require.Contains(t, content, emptyList)
+			require.Contains(t, content, continued)
+			require.Contains(t, content, quoteTab)
+			checkReadmeLink(t, base, content, readmeLink{"[After empty list](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After continuation](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[Still quoted](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After list](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After quote](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After tilde](", prefix + "spec/topic.md", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After ticks](", prefix + "spec/topic.md#part", topicTarget})
+			checkReadmeLink(t, base, content, readmeLink{"[After indentation](", prefix + "spec/topic.md", topicTarget})
 		})
 	}
 }
