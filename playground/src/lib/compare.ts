@@ -1,4 +1,4 @@
-import { ENGINE_NAME, type EngineId } from './protocol';
+import { ENGINE_NAME } from './protocol';
 
 export interface LineDifference {
   line: number;
@@ -43,41 +43,36 @@ export function excerpt(text: string | null, line: number): string {
   return text === null ? `(no line ${line})` : text;
 }
 
-function names(ids: EngineId[]): string {
-  return ids.map((id) => ENGINE_NAME[id]).join(', ');
-}
-
 export function compare(go: EngineAnswers, rust: EngineAnswers, revision: number, sourceEmpty: boolean): Comparison {
-  const failed: EngineId[] = [];
   if (go.failed) {
-    failed.push('go');
+    return { kind: 'unavailable', text: `Comparison unavailable: ${ENGINE_NAME.go} engine failed` };
   }
   if (rust.failed) {
-    failed.push('rust');
-  }
-  const firstFailed = failed[0];
-  if (firstFailed !== undefined) {
-    return { kind: 'unavailable', text: `Comparison unavailable: ${ENGINE_NAME[firstFailed]} engine failed` };
+    return { kind: 'unavailable', text: `Comparison unavailable: ${ENGINE_NAME.rust} engine failed` };
   }
   if (sourceEmpty) {
     return { kind: 'unavailable', text: 'Comparison unavailable: current source has errors' };
   }
-  const waiting: EngineId[] = [];
-  if (go.layout === null || go.text === null) {
-    waiting.push('go');
+  const goLayout = go.layout;
+  const goText = go.text;
+  const rustLayout = rust.layout;
+  const rustText = rust.text;
+  if (goLayout === null || goText === null) {
+    const pending =
+      rustLayout === null || rustText === null ? `${ENGINE_NAME.go}, ${ENGINE_NAME.rust}` : ENGINE_NAME.go;
+    return {
+      kind: 'pending',
+      text: `Comparison pending for revision ${revision}: ${pending}`,
+    };
   }
-  if (rust.layout === null || rust.text === null) {
-    waiting.push('rust');
+  if (rustLayout === null || rustText === null) {
+    return { kind: 'pending', text: `Comparison pending for revision ${revision}: ${ENGINE_NAME.rust}` };
   }
-  if (waiting.length > 0) {
-    return { kind: 'pending', text: `Comparison pending for revision ${revision}: ${names(waiting)}` };
-  }
-  const answers = [go.layout, go.text, rust.layout, rust.text];
-  if (answers.some((answer) => answer === null || !answer.ok)) {
+  if (!goLayout.ok || !goText.ok || !rustLayout.ok || !rustText.ok) {
     return { kind: 'unavailable', text: 'Comparison unavailable: current source has errors' };
   }
-  const layout = firstDifference(go.layout?.output ?? '', rust.layout?.output ?? '');
-  const text = firstDifference(go.text?.output ?? '', rust.text?.output ?? '');
+  const layout = firstDifference(goLayout.output, rustLayout.output);
+  const text = firstDifference(goText.output, rustText.output);
   const summary = `Layout: ${layout === null ? 'identical' : 'differs'} · Text: ${text === null ? 'identical' : 'differs'}`;
   const difference: Difference | null =
     layout !== null
