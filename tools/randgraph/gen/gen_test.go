@@ -72,7 +72,7 @@ func TestSourceErrors(t *testing.T) {
 	if _, err := Source("layered", -1); !errors.Is(err, ErrCase) {
 		t.Fatalf("negative case: %v", err)
 	}
-	if _, err := Source("layered", caseCount); !errors.Is(err, ErrCase) {
+	if _, err := Source("layered", CaseCount); !errors.Is(err, ErrCase) {
 		t.Fatalf("case past end: %v", err)
 	}
 }
@@ -105,7 +105,7 @@ func TestStructural(t *testing.T) {
 	}
 	for _, family := range Families() {
 		t.Run(family, func(t *testing.T) {
-			for i := range caseCount {
+			for i := range CaseCount {
 				text, err := Source(family, i)
 				if err != nil {
 					t.Fatalf("case %d: %v", i, err)
