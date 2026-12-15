@@ -1,5 +1,6 @@
 import Elegant.Kinds.Common
 import Elegant.Chart.Scale
+import Elegant.Text.Place
 import ElegantGeometry.Trig
 
 set_option autoImplicit false
@@ -152,6 +153,18 @@ def seriesPaint (style : String) (index : Nat) : Paint :=
 def checkRange (values : List Int) : Except LayoutError Unit :=
   if values.all (fun v => decide (-I32_MAX ≤ v ∧ v ≤ I32_MAX)) then pure () else .error .overflow
 
+def captionCellWidth (t : Caption) : Int :=
+  t.lines.foldl (fun (acc : Int) line => max acc (Int.ofNat (Measure.cellWidth (line.text.map Elegant.Text.Place.terminalChar)))) 0
+
+def captionMissingColumns (base : Rect) (t : Caption) : Int × Int :=
+  let cells := captionCellWidth t
+  let total := Int.fdiv (base.w + 511) 512
+  let x := t.rect.x - base.x
+  let a := Int.fdiv x 512
+  let b := Int.fdiv (x + t.rect.w + 511) 512
+  let start := Elegant.Text.Place.lineStart t.align a (b - a) cells
+  (max 0 (-start), max 0 (start + cells - total))
+
 structure Plan where
   c : Constants
   inp : Input
@@ -181,11 +194,19 @@ def plan (c : Constants) (inp : Input) (hi : Int) (texts : List Caption) : Plan 
     inp.curves.zipIdx.map fun (_, i) =>
       let p := legendRow c i
       (i, (⟨p.x, p.y, c.marker, c.marker⟩ : Rect)) else []
-  let allPoints := [⟨0, 0⟩] ++ corners frame ++ corners plot ++
+  let groupedPoints := [⟨0, 0⟩] ++ corners frame ++ corners plot ++
     (texts.filter (·.shown)).flatMap (fun t => corners t.rect) ++
     curves.flatMap (fun (_, ps) => ps ++ if inp.circle then
       (smooth c.tension ps).flatMap (fun b => [b.1, b.2.1]) else []) ++
     markers.flatMap (fun (_, r) => corners r)
+  let base := bounds groupedPoints
+  let missing := texts.foldl (fun (acc : Int × Int) t =>
+    if !t.shown then acc else
+      let m := captionMissingColumns base t
+      (max acc.1 m.1, max acc.2 m.2)) (0, 0)
+  let allPoints := groupedPoints ++
+    [⟨base.x - missing.1 * 512, base.y⟩,
+     ⟨base.x + base.w + missing.2 * 512, base.y + base.h⟩]
   {
     c, inp, radius, hi, extent, plot, texts, curves, markers, allPoints
     enclosing := bounds allPoints }

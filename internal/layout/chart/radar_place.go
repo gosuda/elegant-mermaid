@@ -1,7 +1,11 @@
 package chart
 
 import (
+	"strings"
+	"unicode"
+
 	"github.com/gosuda/elegant-mermaid/internal/geom"
+	"github.com/gosuda/elegant-mermaid/internal/measure"
 	chartmodel "github.com/gosuda/elegant-mermaid/internal/model/chart"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
@@ -148,6 +152,9 @@ func (p *radarPlan) place() error {
 			extent.addRect(p.markers[i])
 		}
 	}
+	if err := p.expandForTerminal(extent); err != nil {
+		return err
+	}
 	p.dx, p.dy = -extent.minX, -extent.minY
 	return p.finish(extent)
 }
@@ -187,6 +194,52 @@ func (p *radarPlan) finish(e *extent) error {
 		}
 	}
 	p.placed = true
+	return nil
+}
+
+func radarTerminalScalar(r rune) rune {
+	if unicode.IsControl(r) {
+		return '\uFFFD'
+	}
+	return r
+}
+
+func (p *radarPlan) expandForTerminal(e *extent) error {
+	minX, maxX := e.minX, e.maxX
+	total := measure.CeilDiv(maxX-minX, cellColumnUnits)
+	var left, right int64
+	for i := range p.labels {
+		if !p.shown[i] {
+			continue
+		}
+		var widest int64
+		for _, line := range p.texts[i].lines {
+			w, err := measure.CellWidth(strings.Map(radarTerminalScalar, line.Text))
+			if err != nil {
+				return err
+			}
+			widest = max(widest, int64(w))
+		}
+		if widest == 0 {
+			continue
+		}
+		relX := p.rects[i].x - minX
+		a := geom.FloorDiv(relX, cellColumnUnits)
+		b := measure.CeilDiv(relX+p.rects[i].w, cellColumnUnits)
+		var start int64
+		switch p.aligns[i] {
+		case scene.AlignMiddle:
+			start = a + geom.FloorDiv(b-a-widest, 2)
+		case scene.AlignEnd:
+			start = b - widest
+		default:
+			start = a
+		}
+		left = max(left, -start)
+		right = max(right, start+widest-total)
+	}
+	e.minX -= left * cellColumnUnits
+	e.maxX += right * cellColumnUnits
 	return nil
 }
 
