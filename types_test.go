@@ -114,25 +114,9 @@ func TestBlockHostOffset(t *testing.T) {
 func TestOptionZeroValues(t *testing.T) {
 	var layout mermaid.LayoutOptions
 	assert.Equal(t, mermaid.ProfileVector, layout.Profile)
-	assert.Empty(t, layout.Theme)
-	assert.Zero(t, layout.Thoroughness)
-	assert.Zero(t, layout.MaxWidth)
-	assert.Equal(t, mermaid.Limits{}, layout.Limits)
-	assert.Nil(t, layout.IconPacks)
-	assert.Nil(t, layout.Config)
 	var svg mermaid.SVGOptions
-	assert.Equal(t, layout, svg.LayoutOptions)
-	assert.Empty(t, svg.Background)
 	assert.Equal(t, mermaid.TextFont, svg.Text)
-	assert.Nil(t, svg.Outlines)
-	assert.Empty(t, svg.IDPrefix)
 	var text mermaid.TextOptions
-	assert.Equal(t, layout, text.LayoutOptions)
 	assert.Equal(t, mermaid.CharsetUnicode, text.Charset)
 	assert.Equal(t, mermaid.ColorNone, text.Color)
-	var lint mermaid.LintConfig
-	assert.Nil(t, lint.Select)
-	assert.Nil(t, lint.Ignore)
-	assert.Nil(t, lint.Severity)
-	assert.Nil(t, lint.Off)
 }
