@@ -224,6 +224,18 @@ impl Move {
         axis.set_start(rect, moved);
         Ok(())
     }
+    fn label(&self, group: &mut scene::Group, before: Rect) -> Result<(), LayoutError> {
+        for item in &mut group.items {
+            let belongs = match group.role {
+                GroupRole::Edge => label_ink(item),
+                _ => matches!(item, Item::Text(text) if text.rect == before),
+            };
+            if belongs {
+                self.item(item)?;
+            }
+        }
+        Ok(())
+    }
     fn item(&self, item: &mut Item) -> Result<(), LayoutError> {
         match item {
             Item::Rect(shape) => self.rect(&mut shape.rect),
@@ -674,18 +686,16 @@ fn relocate_labels(
         });
         label.rect = after;
     }
-    if moves.is_empty() {
-        return Ok(());
-    }
-    for group in items.iter_mut() {
-        for item in &mut group.items {
-            if let Item::Text(text) = item
-                && let Some(change) = moves.iter().find(|change| {
-                    group.owner == dump.labels[change.index].owner && text.rect == change.before
-                })
-            {
-                text.rect = change.after;
-            }
+    for change in moves {
+        let shift = Move::Constant {
+            axis,
+            delta: i64::from(axis.start(change.after)) - i64::from(axis.start(change.before)),
+        };
+        for group in items
+            .iter_mut()
+            .filter(|g| g.owner == dump.labels[change.index].owner)
+        {
+            shift.label(group, change.before)?;
         }
     }
     Ok(())
@@ -721,6 +731,15 @@ fn vacant_label_strip(
     }
 }
 
+fn label_ink(item: &Item) -> bool {
+    match item {
+        Item::Text(_) => true,
+        Item::Polyline(line) => line.shape.style == scene::ShapeStyle::Rule,
+        Item::Rect(rect) => rect.shape.style == scene::ShapeStyle::Rule,
+        _ => false,
+    }
+}
+
 fn move_group(group: &mut scene::Group, pin: &Pin) -> Result<(), LayoutError> {
     let move_ = match group.role {
         GroupRole::Edge => {
@@ -747,6 +766,9 @@ fn move_group(group: &mut scene::Group, pin: &Pin) -> Result<(), LayoutError> {
         },
     };
     for item in &mut group.items {
+        if matches!(move_, Move::Route { .. }) && label_ink(item) {
+            continue;
+        }
         move_.item(item)?;
     }
     Ok(())
@@ -767,7 +789,9 @@ fn replace_frame(
         return Ok(());
     };
     for item in &mut group.items {
-        if let Item::Rect(shape) = item {
+        if let Item::Rect(shape) = item
+            && shape.shape.style == scene::ShapeStyle::Group
+        {
             axis.set_start(&mut shape.rect, narrow(band.start)?);
             axis.set_len(&mut shape.rect, narrow(band.thickness)?);
         }

@@ -114,7 +114,7 @@ fn update_edge_group(
     let mut marker_index = 0_usize;
     for item in &mut group.items {
         match item {
-            Item::Polyline(line) => {
+            Item::Polyline(line) if line.shape.style == ShapeStyle::Edge => {
                 line.points.clear();
                 line.points.extend_from_slice(points);
             }

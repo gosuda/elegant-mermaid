@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BinaryHeap};
 use super::LayoutError;
 use super::{Axis, Band, checked_add, narrow};
 use crate::geom::{Point, Rect};
-use crate::scene::{self, GroupRole, Item, Profile};
+use crate::scene::{self, Item, Profile};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct GridPoint {
@@ -530,7 +530,9 @@ impl Router {
                 .collect();
             let reserved = self.reservations(&dump.routes, &plans, i, dump.options.profile);
             let points = self.points(&obstacles, &reserved, ends, dump.options.profile)?;
-            replace(items, &mut dump.routes[i], points);
+            let route = &mut dump.routes[i];
+            super::ends::retarget(items, &route.id, &route.points, &points);
+            route.points = points;
         }
         Ok(())
     }
@@ -598,32 +600,6 @@ pub(super) fn simplify(raw: impl IntoIterator<Item = Point>) -> Vec<Point> {
         points.push(p);
     }
     points
-}
-
-fn replace(items: &mut [scene::Group], route: &mut scene::SceneRoute, points: Vec<Point>) {
-    for group in items {
-        if group.role != GroupRole::Edge || group.owner != route.id {
-            continue;
-        }
-        for item in &mut group.items {
-            match item {
-                Item::Polyline(line) => line.points.clone_from(&points),
-                Item::MarkerRef(marker) => {
-                    if route.points.first() == Some(&marker.at) {
-                        if let Some(&first) = points.first() {
-                            marker.at = first;
-                        }
-                    } else if route.points.last() == Some(&marker.at)
-                        && let Some(&last) = points.last()
-                    {
-                        marker.at = last;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    route.points = points;
 }
 
 #[cfg(test)]

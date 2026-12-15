@@ -167,8 +167,7 @@ func (plan bandLabels) relocate(s *scene.Scene, axis laneAxis, gap int64) error 
 	if err != nil {
 		return err
 	}
-	moveMatchingTexts(s, moved)
-	return nil
+	return moveLabelInk(s, axis, moved)
 }
 
 type labelRelocation struct {
@@ -215,19 +214,35 @@ func vacantLabelStrip(rect geom.Rect, axis laneAxis, strip int32, gap int64, mov
 	}
 }
 
-func moveMatchingTexts(s *scene.Scene, moved []labelRelocation) {
-	for _, group := range s.Groups {
-		for _, item := range group.Items {
-			text, ok := item.(*scene.Text)
-			if !ok {
+func moveLabelInk(s *scene.Scene, axis laneAxis, moved []labelRelocation) error {
+	for _, change := range moved {
+		delta := int64(*axis.start(&change.after)) - int64(*axis.start(&change.before))
+		move := constantMove(axis, delta)
+		for _, group := range s.Groups {
+			if group.Owner != change.owner {
 				continue
 			}
-			for _, change := range moved {
-				if group.Owner == change.owner && text.Rect == change.before {
-					text.Rect = change.after
-					break
-				}
+			if err := move.label(group, change.before); err != nil {
+				return err
 			}
 		}
 	}
+	return nil
+}
+
+func (move laneMove) label(group *scene.Group, before geom.Rect) error {
+	for _, item := range group.Items {
+		if group.Role != scene.GroupRoleEdge {
+			text, ok := item.(*scene.Text)
+			if !ok || text.Rect != before {
+				continue
+			}
+		} else if !labelInk(item) {
+			continue
+		}
+		if err := move.primitive(item); err != nil {
+			return err
+		}
+	}
+	return nil
 }

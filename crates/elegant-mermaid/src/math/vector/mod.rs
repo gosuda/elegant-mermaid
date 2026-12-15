@@ -766,10 +766,14 @@ fn radical_element(
     let box_h = i64::from(laid.a) + i64::from(laid.d);
     let sign = sign_polyline(ctx.c.rad_sign_w, box_h, i64::from(sign_x))?;
     laid.leaves.push(sign);
+    laid.leaves.push(Leaf::Rule {
+        rect: make_rect(i64::from(rad_x), 0, i64::from(rad.w), i64::from(ctx.c.rule))?,
+        container: true,
+    });
     if let Some(part) = idx.as_ref() {
         place(&mut laid, part, 0, ctx.c.sup_shift)?;
     }
-    place(&mut laid, &rad, sign_x + ctx.c.rad_sign_w, 0)?;
+    place(&mut laid, &rad, rad_x, 0)?;
     Ok(laid)
 }
 

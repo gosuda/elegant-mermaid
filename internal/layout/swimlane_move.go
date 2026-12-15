@@ -305,6 +305,19 @@ func moveDump(s *scene.Scene, pin *lanePin) error {
 	return nil
 }
 
+func labelInk(item scene.Primitive) bool {
+	switch part := item.(type) {
+	case *scene.Text:
+		return true
+	case *scene.Rect:
+		return part.Style == "rule"
+	case *scene.Polyline:
+		return part.Style == "rule"
+	default:
+		return false
+	}
+}
+
 func moveGroup(group *scene.Group, pin *lanePin) error {
 	move := constantMove(pin.axis, pin.boxDelta(group.Owner))
 	if group.Role == scene.GroupRoleEdge {
@@ -312,6 +325,9 @@ func moveGroup(group *scene.Group, pin *lanePin) error {
 		move = routeMove(pin.axis, route)
 	}
 	for _, item := range group.Items {
+		if move.ends != nil && labelInk(item) {
+			continue
+		}
 		if err := move.primitive(item); err != nil {
 			return err
 		}
@@ -341,7 +357,7 @@ func replaceFrame(s *scene.Scene, band *laneBand, axis laneAxis) error {
 			continue
 		}
 		for _, item := range group.Items {
-			if frame, ok := item.(*scene.Rect); ok {
+			if frame, ok := item.(*scene.Rect); ok && frame.Style == "group" {
 				place(&frame.Rect)
 			}
 		}

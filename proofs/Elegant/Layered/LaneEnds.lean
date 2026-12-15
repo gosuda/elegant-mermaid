@@ -44,18 +44,6 @@ def attachRoute (axis : Axis) (frames : List LaneFrame) (boxes : List Box) (r : 
     else pure { r with points := simplifyPoints (head.toList ++ r.points ++ tail.toList) }
   | _, _ => pure r
 
-def attachItem (old points : List Point) : Primitive → Primitive
-  | .polyline _ corner paint => .polyline points corner paint
-  | .markerRef name pt ax =>
-    if some pt = old.head? then
-      let a := points.headD pt
-      .markerRef name a (PipelineImpl.markerAxis (points.getD 1 a) a)
-    else if some pt = old.getLast? then
-      let b := points.getLast?.getD pt
-      .markerRef name b (PipelineImpl.markerAxis (points.getD (points.length - 2) b) b)
-    else .markerRef name pt ax
-  | item => item
-
 def attachLaneEnds (axis : Axis) (frames : List LaneFrame) (s : Scene) :
     Except LayoutError Scene := do
   let routes ← s.routes.mapM (attachRoute axis frames s.boxes)
@@ -63,7 +51,7 @@ def attachLaneEnds (axis : Axis) (frames : List LaneFrame) (s : Scene) :
     if g.role == .edge then
       match s.routes.find? (·.id == g.owner), routes.find? (·.id == g.owner) with
       | some old, some r =>
-        if old.points = r.points then g else { g with items := g.items.map (attachItem old.points r.points) }
+        if old.points = r.points then g else { g with items := g.items.map (replaceRouteItem old.points r.points) }
       | _, _ => g
     else g
   pure { s with routes := routes, items := items }
