@@ -260,11 +260,15 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
         .iter()
         .map(|styled| {
             let vertex = &styled.vertex;
+            let label = vertex
+                .label
+                .as_ref()
+                .map(|label| resolve_label(&label.text.text));
             if let Some(span) = unquoted_at(source, vertex) {
                 model.unquoted_at_spans.push(span);
             }
-            if let Some(label) = &vertex.label {
-                label_text(source, vertex.id.span, &label.text, model);
+            if let (Some(vertex_label), Some(resolved)) = (&vertex.label, label.as_deref()) {
+                label_text(source, vertex.id.span, &vertex_label.text, resolved, model);
             }
             if subgraph_scoped(model, parent, &vertex.id.text) {
                 model.subgraph_collisions.push(vertex.id.span);
@@ -276,16 +280,13 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
             let node = &mut model.nodes[index];
             node.decls.push(Decl {
                 span: vertex.id.span,
-                label: vertex
-                    .label
-                    .as_ref()
-                    .map(|label| resolve_label(&label.text.text)),
+                label: label.clone(),
             });
             node.span = styled.span;
-            if let Some(label) = &vertex.label {
-                node.label = resolve_label(&label.text.text);
-                node.label_kind = Some(label.text.kind);
-                node.shape = shape(&label.form).into();
+            if let Some(vertex_label) = &vertex.label {
+                node.label = label.unwrap_or_default();
+                node.label_kind = Some(vertex_label.text.kind);
+                node.shape = shape(&vertex_label.form).into();
             }
             if let Some(class) = &styled.class {
                 node.classes.push(class.text.clone());
@@ -303,9 +304,9 @@ fn group_nodes(source: &str, group: &NodeGroup, model: &mut Model, parent: &str)
         .collect()
 }
 
-fn label_text(source: &str, id: Span, text: &Text, model: &mut Model) {
+fn label_text(source: &str, id: Span, text: &Text, resolved: &str, model: &mut Model) {
     trailing_text(source, text, model);
-    if !text.tokens.is_empty() && resolve_label(&text.text).trim().is_empty() {
+    if !text.tokens.is_empty() && resolved.trim().is_empty() {
         model.empty_labels.push(id);
     }
 }
