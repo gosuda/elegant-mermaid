@@ -97,8 +97,8 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 
 - themes-26: `tools/specgen` MUST write the generated table `strokeok` with one row per theme name, in all 20 names, and per token `error`, `warning`, `success`, and `series0` to `series11`, keyed and sorted by `(theme, token)` bytewise. [just gen-check]
 - themes-27: `ok` MUST be 1 when the colour reaches 3:1 against both `bg` and `surface` of the theme by the integer rule, and 0 otherwise. [just gen-check]
-- themes-28: Where a style strokes with a token whose `ok` is 0, which are `error`, `warning`, `success`, `series-line`, and `series-flow`, every back end MUST stroke with `line` instead, and the cell back end MUST colour those cells as `line`. [just theme-check]
-- themes-29: A series fill MUST keep its colour, because its outline is `line` already. [just go-check]
+- themes-28: Where a style strokes with a token whose `ok` is 0, which are `error`, `warning`, `success`, and `series-line`, every back end MUST stroke with `line` instead, and the cell back end MUST colour those cells as `line`. A `series-flow` ribbon MUST use this same stroke choice for its fill and for its braille centerline. [just theme-check]
+- themes-29: A series fill other than a `series-flow` ribbon MUST keep its colour, because its outline is `line` already. [just go-check]
 - themes-30: The `ok` value MUST be 0 for these tokens of these themes, and this list is the result of the check on 2026-12-15 with the pinned palettes. [just theme-check]
 
   - `warning` and `success` in `catppuccin-latte`.

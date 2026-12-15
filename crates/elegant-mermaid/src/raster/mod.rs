@@ -158,7 +158,12 @@ fn draw_path(
         pix.fill_path(
             path,
             &paint(
-                colour(theme, row.fill, shape.series, false)?,
+                colour(
+                    theme,
+                    theme.fill_token(row, shape.series),
+                    shape.series,
+                    false,
+                )?,
                 if row.tint == 1 {
                     constant("paint.tint_alpha") as u8
                 } else {

@@ -135,6 +135,14 @@ impl Theme {
             token
         }
     }
+    pub(crate) fn fill_token(&self, row: &crate::r#gen::styles::Style, series: u8) -> &'static str {
+        if row.name == "series-flow" {
+            let index = Token::Series0 as usize + usize::from(series % 12);
+            self.stroke(Token::ALL[index]).id()
+        } else {
+            row.fill
+        }
+    }
     pub(crate) fn tint_plate(
         &self,
         group: &crate::scene::Group,

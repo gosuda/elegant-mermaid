@@ -118,9 +118,9 @@ pub(crate) const STYLES: &[Style] = &[
     Style {
         name: "series-flow",
         class: 0,
-        fill: "none",
-        stroke: "series",
-        tint: 2,
+        fill: "series",
+        stroke: "none",
+        tint: 1,
         cell: 1,
     },
     Style {

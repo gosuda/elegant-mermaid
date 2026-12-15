@@ -393,11 +393,16 @@ def sceneOf (m : Model) (f : Flow) (rects : Array Rect) (labels : List LabelPlac
     let l := f.links[i]!
     let src := rects[l.source]!
     let tgt := rects[l.target]!
-    let a : Point := ⟨src.x + src.w, l.y0⟩
-    let b : Point := ⟨tgt.x, l.y1⟩
-    let mid := Int.fdiv (a.x + b.x) 2
+    let srcPt : Point := ⟨src.x + src.w, l.y0⟩
+    let tgtPt : Point := ⟨tgt.x, l.y1⟩
+    let half := Int.fdiv l.width 2
+    let top0 := srcPt.y - half
+    let top1 := tgtPt.y - half
+    let bot0 := top0 + l.width
+    let bot1 := top1 + l.width
+    let mid := Int.fdiv (srcPt.x + tgtPt.x) 2
     ({ role := .edge, owner := r.id, items := [
-      .path [.M a, .C ⟨mid, a.y⟩ ⟨mid, b.y⟩ b]
+      .path [.M ⟨srcPt.x, top0⟩, .C ⟨mid, top0⟩ ⟨mid, top1⟩ ⟨tgtPt.x, top1⟩, .L ⟨tgtPt.x, bot1⟩, .C ⟨mid, bot1⟩ ⟨mid, bot0⟩ ⟨srcPt.x, bot0⟩, .Z]
         { style := "series-flow", series := series l.source, width := .units l.width }] } : Group))
   let nodes := boxes.zipIdx.map (fun (b, i) =>
     let text := labels.filter (fun p => p.label.owner == b.id) |>.map (fun p =>

@@ -177,6 +177,31 @@ pub fn layout(model: &Model, options: &DumpOptions) -> Result<(Scene, bool), Geo
     Ok((plan.scene(options)?, false))
 }
 
+fn ribbon(from: Point, to: Point, width: i32) -> Result<Vec<PathCommand>, GeomError> {
+    let mid = to_i32((i64::from(from.x) + i64::from(to.x)).div_euclid(2))?;
+    let face = |p: Point| -> Result<(Point, Point), GeomError> {
+        let top =
+            p.y.checked_sub(width.div_euclid(2))
+                .ok_or(GeomError::Overflow)?;
+        let bottom = top.checked_add(width).ok_or(GeomError::Overflow)?;
+        Ok((Point { y: top, ..p }, Point { y: bottom, ..p }))
+    };
+    let (a, d) = face(from)?;
+    let (b, c) = face(to)?;
+    let curve = |first: Point, last: Point| PathCommand::Curve {
+        c1: Point { x: mid, ..first },
+        c2: Point { x: mid, ..last },
+        to: last,
+    };
+    Ok(vec![
+        PathCommand::Move(a),
+        curve(a, b),
+        PathCommand::Line(c),
+        curve(c, d),
+        PathCommand::Close,
+    ])
+}
+
 impl Plan<'_> {
     fn arrange(&mut self) -> Result<(), GeomError> {
         let alignment = match self.model.config.get("nodeAlignment") {
@@ -333,20 +358,13 @@ impl Plan<'_> {
                 marker_end: String::new(),
                 stroke: String::new(),
             });
-            let mid = to_i32((i64::from(from.x) + i64::from(to.x)).div_euclid(2))?;
+            let width = to_i32(link.width)?;
             let mut shape = Shape::plain(ShapeStyle::SeriesFlow)
                 .with_series(u8::try_from(link.source % 12).map_err(|_| GeomError::Overflow)?);
-            shape.width = Width::Units(to_i32(link.width)?);
+            shape.width = Width::Units(width);
             let path = Item::Path(PathItem {
                 shape,
-                commands: vec![
-                    PathCommand::Move(from),
-                    PathCommand::Curve {
-                        c1: Point { x: mid, y: from.y },
-                        c2: Point { x: mid, y: to.y },
-                        to,
-                    },
-                ],
+                commands: ribbon(from, to, width)?,
             });
             groups.push(Group::new(GroupRole::Edge, link_id(i)).with_items(vec![path]));
         }
@@ -402,5 +420,119 @@ impl Plan<'_> {
             dump,
             groups,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::Rect;
+
+    fn check_face(top: Point, bottom: Point, center: Point, width: i32, node: Rect) {
+        assert_eq!(top.x, center.x);
+        assert_eq!(bottom.x, center.x);
+        assert!(top.y >= node.y);
+        assert!(bottom.y <= node.y + node.h);
+        assert_eq!(bottom.y - top.y, width);
+        assert_eq!(center.y - top.y, width / 2);
+    }
+
+    fn check_ribbon(scene: &Scene, route: &SceneRoute) -> Result<i32, String> {
+        let edge = scene
+            .items()
+            .iter()
+            .find(|g| g.role == GroupRole::Edge && g.owner == route.id)
+            .ok_or("missing flow")?;
+        let [Item::Path(path)] = edge.items.as_slice() else {
+            return Err("expected a single ribbon".into());
+        };
+        let Width::Units(width) = path.shape.width else {
+            return Err("expected width in layout units".into());
+        };
+        let [
+            PathCommand::Move(a),
+            PathCommand::Curve { c1, c2, to: b },
+            PathCommand::Line(c),
+            PathCommand::Curve {
+                c1: c3,
+                c2: c4,
+                to: d,
+            },
+            PathCommand::Close,
+        ] = path.commands.as_slice()
+        else {
+            return Err("flow is not a closed ribbon".into());
+        };
+        let node = |id: &str| {
+            scene
+                .boxes()
+                .iter()
+                .find(|n| n.id == id)
+                .map(|n| n.rect)
+                .ok_or("missing flow node")
+        };
+        let [from, to] = route.points.as_slice() else {
+            return Err("expected two route ends".into());
+        };
+        let source = node(&route.from)?;
+        let target = node(&route.to)?;
+        assert_eq!((from.x, to.x), (source.x + source.w, target.x));
+        assert!(width >= 0);
+        check_face(*a, *d, *from, width, source);
+        check_face(*b, *c, *to, width, target);
+        let mid = (i64::from(from.x) + i64::from(to.x)).div_euclid(2);
+        for (control, corner) in [(c1, a), (c2, b), (c3, c), (c4, d)] {
+            assert_eq!((i64::from(control.x), control.y), (mid, corner.y));
+        }
+        Ok(width)
+    }
+
+    fn chart(source: &str) -> Result<Scene, String> {
+        crate::layout(&crate::parse(source), &crate::LayoutOptions::default())
+            .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn single_link_ribbon_faces_center_on_route_ends() -> Result<(), String> {
+        let s = chart("---\nconfig:\n  sankey:\n    height: 401\n---\nsankey\nA,B,1\n")?;
+        assert_eq!(s.routes().len(), 1);
+        let width = check_ribbon(&s, &s.routes()[0])?;
+        assert_eq!(width % 2, 1);
+        assert_eq!(width, s.boxes()[0].rect.h);
+        Ok(())
+    }
+
+    #[test]
+    fn zero_value_link_keeps_five_commands_at_zero_width() -> Result<(), String> {
+        let s = chart("sankey\nA,B,0\n")?;
+        assert_eq!(s.routes().len(), 1);
+        assert_eq!(check_ribbon(&s, &s.routes()[0])?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn branching_link_faces_stay_inside_unequal_nodes() -> Result<(), String> {
+        let s = chart("sankey\nA,B,3\nA,C,1\nB,D,3\nC,D,1\n")?;
+        let widths = s
+            .routes()
+            .iter()
+            .map(|r| check_ribbon(&s, r))
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(widths.len(), 4);
+        assert!(widths[0] > widths[1]);
+        assert!(widths[2] > widths[3]);
+        assert!(s.boxes()[0].rect.h > s.boxes()[1].rect.h);
+        assert!(s.boxes()[1].rect.h > s.boxes()[2].rect.h);
+        Ok(())
+    }
+
+    #[test]
+    fn narrow_reversed_layout_keeps_ribbon_faces() -> Result<(), String> {
+        let s = chart("---\nconfig:\n  sankey:\n    width: 5\n---\nsankey\nA,B,1\n")?;
+        assert_eq!(s.routes().len(), 1);
+        let route = &s.routes()[0];
+        check_ribbon(&s, route)?;
+        assert!(route.points[1].x < route.points[0].x);
+        Ok(())
     }
 }

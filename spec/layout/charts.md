@@ -255,8 +255,9 @@ This file defines the chart family: its entry points, its model payloads, its sh
       - A sweep with no index in range does nothing. Each product with beta is checked for int64 overflow.
     - Link ends: after the last iteration, for each node and each outgoing link l, l.y0 = node.y0 + (sum of the widths of the links before l in sourceLinks) + floor_div(l.width, 2). For each incoming link l, l.y1 = node.y0 + (sum of the widths of the links before l in targetLinks) + floor_div(l.width, 2).
     ```
-- charts-79: A sankey link MUST be drawn in the vector profile as `M x_s,y_s C xm,y_s xm,y_t x_t,y_t`, a cubic Bezier from the source right edge `x_s` at the link's source `y0` to the target left edge `x_t` at the link's target `y1`, with `xm = floor_div(x_s + x_t, 2)`. The cell profile MUST draw it as braille. [just lean-parity]
-    d3-sankey 0.12.3 `sankeyLinkHorizontal` calls `linkHorizontal` from its own d3-shape 1.3.7 (`src/link/index.js`, `curveHorizontal`), which gives this path.
+- charts-79: Each Sankey link MUST keep the route from the source right edge `(x_s, y_s)` to the target left edge `(x_t, y_t)`. Its centreline MUST be `M x_s,y_s C xm,y_s xm,y_t x_t,y_t`, with `xm = floor_div(x_s + x_t, 2)`. The cell profile MUST draw that centreline in braille. [just lean-parity]
+- charts-191: For link width `w`, let `a = y_s - floor_div(w, 2)` and `b = y_t - floor_div(w, 2)`. The vector scene MUST emit the closed ribbon `M x_s,a C xm,a xm,b x_t,b L x_t,(b+w) C xm,(b+w) xm,(a+w) x_s,(a+w) Z`. The two cubic edges are vertical translations of each other. The flat ends meet the node faces even when the width is odd. A link of width zero has zero area. [just parity]
+    The centreline follows d3-sankey 0.12.3 `sankeyLinkHorizontal` and d3-shape 1.3.7 `src/link/index.js` (`curveHorizontal`). The ribbon is this renderer's paint rule.
 - charts-80: After the last iteration (`beta = 65536`), the nodes of each column MUST be disjoint and each gap MUST be at least `py`. [just lean-parity]
     A collision pass with `beta < 65536` moves only part of an overlap, so it does not give disjointness.
 

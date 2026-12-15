@@ -403,7 +403,7 @@ func (r *renderer) usedStyle(key, name string, n, flags uint8) error {
 }
 
 func (r *renderer) styleRule(key string, row gen.Style, n uint8) error {
-	fill := row.Fill
+	fill := r.theme.FillToken(row, n)
 	if fill == "on-series" {
 		if r.theme.SeriesText(n) == 2 {
 			return &ConfigError{"text-on-series requires plate"}

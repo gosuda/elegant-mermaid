@@ -3,7 +3,7 @@ use crate::cells::{Charset, ColorMode, braille::dot_bit};
 use crate::geom::{Point, Rect, Size, cos_q15, sin_q15};
 use crate::scene::{
     Align, Dump, DumpOptions, Group, GroupRole, MarkerName, PathCommand, PolylineItem, RectItem,
-    Run, SymbolName, SymbolRefItem, TextStyle,
+    Run, SymbolName, SymbolRefItem, TextStyle, Width,
 };
 use std::collections::BTreeSet;
 
@@ -281,7 +281,7 @@ fn arc_slice_path_fills_the_polygon_of_centre_and_arc() {
 fn cubic_path_is_sixteen_straight_segments() {
     let p = [pt(0, 1500), pt(1500, 1500), pt(1500, 300), pt(3000, 300)];
     let item = Item::Path(PathItem {
-        shape: Shape::plain(ShapeStyle::SeriesFlow).with_series(2),
+        shape: Shape::plain(ShapeStyle::SeriesLine).with_series(2),
         commands: vec![
             PathCommand::Move(p[0]),
             PathCommand::Curve {
@@ -486,5 +486,92 @@ fn fill_window_equals_full_scan() {
         let mut canvas = Canvas::new_braille(4 * 512, 3 * 1024).unwrap();
         canvas.fill(&ring, Token::Foreground).unwrap();
         assert_eq!(canvas_dots(&canvas, 4, 3), oracle_fill(&ring, 4, 3));
+    }
+}
+
+#[test]
+fn series_flow_ribbon_draws_only_its_centerline() {
+    let mut shape = Shape::plain(ShapeStyle::SeriesFlow).with_series(2);
+    shape.width = Width::Units(513);
+    let item = Item::Path(PathItem {
+        shape,
+        commands: vec![
+            PathCommand::Move(pt(256, 512)),
+            PathCommand::Curve {
+                c1: pt(1536, 512),
+                c2: pt(1536, 1792),
+                to: pt(2816, 1792),
+            },
+            PathCommand::Line(pt(2816, 2305)),
+            PathCommand::Curve {
+                c1: pt(1536, 2305),
+                c2: pt(1536, 1025),
+                to: pt(256, 1025),
+            },
+            PathCommand::Close,
+        ],
+    });
+    let (text, _) = text_of(&vector(6 * 512, 3 * 1024, vec![item]), Charset::Unicode);
+    let centre = [pt(256, 768), pt(1536, 768), pt(1536, 2048), pt(2816, 2048)];
+    let axis = |v: [i32; 4], k: i64| {
+        let t = 16 - k;
+        let sum = t * t * t * i64::from(v[0])
+            + 3 * k * t * t * i64::from(v[1])
+            + 3 * k * k * t * i64::from(v[2])
+            + k * k * k * i64::from(v[3])
+            + 2048;
+        i32::try_from(sum.div_euclid(4096)).unwrap()
+    };
+    let pts: Vec<Point> = (0..17)
+        .map(|k| {
+            pt(
+                axis([centre[0].x, centre[1].x, centre[2].x, centre[3].x], k),
+                axis([centre[0].y, centre[1].y, centre[2].y, centre[3].y], k),
+            )
+        })
+        .collect();
+    let mut want = Dots::new();
+    oracle_stroke_open(&pts, &mut want);
+    assert!(want.len() > 10);
+    assert_eq!(dots_of(&text), want);
+}
+
+#[test]
+fn series_flow_ribbon_rejects_noncanonical_paths() {
+    let mut shape = Shape::plain(ShapeStyle::SeriesFlow).with_series(2);
+    shape.width = Width::Units(513);
+    let ribbon = vec![
+        PathCommand::Move(pt(256, 512)),
+        PathCommand::Curve {
+            c1: pt(1536, 512),
+            c2: pt(1536, 1792),
+            to: pt(2816, 1792),
+        },
+        PathCommand::Line(pt(2816, 2305)),
+        PathCommand::Curve {
+            c1: pt(1536, 2305),
+            c2: pt(1536, 1025),
+            to: pt(256, 1025),
+        },
+        PathCommand::Close,
+    ];
+    let mut unwidth = Shape::plain(ShapeStyle::SeriesFlow).with_series(2);
+    unwidth.width = Width::Normal;
+    let cases = [
+        Item::Path(PathItem {
+            shape: unwidth,
+            commands: ribbon.clone(),
+        }),
+        Item::Path(PathItem {
+            shape,
+            commands: ribbon[..2].to_vec(),
+        }),
+    ];
+    for item in cases {
+        let options = Options::default();
+        assert!(matches!(
+            crate::cells::render(&vector(6 * 512, 3 * 1024, vec![item]), &options),
+            Err(RenderError::Geometry(GeomError::Domain))
+        ));
     }
 }

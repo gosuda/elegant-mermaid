@@ -315,7 +315,7 @@ impl Renderer {
                 TextChoice::Plate => return Err(invalid("text-on-series requires plate")),
             }
         } else {
-            r.fill
+            self.theme.fill_token(r, n)
         };
         let mut s = format!(".emd-s-{key}{{fill:{}", self.colour(fill, n, Paint::Fill)?);
         if r.class == 0 {

@@ -104,8 +104,31 @@ func (p *sankeyPlan) linkPath(l flowLink) (*scene.Path, error) {
 	}
 	mid := int32(geom.FloorDiv(int64(from.X)+int64(to.X), 2))
 	shape := scene.Shape{Style: "series-flow", Series: uint8(l.source % seriesCount), Width: scene.Width{Kind: scene.WidthUnits, Units: width}}
-	curve := &scene.CubicTo{C1: geom.Point{X: mid, Y: from.Y}, C2: geom.Point{X: mid, Y: to.Y}, P: to}
-	return &scene.Path{Shape: shape, Commands: []scene.Command{&scene.MoveTo{P: from}, curve}}, nil
+	half := geom.FloorDiv(l.width, 2)
+	start := p.nodes[l.source]
+	topFrom, err := pointOf(start.x+start.w, l.y0-half)
+	if err != nil {
+		return nil, err
+	}
+	bottomFrom, err := pointOf(start.x+start.w, l.y0-half+l.width)
+	if err != nil {
+		return nil, err
+	}
+	topTo, err := pointOf(p.nodes[l.target].x, l.y1-half)
+	if err != nil {
+		return nil, err
+	}
+	bottomTo, err := pointOf(p.nodes[l.target].x, l.y1-half+l.width)
+	if err != nil {
+		return nil, err
+	}
+	return &scene.Path{Shape: shape, Commands: []scene.Command{
+		&scene.MoveTo{P: topFrom},
+		&scene.CubicTo{C1: geom.Point{X: mid, Y: topFrom.Y}, C2: geom.Point{X: mid, Y: topTo.Y}, P: topTo},
+		&scene.LineTo{P: bottomTo},
+		&scene.CubicTo{C1: geom.Point{X: mid, Y: bottomTo.Y}, C2: geom.Point{X: mid, Y: bottomFrom.Y}, P: bottomFrom},
+		&scene.ClosePath{},
+	}}, nil
 }
 
 func (p *sankeyPlan) textItem(i int) (*scene.Text, error) {

@@ -210,6 +210,9 @@ func pathSubpaths(commands []scene.Command) ([]subpath, error) {
 }
 
 func (c *Canvas) rasterPath(p *scene.Path, t theme.Theme) error {
+	if p.Style == "series-flow" {
+		return c.rasterSeriesFlow(p, t)
+	}
 	subpaths, err := pathSubpaths(p.Commands)
 	if err != nil {
 		return err
@@ -234,6 +237,51 @@ func (c *Canvas) rasterPath(p *scene.Path, t theme.Theme) error {
 		}
 	}
 	return nil
+}
+
+func (c *Canvas) rasterSeriesFlow(p *scene.Path, t theme.Theme) error {
+	if p.Width.Kind != scene.WidthUnits || len(p.Commands) != 5 {
+		return geom.ErrDomain
+	}
+	move, cubic, ok := seriesFlowEnds(p.Commands)
+	if !ok {
+		return geom.ErrDomain
+	}
+	half := geom.FloorDiv(int64(p.Width.Units), 2)
+	var control [4]geom.Point
+	for i, pt := range [4]geom.Point{move.P, cubic.C1, cubic.C2, cubic.P} {
+		shifted, err := checkedPoint(int64(pt.X), int64(pt.Y)+half)
+		if err != nil {
+			return err
+		}
+		control[i] = shifted
+	}
+	points, err := Cubic(control)
+	if err != nil {
+		return err
+	}
+	return c.Stroke(points, Token(t.Stroke(theme.Token(tokenNamed("series", p.Series)))))
+}
+
+func seriesFlowEnds(commands []scene.Command) (*scene.MoveTo, *scene.CubicTo, bool) {
+	move, ok := commands[0].(*scene.MoveTo)
+	if !ok {
+		return nil, nil, false
+	}
+	cubic, ok := commands[1].(*scene.CubicTo)
+	if !ok {
+		return nil, nil, false
+	}
+	if _, ok := commands[2].(*scene.LineTo); !ok {
+		return nil, nil, false
+	}
+	if _, ok := commands[3].(*scene.CubicTo); !ok {
+		return nil, nil, false
+	}
+	if _, ok := commands[4].(*scene.ClosePath); !ok {
+		return nil, nil, false
+	}
+	return move, cubic, true
 }
 
 func markerVertex(p, ref [2]int32, m *scene.MarkerRef) (geom.Point, error) {

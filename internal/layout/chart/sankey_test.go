@@ -58,6 +58,10 @@ func TestSankeySingleLinkMatchesHandArithmetic(t *testing.T) {
 	require.Equal(t, []geom.Point{{X: 640, Y: 12799}, {X: 37760, Y: 12799}}, s.Routes[0].Points)
 	require.Equal(t, []string{"a", "10"}, s.Labels[0].Lines)
 	require.Equal(t, "a<br>10", s.Labels[0].Text)
+	assertSankeyRibbons(t, s)
+	width := sankeyLinkPath(t, s, "l0").Width.Units
+	require.EqualValues(t, sankeyBoxByID(s, "n0").H, width)
+	require.True(t, width%2 == 1)
 }
 
 func TestSankeyValuesAndPaddingFollowShowValues(t *testing.T) {
@@ -71,6 +75,7 @@ func TestSankeyValuesAndPaddingFollowShowValues(t *testing.T) {
 	}
 	require.Equal(t, int32(768), gap(plain))
 	require.Equal(t, int32(1728), gap(shown))
+	assertSankeyRibbons(t, plain)
 }
 
 func TestSankeyConfiguredCanvas(t *testing.T) {
@@ -117,6 +122,7 @@ func TestSankeyZeroValuesLayOutWithoutHeight(t *testing.T) {
 	clause, failed, err := s.Validate()
 	require.NoError(t, err)
 	require.False(t, failed, clause.Message)
+	assertSankeyRibbons(t, s)
 }
 
 func TestSankeyNarrowCanvasTranslatesCompleteScene(t *testing.T) {
@@ -137,14 +143,18 @@ func TestSankeyNarrowCanvasTranslatesCompleteScene(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, sankeyBoxByID(s, group.Owner), item.Rect)
 	}
-	path, ok := s.Groups[0].Items[0].(*scene.Path)
-	require.True(t, ok)
-	start, ok := path.Commands[0].(*scene.MoveTo)
-	require.True(t, ok)
-	end, ok := path.Commands[1].(*scene.CubicTo)
-	require.True(t, ok)
-	require.Equal(t, s.Routes[0].Points[0], start.P)
-	require.Equal(t, s.Routes[0].Points[1], end.P)
+	assertSankeyRibbons(t, s)
+}
+
+func TestSankeyLinkRibbonsCoverRoutesAndNodeFaces(t *testing.T) {
+	for name, source := range map[string]string{
+		"single": "sankey\na,b,10\n",
+		"zero":   "sankey\na,b,0\n",
+		"branch": "sankey\na,b,1.234\na,c,2\nb,c,3\n",
+		"narrow": "---\nconfig:\n  sankey:\n    width: 1\n---\nsankey\na,b,10\n",
+	} {
+		t.Run(name, func(t *testing.T) { assertSankeyRibbons(t, sankeyScene(t, source)) })
+	}
 }
 
 func TestSankeyCorpusInvariants(t *testing.T) {
@@ -158,6 +168,7 @@ func TestSankeyCorpusInvariants(t *testing.T) {
 		assertNonNegative(t, path, s)
 		assertColumnsSeparated(t, path, s)
 		assertLinkWidthsFit(t, path, s)
+		assertSankeyRibbons(t, s)
 	}
 }
 
@@ -205,6 +216,70 @@ func assertLinkWidthsFit(t *testing.T, path string, s scene.Scene) {
 	for _, b := range s.Boxes {
 		require.LessOrEqual(t, out[b.ID], int64(b.Rect.H), "%s %s outgoing", path, b.ID)
 		require.LessOrEqual(t, in[b.ID], int64(b.Rect.H), "%s %s incoming", path, b.ID)
+	}
+}
+
+func sankeyLinkPath(t *testing.T, s scene.Scene, owner string) *scene.Path {
+	t.Helper()
+	for _, g := range s.Groups {
+		if g.Role != scene.GroupRoleEdge || g.Owner != owner {
+			continue
+		}
+		path, ok := g.Items[0].(*scene.Path)
+		require.True(t, ok, "%s", owner)
+		return path
+	}
+	t.Fatalf("no link path %s", owner)
+	return nil
+}
+
+func assertSankeyRibbons(t *testing.T, s scene.Scene) {
+	t.Helper()
+	for _, g := range s.Groups {
+		if g.Role != scene.GroupRoleEdge {
+			continue
+		}
+		route := routeByID(s, g.Owner)
+		require.Len(t, route.Points, 2, g.Owner)
+		path := sankeyLinkPath(t, s, g.Owner)
+		require.Equal(t, "series-flow", path.Style, g.Owner)
+		require.Equal(t, scene.WidthUnits, path.Width.Kind, g.Owner)
+		width := int64(path.Width.Units)
+		require.GreaterOrEqual(t, width, int64(0), g.Owner)
+		half := geom.FloorDiv(width, 2)
+		require.Len(t, path.Commands, 5, g.Owner)
+		move, ok := path.Commands[0].(*scene.MoveTo)
+		require.True(t, ok, g.Owner)
+		top, ok := path.Commands[1].(*scene.CubicTo)
+		require.True(t, ok, g.Owner)
+		line, ok := path.Commands[2].(*scene.LineTo)
+		require.True(t, ok, g.Owner)
+		bottom, ok := path.Commands[3].(*scene.CubicTo)
+		require.True(t, ok, g.Owner)
+		_, ok = path.Commands[4].(*scene.ClosePath)
+		require.True(t, ok, g.Owner)
+		from, to := route.Points[0], route.Points[1]
+		require.Equal(t, int64(from.Y), int64(move.P.Y)+half, g.Owner)
+		require.Equal(t, int64(to.Y), int64(top.P.Y)+half, g.Owner)
+		source, target := sankeyBoxByID(s, route.From), sankeyBoxByID(s, route.To)
+		require.Equal(t, int64(source.X)+int64(source.W), int64(move.P.X), g.Owner)
+		require.Equal(t, int64(source.X)+int64(source.W), int64(bottom.P.X), g.Owner)
+		require.Equal(t, int64(target.X), int64(top.P.X), g.Owner)
+		require.Equal(t, int64(target.X), int64(line.P.X), g.Owner)
+		require.GreaterOrEqual(t, int64(move.P.Y), int64(source.Y), g.Owner)
+		require.LessOrEqual(t, int64(bottom.P.Y), int64(source.Y)+int64(source.H), g.Owner)
+		require.GreaterOrEqual(t, int64(top.P.Y), int64(target.Y), g.Owner)
+		require.LessOrEqual(t, int64(line.P.Y), int64(target.Y)+int64(target.H), g.Owner)
+		mid := int32(geom.FloorDiv(int64(from.X)+int64(to.X), 2))
+		topFrom := geom.Point{X: from.X, Y: int32(int64(from.Y) - half)}
+		topTo := geom.Point{X: to.X, Y: int32(int64(to.Y) - half)}
+		bottomTo := geom.Point{X: to.X, Y: int32(int64(to.Y) - half + width)}
+		bottomFrom := geom.Point{X: from.X, Y: int32(int64(from.Y) - half + width)}
+		require.Equal(t, &scene.MoveTo{P: topFrom}, path.Commands[0], g.Owner)
+		require.Equal(t, &scene.CubicTo{C1: geom.Point{X: mid, Y: topFrom.Y}, C2: geom.Point{X: mid, Y: topTo.Y}, P: topTo}, path.Commands[1], g.Owner)
+		require.Equal(t, &scene.LineTo{P: bottomTo}, path.Commands[2], g.Owner)
+		require.Equal(t, &scene.CubicTo{C1: geom.Point{X: mid, Y: bottomTo.Y}, C2: geom.Point{X: mid, Y: bottomFrom.Y}, P: bottomFrom}, path.Commands[3], g.Owner)
+		require.Equal(t, &scene.ClosePath{}, path.Commands[4], g.Owner)
 	}
 }
 
