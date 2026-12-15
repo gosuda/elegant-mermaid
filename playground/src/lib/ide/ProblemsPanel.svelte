@@ -81,7 +81,9 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
             <span class="problem-message">{item.diagnostic.message}</span>
             <span class="engine">{item.engine}</span>
           </button>
-          {#if item.diagnostic.help !== ''}
+          {#if item.diagnostic.code === 'common/empty-source'}
+            <p class="help">Start with <code>flowchart TD</code>, then add <code>A --&gt; B</code> on the next line.</p>
+          {:else if item.diagnostic.help !== ''}
             <p class="help">{item.diagnostic.help}</p>
           {/if}
           {#each item.diagnostic.fixes.filter((fix) => fix.safety === 'safe') as fix, fixIndex (fix.title)}

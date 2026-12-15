@@ -2,30 +2,31 @@
 import type { MergedDiagnostic } from '../diagnostics';
 import type { EngineSnapshot } from '../engine-client';
 import { ENGINE_IDS, ENGINE_NAME, type EngineId } from '../protocol';
+import type { RenderTime } from '../view';
 
 interface Props {
   snapshots: Record<EngineId, EngineSnapshot>;
-  renderTimes: Record<EngineId, number | null>;
+  renderTimes: Record<EngineId, RenderTime>;
+  active: readonly EngineId[];
   items: MergedDiagnostic[];
 }
 
-let { snapshots, renderTimes, items }: Props = $props();
+let { snapshots, renderTimes, active, items }: Props = $props();
 
 const errors = $derived(items.filter((item) => item.diagnostic.severity === 'error').length);
 const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'warning').length);
 const information = $derived(items.filter((item) => item.diagnostic.severity === 'info').length);
-
-function duration(milliseconds: number | null): string {
-  return milliseconds === null ? 'render pending' : `${milliseconds.toFixed(1)} ms`;
-}
 </script>
 
 <footer class="status-bar" aria-label="Playground status">
   <div class="engines" aria-label="Engine status">
     {#each ENGINE_IDS as id (id)}
+      {@const time = renderTimes[id]}
       <span class="engine-status" data-engine={id} data-state={snapshots[id].state}>
         <strong>{ENGINE_NAME[id]} {snapshots[id].state}</strong>
-        <span>{duration(renderTimes[id])}</span>
+        {#if active.includes(id) && time !== 'idle'}
+          <span>{time === 'pending' ? 'render pending' : `${time.toFixed(1)} ms`}</span>
+        {/if}
       </span>
     {/each}
   </div>

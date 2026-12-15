@@ -44,7 +44,7 @@ import {
   type SharePayload,
   shareUrl,
 } from '../lib/share';
-import { type EngineView, emptyView, failureText, nextTab, paneContent, TABS, type TabId } from '../lib/view';
+import { type EngineView, emptyView, failureText, nextTab, type RenderTime, TABS, type TabId } from '../lib/view';
 
 type EngineChoice = EngineId | 'both';
 
@@ -72,6 +72,7 @@ let tab = $state<TabId>('svg');
 let latest = $state(0);
 let issued = $state<Job | null>(null);
 let message = $state('');
+let showSample = $state(true);
 let sharedUrl = $state<string | null>(null);
 let fixing = $state(false);
 let bootDone = false;
@@ -82,10 +83,10 @@ let views = $state<Record<EngineId, EngineView>>({ go: emptyView(), rust: emptyV
 let svgUrls = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 let editor: ReturnType<typeof Editor> | undefined = $state();
 let activeProblem = $state(-1);
-let renderTimes = $state<Record<EngineId, number | null>>({ go: null, rust: null });
+let renderTimes = $state<Record<EngineId, RenderTime>>({ go: 'idle', rust: 'idle' });
 let diagnosticErrors = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 const explanations = new Map<string, Promise<string>>();
-const tabButtons: (HTMLButtonElement | undefined)[] = [];
+const tabButtons: Partial<Record<TabId, HTMLButtonElement>> = {};
 
 const selected = $derived<EngineId[]>(engineChoice === 'both' ? ['go', 'rust'] : [engineChoice]);
 const issuedEmpty = $derived(issued !== null && issued.source === '');
@@ -100,11 +101,7 @@ const currentInput = $derived(
 const sampleKind = $derived(samples.find((entry) => entry.source === source)?.kind ?? '');
 const fixEngine = $derived<EngineId>(selected.includes('go') ? 'go' : 'rust');
 const fixDisabled = $derived(snapshots[fixEngine].state !== 'ready' || fixing);
-const radioDisabled = $derived({
-  go: snapshots.go.state === 'error',
-  rust: snapshots.rust.state === 'error',
-  both: snapshots.go.state === 'error' || snapshots.rust.state === 'error',
-});
+const failed = $derived(ENGINE_IDS.filter((id) => snapshots[id].state === 'error'));
 
 const merged = $derived.by<MergedDiagnostic[]>(() => {
   if (issuedEmpty) {
@@ -122,9 +119,9 @@ const diagnosticsError = $derived.by(() => {
     if (failure !== null) {
       return failure;
     }
-    if (snapshots[id].state === 'error') {
-      return `The ${ENGINE_NAME[id]} engine could not check this source: ${snapshots[id].message}.`;
-    }
+  }
+  if (!issuedEmpty && selected.every((id) => failed.includes(id))) {
+    return 'No engine is available to check the source.';
   }
   return null;
 });
@@ -158,7 +155,7 @@ const comparison = $derived.by<Comparison>(() => {
     const view = views[id];
     const current = view.revision === latest;
     return {
-      failed: snapshots[id].state === 'error',
+      failed: failed.includes(id),
       layout: current ? (view.answers.layout ?? null) : null,
       text: current ? (view.answers.render_text ?? null) : null,
     };
@@ -234,10 +231,11 @@ function acceptLint(id: EngineId, job: Job, raw: string, failureMessage = 'unrea
 
 async function dispatch(id: EngineId, job: Job): Promise<void> {
   const client = clients[id];
-  if (client === undefined || dispatched[id] === job.revision) {
+  if (client === undefined || !currentInput || dispatched[id] === job.revision) {
     return;
   }
   dispatched[id] = job.revision;
+  renderTimes[id] = 'pending';
   const started = performance.now();
   const answers = ANSWER_OPS.map(async (op) => {
     try {
@@ -259,7 +257,7 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
   })();
   answers.push(lint);
   await Promise.all(answers);
-  if (guard.latest === job.revision) {
+  if (guard.latest === job.revision && snapshots[id].state === 'ready') {
     renderTimes[id] = performance.now() - started;
   }
 }
@@ -272,7 +270,7 @@ function issueRevision(): void {
   issued = job;
   activeProblem = -1;
   for (const id of ENGINE_IDS) {
-    renderTimes[id] = null;
+    renderTimes[id] = 'idle';
     diagnosticErrors[id] = null;
     views[id].revision = revision;
     views[id].answers = {};
@@ -289,23 +287,35 @@ function issueRevision(): void {
 }
 
 function onSnapshot(id: EngineId, snapshot: EngineSnapshot): void {
-  const previous = snapshots[id].state;
   snapshots[id] = snapshot;
-  const name = ENGINE_NAME[id];
-  if (snapshot.state === 'ready' && previous !== 'ready') {
-    message = `${name} engine ready.`;
-    if (bootDone && issued !== null && issued.source !== '' && selected.includes(id)) {
-      void dispatch(id, issued);
-    }
-  } else if (snapshot.state === 'error' && previous !== 'error') {
+  if (snapshot.state === 'loading') {
+    return;
+  }
+  showSample = false;
+  if (snapshot.state === 'error') {
     dispatched[id] = 0;
-    message = failureText(name, snapshot.message);
-  } else if (snapshot.state === 'loading' && previous === 'error') {
-    message = '';
+    renderTimes[id] = 'idle';
+    diagnosticErrors[id] = null;
+    views[id].diagnostics = null;
+    views[id].answers = {};
+  } else if (
+    snapshot.state === 'ready' &&
+    bootDone &&
+    issued !== null &&
+    issued.source !== '' &&
+    selected.includes(id)
+  ) {
+    void dispatch(id, issued);
   }
 }
 
+function retryEngine(id: EngineId): void {
+  tabButtons[tab]?.focus();
+  clients[id]?.retry();
+}
+
 function onSourceChange(text: string): void {
+  showSample = false;
   source = text;
   if (bootDone) {
     message = '';
@@ -324,6 +334,7 @@ function selectEngine(choice: EngineChoice): void {
 }
 
 function changeOption(apply: () => void): void {
+  showSample = false;
   apply();
   if (bootDone) {
     schedule();
@@ -341,7 +352,7 @@ function onTabKey(event: KeyboardEvent): void {
   }
   event.preventDefault();
   tab = target;
-  tabButtons[TABS.findIndex((spec) => spec.id === target)]?.focus();
+  tabButtons[tab]?.focus();
 }
 
 /** Puts outside text into the editor and makes `source` the text as the editor holds it, with its line endings. */
@@ -518,6 +529,7 @@ function applyShare(payload: SharePayload | null): string {
 }
 
 async function decodeFragment(encoded: string): Promise<SharePayload | null> {
+  showSample = false;
   return compressionSupported() ? await decodeShare(encoded) : null;
 }
 
@@ -645,6 +657,9 @@ onMount(() => {
       {#if comparison.kind === 'settled' || comparison.kind === 'unavailable'}
         <p class="comparison" data-testid="comparison">{comparison.text}</p>
       {/if}
+      {#if failed.length > 0}
+        <p>Check your connection, then select {failed.map((id) => `Retry ${ENGINE_NAME[id]} engine`).join(' and ')}.</p>
+      {/if}
       {#if message !== ''}
         <p data-testid="message">{message}</p>
       {/if}
@@ -702,30 +717,30 @@ onMount(() => {
       <fieldset class="engines">
         <legend>Engine</legend>
         <label>
-          <input type="radio" name="engine" value="go" checked={engineChoice === 'go'} disabled={radioDisabled.go} onchange={() => selectEngine('go')} />
+          <input type="radio" name="engine" value="go" checked={engineChoice === 'go'} disabled={failed.includes('go')} onchange={() => selectEngine('go')} />
           Go
         </label>
         <label>
-          <input type="radio" name="engine" value="rust" checked={engineChoice === 'rust'} disabled={radioDisabled.rust} onchange={() => selectEngine('rust')} />
+          <input type="radio" name="engine" value="rust" checked={engineChoice === 'rust'} disabled={failed.includes('rust')} onchange={() => selectEngine('rust')} />
           Rust
         </label>
         <label>
-          <input type="radio" name="engine" value="both" checked={engineChoice === 'both'} disabled={radioDisabled.both} onchange={() => selectEngine('both')} />
+          <input type="radio" name="engine" value="both" checked={engineChoice === 'both'} disabled={failed.length > 0} onchange={() => selectEngine('both')} />
           Both
         </label>
       </fieldset>
 
-      {#each ENGINE_IDS as id (id)}
-        {#if snapshots[id].state === 'error' && !selected.includes(id)}
+      {#each failed as id (id)}
+        {#if !selected.includes(id)}
           <div role="group" aria-label="Recover {ENGINE_NAME[id]} engine">
             <p>{failureText(ENGINE_NAME[id], snapshots[id].message)}</p>
-            <button type="button" onclick={() => clients[id]?.retry()}>Retry {ENGINE_NAME[id]} engine</button>
+            <button type="button" onclick={() => retryEngine(id)}>Retry {ENGINE_NAME[id]} engine</button>
           </div>
         {/if}
       {/each}
 
       <div class="tabs" role="tablist" aria-label="Output">
-        {#each TABS as spec, index (spec.id)}
+        {#each TABS as spec (spec.id)}
           <button
             type="button"
             role="tab"
@@ -735,7 +750,7 @@ onMount(() => {
             tabindex={tab === spec.id ? 0 : -1}
             onclick={() => selectTab(spec.id)}
             onkeydown={onTabKey}
-            bind:this={tabButtons[index]}>{spec.label}</button
+            bind:this={tabButtons[spec.id]}>{spec.label}</button
           >
         {/each}
       </div>
@@ -743,9 +758,10 @@ onMount(() => {
       {#each TABS as spec (spec.id)}
         <div role="tabpanel" id="panel-{spec.id}" aria-labelledby="tab-{spec.id}" hidden={tab !== spec.id}>
           {#if tab === spec.id}
-            {#if !issuedEmpty && !selected.some((id) => paneContent(views[id], spec.op, latest).slot !== null)}
+            {#if showSample}
+              <p id="sample-label">Sample output while the engines load</p>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <pre class="sample" role="group" tabindex="0" aria-label="Sample output while the engines load">{sampleText}</pre>
+              <pre class="sample" role="group" tabindex="0" aria-labelledby="sample-label">{sampleText}</pre>
             {/if}
             {#if legendEdit !== null}
               <div class="legend-fit">
@@ -765,7 +781,7 @@ onMount(() => {
                   svgUrl={svgUrls[id]}
                   heading={selected.length === 2}
                   emptyMessage={issuedEmpty ? EMPTY_MESSAGE : null}
-                  onretry={() => clients[id]?.retry()}
+                  onretry={() => retryEngine(id)}
                 />
               {/each}
             </div>
@@ -780,7 +796,7 @@ onMount(() => {
   </noscript>
 </main>
 
-<StatusBar snapshots={snapshots} renderTimes={renderTimes} items={merged} />
+<StatusBar {snapshots} {renderTimes} active={currentInput ? selected : []} items={merged} />
 
 <style>
   main {

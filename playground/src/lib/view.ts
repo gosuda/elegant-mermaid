@@ -2,6 +2,7 @@ import type { EngineDiagnostics } from './diagnostics';
 import type { AnswerOp } from './protocol';
 
 export type TabId = 'svg' | 'text' | 'layout' | 'diagnostics';
+export type RenderTime = 'idle' | 'pending' | number;
 
 export interface TabSpec {
   id: TabId;
