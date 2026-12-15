@@ -86,12 +86,10 @@ func (s *scanner) fenceLine(line hostLine) bool {
 	}
 	depth := len(s.frames)
 	pos = s.openFrames(line, pos)
-	if pos == line.contentEnd {
-		if len(s.frames) > depth && !blank(s.src, pos-1, pos) {
-			item := &s.frames[len(s.frames)-1]
-			if !item.quote {
-				item.indent++
-			}
+	if pos == line.contentEnd && len(s.frames) > depth {
+		item := &s.frames[len(s.frames)-1]
+		if !item.quote && !blank(s.src, pos-1, pos) {
+			item.indent++
 		}
 		return false
 	}
