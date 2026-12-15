@@ -35,11 +35,21 @@ const detailSlot = $derived(
     : null,
 );
 const items = $derived(detailSlot ? treemapItems(view, latest) : []);
+let controls = $state<HTMLDivElement>();
+
+$effect.pre(() => {
+  if (detailSlot || !controls) return;
+  const reader = controls.querySelector<HTMLDialogElement>('dialog[open]');
+  if (!reader && !controls.contains(document.activeElement)) return;
+  const tabId = controls.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby');
+  reader?.close();
+  if (tabId) document.getElementById(tabId)?.focus();
+});
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
   {#if heading || (detailSlot && svgUrl)}
-    <div class="controls">
+    <div class="controls" bind:this={controls}>
       {#if heading}
         <h3>{name}</h3>
       {/if}
@@ -73,7 +83,7 @@ const items = $derived(detailSlot ? treemapItems(view, latest) : []);
     {#if content.stale && content.slot !== null}
       <p class="stale"><strong>Showing the last valid revision</strong> <span>Revision {content.slot.revision} (stale)</span></p>
     {:else if content.invalid}
-      <p class="note">No valid output yet. Fix the diagnostics.</p>
+      <p class="note">No output yet. Fix the errors in the source editor.</p>
     {/if}
 
     {#if content.slot !== null}
@@ -116,6 +126,10 @@ const items = $derived(detailSlot ? treemapItems(view, latest) : []);
     gap: var(--sp-2);
   }
 
+  .loading {
+    font-variant-numeric: tabular-nums;
+  }
+
   .failure {
     display: flex;
     flex-direction: column;
@@ -123,7 +137,7 @@ const items = $derived(detailSlot ? treemapItems(view, latest) : []);
     gap: var(--sp-2);
     padding: var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
-    border-left: var(--sp-1) solid var(--emd-error);
+    border-inline-start: var(--sp-1) solid var(--emd-error);
     border-radius: var(--radius);
     background: var(--emd-surface);
   }
@@ -134,7 +148,7 @@ const items = $derived(detailSlot ? treemapItems(view, latest) : []);
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
-    border-left: var(--sp-1) solid var(--emd-warning);
+    border-inline-start: var(--sp-1) solid var(--emd-warning);
     border-radius: var(--radius);
     background: var(--emd-surface);
   }
@@ -144,6 +158,11 @@ const items = $derived(detailSlot ? treemapItems(view, latest) : []);
     border: var(--stroke) solid var(--emd-border);
     border-radius: var(--radius);
     background: var(--emd-surface);
+  }
+
+  h3, pre {
+    font-size: 0.875rem;
+    line-height: 1.42857;
   }
 
   .scroll {

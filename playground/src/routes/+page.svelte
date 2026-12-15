@@ -815,7 +815,7 @@ onMount(() => {
   .skip {
     position: absolute;
     top: var(--sp-2);
-    left: var(--sp-2);
+    inset-inline-start: var(--sp-2);
     z-index: 1;
     padding: var(--sp-2) var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
@@ -842,9 +842,15 @@ onMount(() => {
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 0.875rem;
+    line-height: 1.42857;
     font-weight: 600;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .toolbar select {
+    max-width: 100%;
   }
 
   .status-area {
@@ -864,7 +870,7 @@ onMount(() => {
   .difference {
     padding: var(--sp-2) var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
-    border-left: var(--sp-1) solid var(--emd-warning);
+    border-inline-start: var(--sp-1) solid var(--emd-warning);
     border-radius: var(--radius);
     background: var(--emd-surface);
     overflow: auto;
@@ -884,7 +890,7 @@ onMount(() => {
 
   code {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: 0.875rem;
     white-space: pre;
   }
 
@@ -904,6 +910,12 @@ onMount(() => {
     max-width: 100%;
   }
 
+  .output,
+  .output h2 {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
   .engines {
     display: flex;
     flex-wrap: wrap;
@@ -912,6 +924,7 @@ onMount(() => {
     padding: var(--sp-2) var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
     border-radius: var(--radius);
+    min-width: 0;
   }
 
   .engines label {
@@ -933,6 +946,7 @@ onMount(() => {
     border-bottom: var(--stroke-emphasis) solid transparent;
     border-radius: var(--radius) var(--radius) 0 0;
     background: transparent;
+    max-width: 100%;
   }
 
   .tabs [role='tab'][aria-selected='true'] {

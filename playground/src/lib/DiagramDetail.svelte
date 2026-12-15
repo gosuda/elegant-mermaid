@@ -1,5 +1,5 @@
 <script lang="ts">
-import { flushSync, onMount } from 'svelte';
+import { flushSync } from 'svelte';
 
 interface Props {
   name: string;
@@ -14,15 +14,6 @@ let active = $state(false);
 const sizes = ['fit', 1, 2] as const;
 let scale = $state<(typeof sizes)[number]>(1);
 
-onMount(() => {
-  const reader = dialog;
-  const tabId = reader.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby');
-  return () => {
-    if (!reader.open) return;
-    reader.close();
-    if (tabId) document.getElementById(tabId)?.focus();
-  };
-});
 function enlarge(trigger: HTMLButtonElement): void {
   trigger.focus({ preventScroll: true });
   scale = 1;

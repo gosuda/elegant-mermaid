@@ -455,6 +455,20 @@ test.describe('enlarged SVG', () => {
     await expect(selected).not.toHaveCSS('outline-style', 'none');
   });
 
+  test('a new link keeps keyboard focus in the output when Enlarge has focus', async ({ page }) => {
+    await openPlayground(page);
+    const opener = page.getByRole('button', { name: 'Enlarge Go diagram' });
+    const source = await encodeShare({
+      src: 'flowchart TD\n  Changed --> Diagram',
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await opener.focus();
+    await page.goto(`./#s=${source}`);
+    await expect.poll(() => svgText(page, 'go')).toContain('Changed');
+    await expect(opener).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'SVG' })).toBeFocused();
+  });
+
   test('a new revision closes the dialog and only current SVGs can reopen it', async ({ page }) => {
     await openPlayground(page);
     const actions = page.getByRole('button', { name: /^Enlarge (Go|Rust) diagram$/ });
@@ -463,6 +477,8 @@ test.describe('enlarged SVG', () => {
     await expect(actions).toHaveCount(0);
     await page.getByRole('tab', { name: 'SVG' }).click();
     await page.getByRole('button', { name: 'Enlarge Go diagram' }).click();
+    await expect(page.getByRole('dialog', { name: 'Go diagram' })).toBeVisible();
+    await page.keyboard.press('Tab');
     await expect(page.getByRole('dialog', { name: 'Go diagram' })).toBeVisible();
     const invalid = await encodeShare({
       src: BROKEN_SOURCE,
