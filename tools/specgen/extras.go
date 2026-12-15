@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,6 +122,12 @@ type verdict struct {
 	Kind   string `json:"kind"`
 }
 
+var preferredSamplePaths = map[string]string{
+	"cynefin": "corpus/cynefin/mermaid/cynefin~0001.mmd",
+	"gantt":   "corpus/gantt/mermaid-rs-renderer/docs~comparison_sources~gantt_release.mmd",
+	"wardley": "corpus/wardley/mermaid/wardley~0007.mmd",
+}
+
 func samplesJSON(in *inputs) ([]byte, error) {
 	verdicts, err := loadVerdicts(in.root)
 	if err != nil {
@@ -128,15 +135,15 @@ func samplesJSON(in *inputs) ([]byte, error) {
 	}
 	samples := make([]sample, 0, len(in.kinds))
 	for _, kind := range in.kinds {
-		chosen, ok, err := smallestAccepted(in.root, verdicts, kind.ID)
+		chosen, err := chooseSample(in.root, verdicts, kind.ID)
 		if err != nil {
 			return nil, err
 		}
-		if !ok {
-			continue
+		if chosen.Path != "" {
+			samples = append(samples, chosen)
+		} else if path, required := preferredSamplePaths[kind.ID]; required {
+			return nil, fmt.Errorf("preferred sample for %s: %s is not accepted in corpus/verdicts.json", kind.ID, path)
 		}
-		chosen.Kind = kind.ID
-		samples = append(samples, chosen)
 	}
 	return marshalJSON(samples)
 }
@@ -156,48 +163,22 @@ func loadVerdicts(root string) (map[string]verdict, error) {
 	return verdicts, nil
 }
 
-func smallestAccepted(root string, verdicts map[string]verdict, kindID string) (sample, bool, error) {
+func chooseSample(root string, verdicts map[string]verdict, kind string) (sample, error) {
+	preferred := preferredSamplePaths[kind]
 	var best sample
-	found := false
-	for path := range verdicts {
-		v := verdicts[path]
-		if !v.Accept || v.Kind != kindID {
+	for path, v := range verdicts {
+		if !v.Accept || v.Kind != kind || (preferred != "" && path != preferred) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 		if err != nil {
-			return sample{}, false, err
+			return sample{}, err
 		}
-		candidate := sample{Path: path, Source: string(data)}
-		if !found || compareCandidates(candidate, best) < 0 {
-			best = candidate
-			found = true
+		if best.Path == "" || cmp.Or(cmp.Compare(len(data), len(best.Source)), cmp.Compare(path, best.Path)) < 0 {
+			best = sample{Kind: kind, Path: path, Source: string(data)}
 		}
 	}
-	return best, found, nil
-}
-
-func compareCandidates(a, b sample) int {
-	if c := cmpInt(len(a.Source), len(b.Source)); c != 0 {
-		return c
-	}
-	if a.Path < b.Path {
-		return -1
-	}
-	if a.Path > b.Path {
-		return 1
-	}
-	return 0
-}
-
-func cmpInt(a, b int) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
+	return best, nil
 }
 
 func marshalJSON(v any) ([]byte, error) {
