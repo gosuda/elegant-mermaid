@@ -135,6 +135,12 @@ def width (cell : Bool) (text : String) (role : Measure.Role) (size : Int)
   let metric ← Chart.XY.metricOf cell role size fontFamily
   Measure.textWidth metric text.toList
 
+private def plainText (text : String) : String :=
+  if !text.contains Label.literalMark then text else
+    (text.foldl (fun (out, marked) c =>
+      if !marked && c == Label.literalMark then (out, true)
+      else (String.push out c, false)) ("", false)).1
+
 private def fitPrefix (fontFamily : Bool) (cell : Bool) (text : List Measure.Cluster) (role : Measure.Role)
     (size avail : Int) (lo hi : Nat) : Nat → Except LayoutError Nat
   | 0 => pure lo
@@ -150,6 +156,8 @@ def fit (cell : Bool) (text : String) (avail : Int) (role : Measure.Role) (size 
     (fontFamily : Bool := false) :
     Except LayoutError (Option (String × Int)) := do
   if text.isEmpty then pure none else
+    let text := plainText text
+    if text.isEmpty then return none
     let w ← width cell text role size fontFamily
     if w ≤ avail then pure (some (text, w)) else
       let ew ← width cell "..." role size fontFamily
@@ -252,13 +260,17 @@ def leafConstants (p : Profile) (dense : Bool) : LeafConsts :=
       LayoutConst.treemap_leaf_pad.get p, LayoutConst.treemap_leaf_min_display.get p,
       LayoutConst.treemap_leaf_spacing.get p⟩
 
-private def fitSize (fontFamily : Bool) (text : String) (availW availH smallest size : Int) : Nat → Except LayoutError Int
-  | 0 => pure size
-  | fuel + 1 => do
-    if size ≤ smallest then pure size else
-      let w ← width false text .label size fontFamily
-      if w > availW then fitSize fontFamily text availW availH smallest (size - 1) fuel
-      else pure (max smallest (min size (Int.fdiv availH 64)))
+private def fitSize (fontFamily : Bool) (text : String) (availW availH smallest size : Int)
+    (fuel : Nat) : Except LayoutError Int :=
+  let plain := plainText text
+  let rec go (size : Int) : Nat → Except LayoutError Int
+    | 0 => pure size
+    | fuel + 1 => do
+      if size ≤ smallest then pure size else
+        let w ← width false plain .label size fontFamily
+        if w > availW then go (size - 1) fuel
+        else pure (max smallest (min size (Int.fdiv availH 64)))
+  go size fuel
 
 def placeLeaf (m : Model) (lc : LeafConsts) (n : Node) (labels : List PlacedLabel) :
     Except LayoutError (List PlacedLabel) := do
@@ -539,7 +551,9 @@ theorem fit_width_le_avail {fontFamily : Bool} (cell : Bool) (text : String) (av
   cases he : text.isEmpty with
   | true => simp only [he] at h; cases h
   | false =>
-      simp only [he] at h
+      simp only [he, Bool.false_eq_true, ↓reduceIte] at h
+      split at h
+      · cases h
       obtain ⟨w₀, hw₀, h⟩ := bind_ok h
       split at h
       · next hbound =>
@@ -552,9 +566,10 @@ theorem fit_width_le_avail {fontFamily : Bool} (cell : Bool) (text : String) (av
           obtain ⟨sw, hsw, h⟩ := bind_ok h
           cases h
           clear h
-          have hlo : ∀ w', width (fontFamily := fontFamily) cell (String.ofList ((Measure.segment text.toList).take 0).flatten ++ "...") role size = .ok w' → w' ≤ avail := by
+          let cs := Measure.segment (plainText text).toList
+          have hlo : ∀ w', width (fontFamily := fontFamily) cell (String.ofList (cs.take 0).flatten ++ "...") role size = .ok w' → w' ≤ avail := by
             intro w' hw'
-            have hred : String.ofList ((Measure.segment text.toList).take 0).flatten ++ "..." = "..." := by
+            have hred : String.ofList (cs.take 0).flatten ++ "..." = "..." := by
               simp [List.take_zero]
             rw [hred] at hw'
             have : w' = ew := by
@@ -562,7 +577,7 @@ theorem fit_width_le_avail {fontFamily : Bool} (cell : Bool) (text : String) (av
               exact Except.ok.inj this
             rw [this]
             omega
-          have hle := fitPrefix_width_le cell (Measure.segment text.toList) role size avail (Measure.segment text.toList).length 0 ((Measure.segment text.toList).length - 1) k hklen hlo w hsw
+          have hle := fitPrefix_width_le cell cs role size avail cs.length 0 (cs.length - 1) k hklen hlo w hsw
           omega
 
 end Elegant.Treemap

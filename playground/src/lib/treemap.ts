@@ -4,6 +4,8 @@ type Size = { w: number; h: number };
 type Box = Size & { id: string; parent: string; role: 'node' | 'group'; x: number; y: number };
 type Group = { name: string; parent: Group | null };
 
+const literalMarkAndScalar = /\ufdd0(.?)/gsu;
+
 export interface TreemapItem extends Size {
   id: string;
   name: string;
@@ -67,7 +69,7 @@ function leaves(boxes: Iterable<Box>, canvas: Size, text: ReadonlyMap<string, st
     }
     const parent = groups.get(tile.parent);
     if (parent === undefined) return [];
-    const name = text.get(`${id}.name`);
+    const name = text.get(`${id}.name`)?.replace(literalMarkAndScalar, '$1');
     if (role === 'group') {
       groups.set(id, { name: name ?? 'Unnamed group', parent });
       continue;

@@ -115,6 +115,22 @@ describe('treemapItems', () => {
     });
   });
 
+  it('decodes hidden or shortened search names and breadcrumbs exactly once', () => {
+    const layout = dump();
+    layout.labels = [
+      label('title', 'root', 'Net\ufdd0_sales', []),
+      label('n0.name', 'n0', 'Sales\ufdd0_US', ['Sal...']),
+      label('n1.name', 'n1', 'A\ufdd0_B \ufdd0\ufdd0x', ['A_B...']),
+      label('n3.name', 'n3', '\ufdd0*hidden\ufdd0* \ufdd0<br/> #95;', []),
+    ];
+    const items = treemapItems(preview(JSON.stringify(layout)), 1);
+    expect(items.find((item) => item.id === 'n1')).toMatchObject({ name: 'A_B \ufdd0x', parents: ['Sales_US'] });
+    expect(items.find((item) => item.id === 'n3')).toMatchObject({
+      name: '*hidden* <br/> #95;',
+      parents: ['Sales_US'],
+    });
+  });
+
   it('waits for a late layout and rejects foreign revisions', () => {
     const pending = preview();
     delete pending.valid.layout;

@@ -290,15 +290,16 @@ theorem fit_success_cases {fontFamily : Bool} (cell : Bool) (text : String) (ava
     cases h
   | false =>
     simp only [he, Bool.false_eq_true, ↓reduceIte] at h
+    split at h
+    · cases h
     obtain ⟨originalWidth, hw, h⟩ := bind_ok h
     split at h
-    · rename_i hbound
-      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq,
+    · simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq,
         Prod.mk.injEq] at h
       obtain ⟨hs, hw'⟩ := h
       subst shown
       subst w
-      exact ⟨rfl, Or.inl ⟨rfl, hw, hbound⟩⟩
+      exact ⟨rfl, Or.inr hw⟩
     · obtain ⟨ellipsisWidth, _, h⟩ := bind_ok h
       split at h
       · cases h
