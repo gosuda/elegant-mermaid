@@ -251,23 +251,27 @@ func readRecord(data []byte, schema int) (record, error) {
 	if b.Fixtures < len(b.Exceptions) || b.Crossings < 0 || b.Cost < 0 {
 		return b, errors.New("invalid fixture count or negative total")
 	}
+	return b, b.validateExceptions()
+}
+
+func (b record) validateExceptions() error {
 	remaining := score{b.Crossings, b.Cost}
 	last := ""
 	for _, e := range b.Exceptions {
 		if e.Path <= last || !e.valid() {
-			return b, fmt.Errorf("invalid or repeated exception %q", e.Path)
+			return fmt.Errorf("invalid or repeated exception %q", e.Path)
 		}
 		if e.Ours.Crossings > remaining.Crossings || e.Ours.Cost > remaining.Cost {
-			return b, errors.New("exception scores exceed recorded totals")
+			return errors.New("exception scores exceed recorded totals")
 		}
 		remaining.Crossings -= e.Ours.Crossings
 		remaining.Cost -= e.Ours.Cost
 		last = e.Path
 	}
 	if b.Fixtures == len(b.Exceptions) && remaining != (score{}) {
-		return b, errors.New("recorded totals differ from the sum of all fixtures")
+		return errors.New("recorded totals differ from the sum of all fixtures")
 	}
-	return b, nil
+	return nil
 }
 
 func (e exception) valid() bool {
