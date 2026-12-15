@@ -7,7 +7,30 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
 
+func (p *ganttPlan) selectDateLabels() error {
+	if p.cell {
+		return nil
+	}
+	var bottom, top []int
+	for i, l := range p.labels {
+		switch l.kind {
+		case ganttLabelTick:
+			bottom = append(bottom, i)
+		case ganttLabelTopTick:
+			top = append(top, i)
+		}
+	}
+	ticks := tickSelection{rects: p.labelRects, shown: p.shown}
+	if err := ticks.selectAxis(geom.AxisX, bottom); err != nil {
+		return err
+	}
+	return ticks.selectAxis(geom.AxisX, top)
+}
+
 func (p *ganttPlan) groups() ([]*scene.Group, error) {
+	if err := p.selectDateLabels(); err != nil {
+		return nil, err
+	}
 	var groups []*scene.Group
 	under, err := p.underItems()
 	if err != nil {

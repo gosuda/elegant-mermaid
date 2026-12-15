@@ -30,6 +30,7 @@ mod radar_place;
 mod radar_scene;
 pub(crate) mod sankey;
 pub mod scale;
+mod tick_labels;
 mod treemap;
 mod treemap_squarify;
 mod treemap_text;

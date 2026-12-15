@@ -51,6 +51,7 @@ This file defines the chart family: its entry points, its model payloads, its sh
     d3-array 3.2.4 `src/ticks.js` (`tickSpec`) sets `step = (stop - start) / count`, `power = floor(log10(step))`, and `error = step / 10^power`. The factor is 10, 5, 2 or 1 when `error` is at least `sqrt(50)`, `sqrt(10)`, `sqrt(2)`, or less. For `power >= 0`, which is `D >= C`, the increment is `factor * 10^power`, as in steps 3 and 4. For `D < C`, d3 gives a fractional increment; the port uses 1 unit instead (step 2). The read site is `linearAxis.ts:24`.
 - charts-23: The tick scan MUST be the only loop of the rule, MUST recurse on fuel `chart.scan_cap` (40, the exponents 0 to 19), and MUST emit at most `chart.tick_cap` (64) ticks. [just lean-parity]
     A longer list keeps the first 64 and raises `layout/budget-exhausted` (info).
+- charts-192: On Gantt and XY vector axes, the painter MUST keep every tick mark and layout label record. It MUST select tick text separately for each axis. Ignore hidden and zero-area labels and omit XY ticks that overlap a visible title. Sort the remaining labels by their projected midpoint, then declaration order. Keep the first and reserve the last if it clears the first. In that order, keep each interior label that clears its predecessor and the reserved end. Horizontal labels need 4 px between boxes; vertical line boxes may touch. Draw the selected labels in declaration order. The cell profile keeps its own placement rules. [just parity]
 
 ## Gantt
 

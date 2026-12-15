@@ -8,6 +8,7 @@ use crate::scene::{
     TextItem, TextRole, TextStyle, Width,
 };
 
+use super::tick_labels::TickSelection;
 use super::xy::{Placed, XyPlan};
 use super::xy_axis::{Axis, Position};
 use super::xy_spec::{BoxKind, BoxSpec, LabelKind};
@@ -140,8 +141,37 @@ impl XyPlan<'_> {
         Ok(out)
     }
 
-    pub(crate) fn groups(&self) -> Result<Vec<Group>, LayoutError> {
+    pub(crate) fn groups(&mut self) -> Result<Vec<Group>, LayoutError> {
         let mut groups = Vec::new();
+        if !self.cell {
+            let placed = self.placed.as_mut().ok_or(GeomError::Domain)?;
+            let mut blockers = Vec::new();
+            let mut x_ticks = Vec::new();
+            let mut y_ticks = Vec::new();
+            for (i, spec) in self.specs.iter().enumerate() {
+                match spec.kind {
+                    LabelKind::XTick => x_ticks.push(i),
+                    LabelKind::YTick => y_ticks.push(i),
+                    LabelKind::Title | LabelKind::XTitle | LabelKind::YTitle if placed.shown[i] => {
+                        blockers.push(placed.label_rects[i]);
+                    }
+                    _ => {}
+                }
+            }
+            let mut ticks = TickSelection {
+                rects: &placed.label_rects,
+                shown: &mut placed.shown,
+                blockers: &blockers,
+            };
+            for (axis, indices) in [(&self.x, x_ticks), (&self.y, y_ticks)] {
+                let direction = if axis.position == Position::Left {
+                    crate::geom::Axis::Y
+                } else {
+                    crate::geom::Axis::X
+                };
+                ticks.select(direction, indices)?;
+            }
+        }
         let mut axes = self.axis_items(&self.x)?;
         axes.extend(self.axis_items(&self.y)?);
         if !axes.is_empty() {
