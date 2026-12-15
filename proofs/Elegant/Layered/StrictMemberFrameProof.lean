@@ -677,12 +677,8 @@ theorem checkedParams_clusterBorderW_ge_one {profile : Profile} {kind : String} 
      have hs0 : 0 ≤ s := hss s (by simp)
      have hslot : 0 ≤ slot * s := Int.mul_nonneg hs hs0
      rcases hx with rfl | hx
-     · have hgap : 1 ≤ (if flags.headD false || flags.tail.headD false then
-           Int.fdiv (rankGap + 1) 2 else rankGap) := by
-         split
-         · rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
-           omega
-         · omega
+     · unfold rankGapResidual
+       simp only [Int.fdiv_eq_ediv_of_nonneg _ (by decide : (0 : Int) ≤ 2)]
        omega
      · exact ih flags.tail (fun s hm => hss s (by simp [hm])) x hx
 

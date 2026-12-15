@@ -637,9 +637,10 @@ theorem labelOnlyRank_proxy {p q : Proper} {xs xs' : List Int}
   rw [hall, hany]
 
 theorem rankGapAt_proxy {p q : Proper} {xs xs' : List Int}
-    (h : proxyWidths p xs = .ok (q, xs')) (rg : Int) (layers : List (List Nat)) (k : Nat) :
-    CoordsImpl.rankGapAt rg (OrderImpl.dropSynthetic q) layers k =
-      CoordsImpl.rankGapAt rg p layers k := by
+    (h : proxyWidths p xs = .ok (q, xs')) (rg : Int) (layers : List (List Nat)) (k : Nat)
+    (slotSpace : Int) :
+    CoordsImpl.rankGapAt rg (OrderImpl.dropSynthetic q) layers k slotSpace =
+      CoordsImpl.rankGapAt rg p layers k slotSpace := by
   have hf : layers.map (CoordsImpl.labelOnlyRank (OrderImpl.dropSynthetic q).nodes.toArray) =
       layers.map (CoordsImpl.labelOnlyRank p.nodes.toArray) := by
     apply List.map_congr_left
@@ -729,7 +730,7 @@ theorem rankSteps_topsFrom_step (rg sl : Int) (p : Proper)
     (CoordsImpl.topsFrom 0 1 t (layers.map (CoordsImpl.layerHeight p))
       (CoordsImpl.rankSteps rg sl p layers ss)).getD k 0 +
       (layers.map (CoordsImpl.layerHeight p)).getD k 0 +
-      CoordsImpl.rankGapAt rg p layers k + sl * ss.getD k 0 := by
+      CoordsImpl.rankGapAt rg p layers k (sl * ss.getD k 0) + sl * ss.getD k 0 := by
   rw [topsFrom_step 0 1 (CoordsImpl.rankSteps rg sl p layers ss)
     (layers.map (CoordsImpl.layerHeight p)) t k
     (by simpa [CoordsImpl.rankSteps_length] using hlen) (by simpa using hk),
@@ -780,6 +781,15 @@ def FrameClearance (p : Proper) (layers : List (List Nat)) (x : List Int) : Prop
     RouteImpl.leftOf p x t + RouteImpl.nodeW p t ≤ RouteImpl.leftOf p x v ∨
       RouteImpl.leftOf p x v + RouteImpl.nodeW p v ≤ RouteImpl.leftOf p x t)
 
+def routedRankGap (P : Params) (p : Proper) (layers : List (List Nat)) (r : Routing)
+    (k : Nat) : Int :=
+  CoordsImpl.rankGapAt P.rankGap p layers k (P.slot * (r.gaps.getD k default).slots)
+
+theorem half_slot_le_routedRankGap {P : Params} (hP : P.Valid) (p : Proper)
+    (layers : List (List Nat)) (r : Routing) (k : Nat) :
+    Int.fdiv P.slot 2 ≤ routedRankGap P p layers r k :=
+  CoordsImpl.half_slot_le_rankGapAt hP.2.2.2 p layers k _
+
 theorem coordFacts_of_parts {P : Params} (hP : P.Valid) {cg : Graph} {labeled pc q0 q : Proper}
     {layers : List (List Nat)} {cx xs cy top ys : List Int} {lr : RouteImpl.LaneRouting}
     {reversed : List Bool} {widths : List Int}
@@ -793,8 +803,9 @@ theorem coordFacts_of_parts {P : Params} (hP : P.Valid) {cg : Graph} {labeled pc
     (hys : proxyYs pc layers top cy = ys)
     (hclear : FrameClearance q layers xs) :
     RouteImpl.CoordFacts q layers xs ys top lr.routing
-      (min P.nodeGap P.clusterPad) (CoordsImpl.rankGapAt P.rankGap q layers) P.slot := by
-  obtain ⟨hg, hrg, hs, hh⟩ := hP
+      (min P.nodeGap P.clusterPad) (routedRankGap P q layers lr.routing) P.slot := by
+  have hg := hP.1
+  have hrg := hP.2.1
   obtain ⟨hn1, hcp, _, _, _⟩ := CoordsImpl.crossCoordsClusterWith_spec hx
   obtain ⟨hrE, hrR, hlen, hxlen, hP1, hP2⟩ := proxyWidths_rel hprox
   have hlay := (RouteImpl.routeWithLanes_geometry hr).1
@@ -866,8 +877,8 @@ theorem coordFacts_of_parts {P : Params} (hP : P.Valid) {cg : Graph} {labeled pc
     by
     have hf : RouteImpl.nodeH q = RouteImpl.nodeH pc := funext hnodeH
     simp only [RouteImpl.layerHeight, hf]; rfl
-  refine ⟨by omega, fun k => CoordsImpl.rankGapAt_nonneg (by omega) q layers k, hs,
-    fun k => CoordsImpl.half_slot_le_rankGapAt hrg hh q layers k,
+  refine ⟨by omega, fun k => CoordsImpl.rankGapAt_nonneg (by omega) q layers k _, hP.2.2.1,
+    half_slot_le_routedRankGap hP q layers lr.routing,
     ?_, hflat, ?_, hclear.1, hclear.2, ?_, ?_⟩
   · intro layer hl i j a b hij ha hb hna hnb _
     have hLa : a ∈ layer := List.mem_of_getElem? ha
@@ -982,9 +993,7 @@ theorem coordFacts_of_parts {P : Params} (hP : P.Valid) {cg : Graph} {labeled pc
       simp [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hk']
     rw [rankSteps_topsFrom_step P.rankGap P.slot pc layers (lr.routing.gaps.map (·.slots))
       0 k (by simp; omega) (by simpa using hk), hh, hs', hLH l]
-    rw [show CoordsImpl.rankGapAt P.rankGap q layers k =
-      CoordsImpl.rankGapAt P.rankGap pc layers k by
-        rw [← hq]; exact rankGapAt_proxy hprox _ _ _]
+    rw [routedRankGap, ← hq, rankGapAt_proxy hprox]
 
 end PipelineImpl
 end Layered

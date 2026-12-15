@@ -570,27 +570,13 @@ private theorem partContent_tops_step {a b h s : Int} (hs ss : List Int) (t : In
 
 /-- The executed rank step at a covered rank is positive: the gap term is at
 least the `rankGap` floor (both label-only branches clear `1` from
-`1 ≤ rankGap`), and the slot term is nonneg. -/
+`1 ≤ rankGap`). -/
 private theorem partContent_steps_pos (p : Proper) (layers : List (List Nat))
-    (slots : List Int) (rankGap slot : Int) (hg : 1 ≤ rankGap) (hs : 1 ≤ slot)
-    (hnn : ∀ s ∈ slots, 0 ≤ s) {r : Nat} (hr : r < slots.length) :
+    (slots : List Int) (rankGap slot : Int) (hg : 1 ≤ rankGap) {r : Nat} (hr : r < slots.length) :
     1 ≤ (CoordsImpl.rankSteps rankGap slot p layers slots).getD r 0 := by
-  rw [CoordsImpl.rankSteps_getD _ _ _ _ _ _ hr]
-  have hnnr : 0 ≤ slots.getD r 0 := by
-    have e : slots.getD r 0 = slots[r]'hr := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr,
-        Option.getD_some]
-    rw [e]
-    exact hnn _ (List.getElem_mem hr)
-  have hgap : 1 ≤ CoordsImpl.rankGapAt rankGap p layers r := by
-    unfold CoordsImpl.rankGapAt
-    split
-    · rw [Int.fdiv_eq_ediv_of_nonneg _ (by decide : (0 : Int) ≤ 2)]
-      omega
-    · omega
-  have hmul : 0 ≤ slot * slots.getD r 0 :=
-    Int.mul_nonneg (by omega) hnnr
-  omega
+  refine Int.le_trans ?_ (CoordsImpl.rankSteps_ge_base rankGap slot p layers slots r hr)
+  simp only [Int.fdiv_eq_ediv_of_nonneg _ (by decide : (0 : Int) ≤ 2)]
+  split <;> omega
 
 /-- Ranks strictly increase along a semantic chain: every proper edge steps
 its head exactly one rank above its tail (`layersOk`), so induction on the
@@ -755,7 +741,7 @@ private theorem partContent_band_strict {inp : Input} {o : Options} {res : Famil
     omega
   have hstep := partContent_steps_pos run.coordinateProper run.layers
     (run.routing.gaps.map (·.slots)) execution.params.rankGap execution.params.slot
-    hgap1 hslot1 hnn hrSlots
+    hgap1 hrSlots
   have hrSteps : rT < (CoordsImpl.rankSteps execution.params.rankGap execution.params.slot
       run.coordinateProper run.layers
       (run.routing.gaps.map (·.slots))).length := by

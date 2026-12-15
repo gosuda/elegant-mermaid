@@ -31,6 +31,9 @@ Elegant.Layered.simplex_cost_le_init
 Elegant.Layered.normalize_proper
 Elegant.Layered.coords_order_preserved
 Elegant.Layered.coords_separated
+Elegant.Layered.CoordsImpl.half_le_rankGapAt
+Elegant.Layered.CoordsImpl.rankSteps_ge_base
+Elegant.Layered.CoordsImpl.rankGapAt_pos
 Elegant.Layered.balance_separated
 Elegant.Layered.rankAxis_bands_disjoint
 Elegant.Layered.order_perm
@@ -84,6 +87,7 @@ Elegant.Layered.layoutFamily_component_facts
 Elegant.Layered.layoutFamily_ids
 Elegant.Scene.primitiveBounds_item
 Elegant.Scene.projectCellAttachments_primitiveBounds_of_c1
+Elegant.Layered.PipelineImpl.half_slot_le_routedRankGap
 Elegant.Layered.PipelineImpl.boundsOf_contains_rect
 Elegant.Layered.PipelineImpl.boundsOf_contains_point
 Elegant.Layered.PipelineImpl.boundsOf_width_nonneg

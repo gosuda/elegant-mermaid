@@ -55,8 +55,32 @@ func TestRealNodeKeepsFullRankGap(t *testing.T) {
 			p.Nodes[v].W, p.Nodes[v].H = 1024, 1280
 		}
 	}
-	if got := routeCase(t, p, layers).top; got[1] != 5120 {
+	if got := routeCase(t, p, layers).top; got[1] != p.Nodes[0].H+p.RankGap {
 		t.Fatal("a rank that holds a real node is not a label rank", got)
+	}
+}
+
+func TestRankGapSharesSpaceWithSlots(t *testing.T) {
+	for _, profile := range []scene.Profile{scene.ProfileCell, scene.ProfileVector} {
+		params, err := DefaultParams(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		half := (params.RankGap + 1) / 2
+		p, layers := handProper(t, 2, [][2]int32{{0, 1}})
+		p.Params = params
+		for slots := int32(0); slots <= 5; slots++ {
+			r := &Routing{Gaps: []RoutingGap{{Slots: slots}}}
+			_, top, err := RankCoords(p, layers, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gap := top[1] - p.Nodes[0].H
+			residual := gap - slots*params.Slot
+			if gap < params.RankGap || residual < half || (gap > params.RankGap && residual > half) {
+				t.Fatalf("%s: %d slots leave gap %d, residual %d", profile, slots, gap, residual)
+			}
+		}
 	}
 }
 

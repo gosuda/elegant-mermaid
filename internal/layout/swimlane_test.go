@@ -436,15 +436,46 @@ func TestSwimlaneLaneSelfLoopGeometry(t *testing.T) {
 	}
 }
 
+func TestLaneMemberRoutesFitOneRankGap(t *testing.T) {
+	for _, c := range []struct {
+		profile                                 scene.Profile
+		pad, titleWidth, titleHeight, gap, slot int32
+	}{
+		{scene.ProfileCell, 1, 1, 1, 3, 1},
+		{scene.ProfileVector, 1024, labelAdvanceWidth(t, "A"), 1280, 3072, 768},
+	} {
+		for _, id := range []string{"a1", "b1"} {
+			s := swimlaneScene(t, laneEndsBase("LR")+"  A --> "+id+"\n", c.profile)
+			lane, member := sceneBox(t, s, "A").Rect, sceneBox(t, s, id).Rect
+			if len(s.Routes) != 1 || s.Routes[0].From != "A" || s.Routes[0].To != id {
+				t.Fatalf("%v: expected one route from A to %s", c.profile, id)
+			}
+			startY := lane.Y + (lane.H+c.titleHeight)/2
+			endY := member.Y + member.H/2
+			from := lane.X + lane.W
+			var want []geom.Point
+			if id == "a1" {
+				from = lane.X + c.pad + c.titleWidth
+				run := from + c.slot + c.slot/2
+				gutter := lane.Y + c.titleHeight + c.pad + c.slot
+				want = []geom.Point{{X: lane.X, Y: startY}, {X: lane.X, Y: gutter}, {X: run, Y: gutter}, {X: run, Y: endY}, {X: member.X, Y: endY}}
+			} else {
+				run := member.X - c.slot
+				want = []geom.Point{{X: from, Y: startY}, {X: run, Y: startY}, {X: run, Y: endY}, {X: member.X, Y: endY}}
+			}
+			if member.X != from+c.gap || !slices.Equal(s.Routes[0].Points, want) {
+				t.Errorf("%v A to %s: member at %d, route %v; want member at %d, route %v", c.profile, id, member.X, s.Routes[0].Points, from+c.gap, want)
+			}
+		}
+	}
+}
+
 func TestSwimlaneLaneEndAttachmentKeepsOtherRoutes(t *testing.T) {
 	cases := []struct {
 		name         string
 		src          string
 		vector, cell []geom.Point
 	}{
-		{"lane to member", laneEndsBase("LR") + "  A --> a1\n",
-			[]geom.Point{{X: 1024, Y: 6848}, {X: 1024, Y: 4096}, {X: 3852, Y: 4096}, {X: 3852, Y: 6784}, {X: 6540, Y: 6784}},
-			[]geom.Point{{X: 1, Y: 6}, {X: 1, Y: 4}, {X: 4, Y: 4}, {X: 4, Y: 6}, {X: 7, Y: 6}}},
 		{"member to lane", laneEndsBase("TB") + "  a1 --> A\n",
 			[]geom.Point{{X: 6656, Y: 8704}, {X: 6656, Y: 11776}},
 			[]geom.Point{{X: 7, Y: 9}, {X: 7, Y: 12}}},
@@ -454,9 +485,6 @@ func TestSwimlaneLaneEndAttachmentKeepsOtherRoutes(t *testing.T) {
 		{"nested to lane", laneEndsNestedBase("TB") + "  G --> A\n",
 			[]geom.Point{{X: 8192, Y: 17152}, {X: 8192, Y: 20224}},
 			[]geom.Point{{X: 8, Y: 17}, {X: 8, Y: 20}}},
-		{"lane to other member", laneEndsBase("LR") + "  A --> b1\n",
-			[]geom.Point{{X: 12507, Y: 6784}, {X: 15579, Y: 6784}, {X: 15579, Y: 17024}, {X: 16347, Y: 17024}},
-			[]geom.Point{{X: 16, Y: 6}, {X: 19, Y: 6}, {X: 19, Y: 16}, {X: 20, Y: 16}}},
 		{"lane to lane", laneEndsBase("LR") + "  A --> B\n",
 			[]geom.Point{{X: 10892, Y: 6784}, {X: 13196, Y: 6784}, {X: 13196, Y: 17024}, {X: 13964, Y: 17024}},
 			[]geom.Point{{X: 14, Y: 6}, {X: 16, Y: 6}, {X: 16, Y: 16}, {X: 17, Y: 16}}},

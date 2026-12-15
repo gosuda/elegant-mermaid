@@ -1597,11 +1597,12 @@ theorem coordFacts_of_pipeline {P : Params} (hP : P.Valid) {p : Proper}
     (hnf : ∀ v, ¬ RouteImpl.IsFrame p v)
     (hx : crossCoordsWith P.nodeGap p layers = .ok xs) (hr : route p layers xs = .ok r)
     (hy : rankCoordsWith P.rankGap P.slot p layers (r.gaps.map (·.slots)) = .ok (ys, top)) :
-    CoordFacts p layers xs ys top r P.nodeGap (CoordsImpl.rankGapAt P.rankGap p layers) P.slot := by
-  obtain ⟨hg, hrg, hs, hh⟩ := hP
+    CoordFacts p layers xs ys top r P.nodeGap (routedRankGap P p layers r) P.slot := by
+  have hg := hP.1
+  have hrg := hP.2.1
   obtain ⟨_, _, hsz, _⟩ := CoordsImpl.crossCoordsWith_spec hx
-  refine ⟨hg, fun k => CoordsImpl.rankGapAt_nonneg (by omega) p layers k, hs,
-    fun k => CoordsImpl.half_slot_le_rankGapAt hrg hh p layers k,
+  refine ⟨hg, fun k => CoordsImpl.rankGapAt_nonneg (by omega) p layers k _, hP.2.2.1,
+    half_slot_le_routedRankGap hP p layers r,
     ?_, fun v hv => absurd hv (hnf v),
     fun k l v _ _ hT => absurd (Or.inl hT) (hnf v),
     fun layer _ t v _ _ hT => absurd (Or.inl hT) (hnf t),
@@ -1644,7 +1645,7 @@ theorem componentRun_facts {P : Params} (hP : P.Valid) {cg : Graph} {run : Run}
       (FrameClearance run.proper run.layers run.xs →
         CoordFacts run.proper run.layers run.xs run.ys run.top run.routing
           (min P.nodeGap P.clusterPad)
-          (CoordsImpl.rankGapAt P.rankGap run.proper run.layers) P.slot) := by
+          (routedRankGap P run.proper run.layers run.routing) P.slot) := by
   obtain ⟨ranks, p0, labeled, q0, hn, hlabels, hproper, _, hx, hprox, hdrop, hr, hroute, hy,
     hys, _⟩ := componentRun_spec h
   obtain ⟨he, _, _, hdummy⟩ := Labels.addLabelNodes_metadata hlabels
@@ -1740,7 +1741,7 @@ def ComponentFacts (inp : Input) (o : Options) : Prop :=
       (FrameClearance run.proper run.layers run.xs →
         CoordFacts run.proper run.layers run.xs run.ys run.top run.routing
           (min P.nodeGap P.clusterPad)
-          (CoordsImpl.rankGapAt P.rankGap run.proper run.layers) P.slot)
+          (routedRankGap P run.proper run.layers run.routing) P.slot)
 
 theorem layout_component_facts {inp : Input} {o : Options} {res : FamilyResult}
     (h : layout inp o = .ok res) : ComponentFacts inp o := by
@@ -3563,7 +3564,7 @@ theorem coordPhases_coordFacts {P : PipelineImpl.Params} (hP : P.Valid) {p : Pro
     (hnf : ∀ v, ¬ RouteImpl.IsFrame p v)
     (hx : crossCoordsWith P.nodeGap p layers = .ok xs) (hr : route p layers xs = .ok r)
     (hy : rankCoordsWith P.rankGap P.slot p layers (r.gaps.map (·.slots)) = .ok (ys, top)) :
-    CoordFacts p layers xs ys top r P.nodeGap (CoordsImpl.rankGapAt P.rankGap p layers) P.slot :=
+    CoordFacts p layers xs ys top r P.nodeGap (PipelineImpl.routedRankGap P p layers r) P.slot :=
   PipelineImpl.coordFacts_of_pipeline hP hnf hx hr hy
 
 theorem layoutFamily_component_facts {inp : Input} {o : Options} {res : FamilyResult}

@@ -604,13 +604,38 @@ mod sizing_tests {
                 "{profile:?}: inner {inner:?} shares no rank with its peer {peer:?}"
             );
             if profile == crate::Profile::Cell {
-                let rect = |x, y, w, h| Rect { x, y, w, h };
-                assert_eq!(outer, rect(1, 1, 41, 31));
-                assert_eq!(inner, rect(10, 8, 31, 5));
-                assert_eq!(nested_rect(&scene, "b1")?, rect(16, 9, 6, 3));
-                assert_eq!(peer, rect(2, 9, 6, 3));
+                check_nested_cell_ranks(&scene, outer, inner, peer)?;
             }
         }
+        Ok(())
+    }
+
+    fn check_nested_cell_ranks(
+        scene: &Scene,
+        outer: Rect,
+        inner: Rect,
+        peer: Rect,
+    ) -> Result<(), NestedError> {
+        let (margin, pad, node_gap, rank_gap) = (1, 1, 2, 3);
+        let (node_w, node_h) = (2 + 2 * (1 + 1), 1 + 2);
+        assert_eq!((outer.x, outer.y), (margin, margin));
+        assert_eq!(outer.h, 4 * node_h + inner.h + 4 * rank_gap);
+        assert_eq!((peer.x, peer.y), (outer.x + pad, inner.y + pad));
+        assert_eq!((peer.w, peer.h), (node_w, node_h));
+        assert_eq!(inner.x, peer.x + node_w + node_gap);
+        assert_eq!(inner.x + inner.w + pad, outer.x + outer.w);
+        assert_eq!(inner.y, outer.y + node_h + rank_gap);
+        assert_eq!(inner.h, node_h + 2 * pad);
+        let leading_title = nested_rect(scene, "inner.label")?;
+        assert_eq!((leading_title.x, leading_title.w), (inner.x + pad, 5));
+        let mut x = leading_title.x + leading_title.w;
+        for id in ["b1", "b2", "b3"] {
+            let child = nested_rect(scene, id)?;
+            assert_eq!((child.x, child.y), (x, peer.y), "{id}");
+            assert_eq!((child.w, child.h), (node_w, node_h), "{id}");
+            x += node_w + rank_gap;
+        }
+        assert_eq!(x - rank_gap + pad, inner.x + inner.w);
         Ok(())
     }
 

@@ -64,9 +64,8 @@ private theorem componentRunX_forward_turn_gap
   have hk := (RouteImpl.route_segment_facts hb hi).1
   have hstep := componentRunGen_rank_step_lower (runHooksShift_exact P exactIds inp cg labels)
     hrunG hk
-  obtain ⟨_, hgap, hslot, hhalf⟩ := hP
-  exact RouteImpl.forward_mid_bounds hr hslot
-    (CoordsImpl.half_slot_le_rankGapAt hgap hhalf run.proper run.layers _)
+  exact RouteImpl.forward_mid_bounds hr hP.2.2.1
+    (half_slot_le_routedRankGap hP run.proper run.layers run.lanes.routing _)
     hi hrev hne hstep
 
 /-- A one-edge forward route misses the open interior of either plain endpoint frame.
@@ -305,9 +304,8 @@ theorem componentRunX_reverse_direct_attached_frame_miss
       cg labels orderOptions = .ok run := by
     rw [← componentRunX_eq_gen]
     exact hrun
-  obtain ⟨_, hgap, hslot, hhalf⟩ := hP
-  have hmids := RouteImpl.laneRun_mid_bounds hr hslot
-    (CoordsImpl.half_slot_le_rankGapAt hgap hhalf run.proper run.layers)
+  have hmids := RouteImpl.laneRun_mid_bounds hr hP.2.2.1
+    (half_slot_le_routedRankGap hP run.proper run.layers run.lanes.routing)
     (fun _ hk => componentRunGen_rank_step_lower (runHooksShift_exact P exactIds inp cg labels)
       hrunG hk) hmem
   rw [hsg, htg] at hmids

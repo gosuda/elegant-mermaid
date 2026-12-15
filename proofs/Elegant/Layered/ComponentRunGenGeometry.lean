@@ -596,7 +596,7 @@ theorem componentRunGen_rank_step_lower
     (hrun : componentRunGen P sizeHook reserveHook exactOut cg labels orderOptions = .ok run)
     {k : Nat} (hk : k + 1 < run.layers.length) :
     run.top.getD k 0 + (run.layers.map (RouteImpl.layerHeight run.proper)).getD k 0 +
-      CoordsImpl.rankGapAt P.rankGap run.proper run.layers k +
+      routedRankGap P run.proper run.layers run.lanes.routing k +
       P.slot * (run.lanes.routing.gaps.getD k default).slots ≤ run.top.getD (k + 1) 0 := by
   obtain ⟨ranks, p0, labeled, q0, y_pre, top_pre, ys_pre, hn, hl, hcoord, hord, hcross,
     hproxy, hdrop, hroute, hrouting, hry, hyspre, hres, hcy, hroutes, hexact⟩ :=
@@ -642,10 +642,10 @@ theorem componentRunGen_rank_step_lower
   have hmap : run.layers.map (RouteImpl.layerHeight run.proper) =
       run.layers.map (CoordsImpl.layerHeight run.coordinateProper) := by
     exact List.map_congr_left (fun l _ => hLH l)
-  have hRG : CoordsImpl.rankGapAt P.rankGap run.proper run.layers k =
-      CoordsImpl.rankGapAt P.rankGap run.coordinateProper run.layers k := by
-    rw [← hdrop]
-    exact rankGapAt_proxy hproxy _ _ _
+  have hRG : routedRankGap P run.proper run.layers run.lanes.routing k =
+      CoordsImpl.rankGapAt P.rankGap run.coordinateProper run.layers k
+        (P.slot * (run.lanes.routing.gaps.getD k default).slots) := by
+    rw [routedRankGap, ← hdrop, rankGapAt_proxy hproxy]
   rw [hmap, hRG, htop k (by omega), htop (k + 1) (by omega)]
   omega
 

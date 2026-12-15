@@ -3577,46 +3577,57 @@ def labelOnlyRank (nodes : Array ProperNode) (layer : List Nat) : Bool :=
     (nodes[v]?.map (fun n => n.label || n.dummy)).getD false) &&
     layer.any (fun v => (nodes[v]?.map (·.label)).getD false)
 
+def rankGapResidual (rankGap slotSpace : Int) (besideLabel : Bool) : Int :=
+  let half := Int.fdiv (rankGap + 1) 2
+  let base := if besideLabel then half else rankGap
+  max half (base - slotSpace)
+
 def rankStepsFrom (rankGap slot : Int) : List Bool → List Int → List Int
   | _, [] => []
   | flags, s :: ss =>
-    let gap := if flags.headD false || flags.tail.headD false then
-      Int.fdiv (rankGap + 1) 2 else rankGap
-    (gap + slot * s) :: rankStepsFrom rankGap slot flags.tail ss
+    let slotSpace := slot * s
+    let gap := rankGapResidual rankGap slotSpace (flags.headD false || flags.tail.headD false)
+    (gap + slotSpace) :: rankStepsFrom rankGap slot flags.tail ss
 
 def rankSteps (rankGap slot : Int) (p : Proper) (layers : List (List Nat))
     (slots : List Int) : List Int :=
   let nodes := p.nodes.toArray
   rankStepsFrom rankGap slot (layers.map (labelOnlyRank nodes)) slots
 
-def rankGapAt (rankGap : Int) (p : Proper) (layers : List (List Nat)) (k : Nat) : Int :=
-  if (layers.map (labelOnlyRank p.nodes.toArray)).getD k false ||
-      (layers.map (labelOnlyRank p.nodes.toArray)).getD (k + 1) false then
-    Int.fdiv (rankGap + 1) 2 else rankGap
+def rankGapAt (rankGap : Int) (p : Proper) (layers : List (List Nat)) (k : Nat)
+    (slotSpace : Int) : Int :=
+  let flags := layers.map (labelOnlyRank p.nodes.toArray)
+  rankGapResidual rankGap slotSpace (flags.getD k false || flags.getD (k + 1) false)
+
+theorem half_le_rankGapAt (rankGap : Int) (p : Proper) (layers : List (List Nat))
+    (k : Nat) (slotSpace : Int) :
+    Int.fdiv (rankGap + 1) 2 ≤ rankGapAt rankGap p layers k slotSpace :=
+  Int.le_max_left _ _
 
 theorem rankGapAt_nonneg {rankGap : Int} (hg : 0 ≤ rankGap)
-    (p : Proper) (layers : List (List Nat)) (k : Nat) :
-    0 ≤ rankGapAt rankGap p layers k := by
-  unfold rankGapAt
-  split
-  · exact Int.fdiv_nonneg (by omega) (by omega)
-  · exact hg
+    (p : Proper) (layers : List (List Nat)) (k : Nat) (slotSpace : Int) :
+    0 ≤ rankGapAt rankGap p layers k slotSpace :=
+  Int.le_trans (Int.fdiv_nonneg (by omega) (by decide))
+    (half_le_rankGapAt rankGap p layers k slotSpace)
 
-theorem half_slot_le_rankGapAt {rankGap slot : Int} (hg : 1 ≤ rankGap)
+theorem rankGapAt_pos {rankGap : Int} (hg : 1 ≤ rankGap)
+    (p : Proper) (layers : List (List Nat)) (k : Nat) (slotSpace : Int) :
+    0 < rankGapAt rankGap p layers k slotSpace := by
+  have h := half_le_rankGapAt rankGap p layers k slotSpace
+  rw [Int.fdiv_eq_ediv_of_nonneg _ (by decide : (0 : Int) ≤ 2)] at h
+  omega
+
+theorem half_slot_le_rankGapAt {rankGap slot : Int}
     (hh : Int.fdiv slot 2 < Int.fdiv (rankGap + 1) 2)
-    (p : Proper) (layers : List (List Nat)) (k : Nat) :
-    Int.fdiv slot 2 ≤ rankGapAt rankGap p layers k := by
-  have hd : Int.fdiv (rankGap + 1) 2 ≤ rankGap := by
-    simp only [Int.fdiv_eq_ediv_of_nonneg _ (show (0 : Int) ≤ 2 by decide)]
-    omega
-  unfold rankGapAt
-  split <;> omega
+    (p : Proper) (layers : List (List Nat)) (k : Nat) (slotSpace : Int) :
+    Int.fdiv slot 2 ≤ rankGapAt rankGap p layers k slotSpace :=
+  Int.le_trans (Int.le_of_lt hh) (half_le_rankGapAt rankGap p layers k slotSpace)
 
 theorem rankStepsFrom_getD (rankGap slot : Int) (flags : List Bool)
     (slots : List Int) (k : Nat) (hk : k < slots.length) :
     (rankStepsFrom rankGap slot flags slots).getD k 0 =
-      (if flags.getD k false || flags.getD (k + 1) false then
-        Int.fdiv (rankGap + 1) 2 else rankGap) + slot * slots.getD k 0 := by
+      rankGapResidual rankGap (slot * slots.getD k 0)
+        (flags.getD k false || flags.getD (k + 1) false) + slot * slots.getD k 0 := by
   induction slots generalizing flags k with
   | nil => simp at hk
   | cons s ss ih =>
@@ -3632,8 +3643,17 @@ theorem rankStepsFrom_getD (rankGap slot : Int) (flags : List Bool)
 theorem rankSteps_getD (rankGap slot : Int) (p : Proper) (layers : List (List Nat))
     (slots : List Int) (k : Nat) (hk : k < slots.length) :
     (rankSteps rankGap slot p layers slots).getD k 0 =
-      rankGapAt rankGap p layers k + slot * slots.getD k 0 := by
+      rankGapAt rankGap p layers k (slot * slots.getD k 0) + slot * slots.getD k 0 := by
   exact rankStepsFrom_getD rankGap slot _ slots k hk
+
+theorem rankSteps_ge_base (rankGap slot : Int) (p : Proper) (layers : List (List Nat))
+    (slots : List Int) (k : Nat) (hk : k < slots.length) :
+    let flags := layers.map (labelOnlyRank p.nodes.toArray)
+    (if flags.getD k false || flags.getD (k + 1) false then
+      Int.fdiv (rankGap + 1) 2 else rankGap) ≤ (rankSteps rankGap slot p layers slots).getD k 0 := by
+  rw [rankSteps_getD rankGap slot p layers slots k hk]
+  dsimp only [rankGapAt, rankGapResidual]
+  omega
 
 theorem rankStepsFrom_length (rankGap slot : Int) (flags : List Bool) (slots : List Int) :
     (rankStepsFrom rankGap slot flags slots).length = slots.length := by
@@ -3658,7 +3678,7 @@ theorem rankStepsFrom_nonneg {rankGap slot : Int} (hg : 0 ≤ rankGap) (hs : 0 �
       have hm := Int.mul_nonneg hs (hn a (by simp))
       have hd := Int.fdiv_nonneg (show 0 ≤ rankGap + 1 by omega)
         (show (0 : Int) ≤ 2 by omega)
-      split <;> omega
+      exact Int.add_nonneg (Int.le_trans hd (Int.le_max_left _ _)) hm
     · exact ih flags.tail (fun a ha => hn a (by simp [ha])) s h
 
 theorem rankSteps_nonneg {rankGap slot : Int} (hg : 0 ≤ rankGap) (hs : 0 ≤ slot)
