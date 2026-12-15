@@ -997,7 +997,7 @@ flowchart LR
 </pre>
 ```
 
-The script also renders blocks that the page adds later, and renders a block again when its text changes. A block with an error shows its diagnostics in place of the diagram. The default theme follows the light or dark setting of the reader. Set options on the block, its enclosing `pre`, or the script tag, in that order of precedence. Options include `data-emd-theme`, `data-emd-format="text"`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width`. With `data-emd-worker="false"` on the script tag, the engine runs on the main thread instead of in a Web Worker. The [live example](https://gosuda.github.io/elegant-mermaid/live) shows each case.
+The script also renders blocks that the page adds later, and renders a block again when its text changes. A block with an error shows its diagnostics in place of the diagram. The default theme follows the light or dark setting of the reader. The script checks each option on the block first, then on the script tag. For a `code.language-mermaid` block that is the only element in a `pre`, it checks the parent `pre` between those two steps. Options include `data-emd-theme`, `data-emd-format="text"`, `data-emd-charset`, `data-emd-background`, and `data-emd-max-width`. With `data-emd-worker="false"` on the script tag, the engine runs on the main thread instead of in a Web Worker. The [live example](https://gosuda.github.io/elegant-mermaid/live) shows each case.
 
 To call the engine from your own code, import the ES module from the same folder:
 

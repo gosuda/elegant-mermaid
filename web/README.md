@@ -29,7 +29,7 @@ The script:
 
 ### Options
 
-Put an option on a block, on the `pre` that holds a `code` block, or on the script tag for every block. The first value in that order applies.
+Set an option on a block to override the script tag. If a `code` block is the only element in its parent `pre`, the script checks `code`, then `pre`, then the script tag. The first value applies.
 
 | Attribute | Values | Default |
 | --- | --- | --- |
