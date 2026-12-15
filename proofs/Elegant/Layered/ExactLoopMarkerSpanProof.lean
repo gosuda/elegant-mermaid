@@ -37,27 +37,7 @@ open CoordsImpl
 private theorem cross_centers_nonneg {gap pad : Int} {p : Proper}
     {layers : List (List Nat)} {xs : List Int}
     (hcross : crossCoordsClusterWith gap pad p layers = .ok xs) (v : Nat) :
-    0 ≤ xs.getD v 0 := by
-  obtain ⟨_, _, hempty | ⟨y0, y1, y2, y3, h0, h1, h2, h3, hbalance⟩⟩ :=
-    Elegant.Layered.crossCoordsClusterWith_ok hcross
-  · rw [hempty.2]
-    exact Int.le_refl 0
-  · rw [balance_ok hbalance]
-    by_cases hv : v < p.nodes.length
-    · rw [balanceValues_getD _ _ _ _ _ hv]
-      have h0' := fbs_cluster_pass_nonneg h0
-      have h1' := fbs_cluster_pass_nonneg h1
-      have h2' := fbs_cluster_pass_nonneg h2
-      have h3' := fbs_cluster_pass_nonneg h3
-      obtain ⟨o0, o1, o2, o3⟩ := fbs_balanceOffsets_nonneg y0 y1 y2 y3
-      exact fbs_bal4_nonneg (by have := h0'.2 v (by rw [h0'.1]; exact hv); omega)
-        (by have := h1'.2 v (by rw [h1'.1]; exact hv); omega)
-        (by have := h2'.2 v (by rw [h2'.1]; exact hv); omega)
-        (by have := h3'.2 v (by rw [h3'.1]; exact hv); omega)
-    · have hlen : (balanceValues p.nodes.length y0 y1 y2 y3).length = p.nodes.length := by
-        simp [balanceValues]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      exact Int.le_refl 0
+    0 ≤ xs.getD v 0 := fbs_crossCenters_nonneg hcross v
 
 theorem xleg_rightMarker_edge_nonneg {P : Params} {exact : List Nat} {cg : Graph}
     {labels : List MeasuredLabel} {orderOptions : OrderOptions} {run : Run}

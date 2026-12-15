@@ -1,11 +1,10 @@
 use super::{
     LayoutError,
-    coords::{heights, narrow, params, positions},
+    coords::{centered, heights, narrow, params, positions},
     graph::Proper,
 };
 use crate::geom::{Point, Rect};
-use crate::layout::input::Box as InputBox;
-use crate::scene::BoxRole;
+use crate::layout::input::Input;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoutingSegment {
     pub tail: usize,
@@ -45,7 +44,7 @@ pub(super) struct RouteInput<'a> {
     pub proper: &'a Proper,
     pub layers: &'a [Vec<usize>],
     pub x: &'a [i32],
-    pub state_boxes: &'a [InputBox],
+    pub model: Option<&'a Input>,
 }
 
 fn assign_ports(
@@ -86,13 +85,7 @@ fn assign_ports(
         && node.node.h > 0
         && p.nodes[n].label
     {
-        if let Ok(decl) = usize::try_from(node.node.decl)
-            && let Some(b) = input.state_boxes.get(decl)
-            && matches!(
-                (b.role, b.shape.as_str()),
-                (BoxRole::Node, "choice" | "sm-circ" | "fr-circ")
-            )
-        {
+        if input.model.is_some_and(|model| centered(model, node)) {
             return fixed_port(i64::from(x[v]));
         }
         let anchor = left_edge(n);
@@ -322,7 +315,7 @@ pub fn route_selected(
             proper: p,
             layers,
             x,
-            state_boxes: &[],
+            model: None,
         },
         reversed,
     )

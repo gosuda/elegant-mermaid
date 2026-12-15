@@ -10,7 +10,7 @@ pub(super) struct EndpointRouting<'a> {
     pub graph: &'a Graph,
     pub input: &'a Input,
     pub boxes: &'a [Rect],
-    pub labels: &'a [(usize, Rect)],
+    pub labels: &'a [Rect],
     pub regions: &'a super::super::regions::ComponentSets,
 }
 
@@ -19,9 +19,7 @@ impl EndpointRouting<'_> {
         let from = self.boxes[edge.tail];
         let to = self.boxes[edge.head];
         let mut obstacles = self.exclusive_obstacles(edge);
-        for (_, rect) in self.labels {
-            obstacles.push(text_obstacle(*rect, self.input.profile)?);
-        }
+        obstacles.extend_from_slice(self.labels);
         let starts = ports(from)?;
         let ends = ports(to)?;
         let grid = VisibilityGrid::new(&obstacles, &starts, &ends, self.region_frame(edge)?)?;
@@ -36,7 +34,7 @@ impl EndpointRouting<'_> {
         bound: Rect,
     ) -> Result<Vec<Point>, LayoutError> {
         let mut obstacles = self.exclusive_obstacles(edge);
-        obstacles.extend(self.labels.iter().map(|(_, rect)| *rect));
+        obstacles.extend_from_slice(self.labels);
         let starts = ports(self.boxes[edge.tail])?;
         let ends = ports(self.boxes[edge.head])?;
         let source = forced_port(&starts, from)?;
@@ -128,13 +126,11 @@ impl EndpointRouting<'_> {
     }
 }
 
-fn text_obstacle(rect: Rect, profile: Profile) -> Result<Rect, LayoutError> {
-    if profile != Profile::Cell || rect.w == 0 || rect.h == 0 {
+pub(super) fn text_obstacle(rect: Rect, gap: i32) -> Result<Rect, LayoutError> {
+    if gap == 0 || rect.w == 0 || rect.h == 0 {
         return Ok(rect);
     }
-    // Visibility edges may lie on an obstacle boundary. Keep that boundary
-    // outside the occupied text cells.
-    crate::geom::inflate(rect, 1)
+    crate::geom::inflate(rect, gap)
 }
 
 fn forced_port(

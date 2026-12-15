@@ -205,29 +205,29 @@ theorem expandedTextRect_contains_closed {rect : Rect} {point : Point}
   omega
 
 def attachmentTextObstacle (profile : Profile) (rect : Rect) : Except LayoutError Rect :=
-  if profile == .vector || rect.w == 0 || rect.h == 0 then pure rect
-  else
-    let expanded := expandedTextRect rect
-    if expanded.w < 0 ∨ expanded.h < 0 then throw .domain
-    else if InI32 expanded.x ∧ InI32 expanded.y ∧ InI32 expanded.w ∧
-        InI32 expanded.h ∧ InI32 (expanded.x + expanded.w) ∧
-        InI32 (expanded.y + expanded.h) then pure expanded
-    else throw .overflow
+  if rect.w == 0 || rect.h == 0 then pure rect
+  else rect.inflate (labelGutter (LayoutConst.slot.get profile))
+
+theorem attachmentTextObstacle_gap {profile : Profile} {rect obstacle : Rect}
+    (hw : rect.w ≠ 0) (hh : rect.h ≠ 0)
+    (h : attachmentTextObstacle profile rect = .ok obstacle) :
+    obstacle = rect.inflateRaw (labelGutter (LayoutConst.slot.get profile)) := by
+  simp [attachmentTextObstacle, hw, hh] at h
+  exact (Rect.inflate_ok h).2.1
 
 theorem attachmentTextObstacle_cell {rect obstacle : Rect} (hw : rect.w ≠ 0)
     (hh : rect.h ≠ 0) (h : attachmentTextObstacle .cell rect = .ok obstacle) :
     obstacle = expandedTextRect rect := by
-  have skip : (Profile.cell == .vector || rect.w == 0 || rect.h == 0) = false := by
-    simp [hw, hh]
-  simp only [attachmentTextObstacle, skip, Bool.false_eq_true, ↓reduceIte] at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-      rfl
-    · cases h
+  rw [attachmentTextObstacle_gap hw hh h]
+  rfl
 
-#guard (attachmentTextObstacle .vector ⟨3, 4, 5, 1⟩).toOption = some ⟨3, 4, 5, 1⟩
+theorem attachmentTextObstacle_vector {rect obstacle : Rect} (hw : rect.w ≠ 0)
+    (hh : rect.h ≠ 0) (h : attachmentTextObstacle .vector rect = .ok obstacle) :
+    obstacle = rect.inflateRaw (4 * 64) := by
+  rw [attachmentTextObstacle_gap hw hh h]
+  rfl
+
+#guard (attachmentTextObstacle .vector ⟨3, 4, 5, 1⟩).toOption = some ⟨-253, -252, 517, 513⟩
 #guard (attachmentTextObstacle .cell ⟨3, 4, 5, 1⟩).toOption = some ⟨2, 3, 7, 3⟩
 #guard (attachmentTextObstacle .cell ⟨3, 4, 0, 1⟩).toOption = some ⟨3, 4, 0, 1⟩
 #guard match attachmentTextObstacle .cell ⟨I32_MIN, 0, 1, 1⟩ with

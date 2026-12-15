@@ -96,9 +96,7 @@ func DefaultParams(profile scene.Profile) (Params, error) {
 	if p.Slot <= 0 || p.PivotFactor <= 0 {
 		return Params{}, fmt.Errorf("layered: constants of profile %q are missing: %w", profile, ErrGraph)
 	}
-	if profile == scene.ProfileCell {
-		p.LabelGutter = p.Slot
-	}
+	p.LabelGutter = max(1, p.Slot/3)
 	return p, nil
 }
 

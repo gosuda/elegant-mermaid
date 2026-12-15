@@ -410,7 +410,14 @@ func CrossCoords(p *Proper, layers [][]int32) ([]int32, error) {
 			return nil, err
 		}
 	}
-	return balanceCoordinates(passes)
+	out, err := balanceCoordinates(passes)
+	if err != nil {
+		return nil, err
+	}
+	if err := shiftTrailingLabels(p, layers, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func balanceCoordinates(passes [4][]int64) ([]int32, error) {

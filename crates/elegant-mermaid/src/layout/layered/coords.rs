@@ -1,8 +1,10 @@
 use super::{
     LayoutError,
-    graph::{Params, Proper, ProperEdge},
+    graph::{Graph, Params, Proper, ProperEdge, ProperNode},
     route::Routing,
 };
+use crate::layout::input::Input;
+use crate::scene::{BoxRole, Profile};
 
 pub(crate) fn narrow(n: i64) -> Result<i32, LayoutError> {
     i32::try_from(n).map_err(|_| LayoutError::Overflow)
@@ -311,6 +313,76 @@ fn conflicts(p: &Proper, pos: &[usize]) -> Vec<bool> {
         })
         .collect()
 }
+pub(super) struct LabelRails<'a> {
+    pub(super) source: &'a Proper,
+    pub(super) semantic: &'a Graph,
+    pub(super) input: &'a Input,
+}
+pub(super) fn centered(input: &Input, node: &ProperNode) -> bool {
+    let Some(b) = usize::try_from(node.node.decl)
+        .ok()
+        .and_then(|i| input.boxes.get(i))
+    else {
+        return false;
+    };
+    b.role == BoxRole::Node
+        && matches!(
+            (input.kind, input.profile, b.shape.as_str()),
+            ("state", _, "choice" | "sm-circ" | "fr-circ")
+                | (
+                    "usecase",
+                    Profile::Vector,
+                    "usecaseEllipse" | "usecaseBusiness"
+                )
+        )
+}
+impl LabelRails<'_> {
+    pub(super) fn shift_label_rails(
+        &self,
+        layers: &[Vec<usize>],
+        x: &mut [i32],
+    ) -> Result<(), LayoutError> {
+        let half = i64::from(self.semantic.params.slot) / 6;
+        if half == 0 {
+            return Ok(());
+        }
+        for &v in layers.iter().filter_map(|layer| layer.last()) {
+            let node = &self.source.nodes[v];
+            if !node.label {
+                continue;
+            }
+            let edge = usize::try_from(node.edge).map_err(|_| LayoutError::Domain)?;
+            let semantic_edge = self.semantic.edges.get(edge).ok_or(LayoutError::Domain)?;
+            if semantic_edge.reversed {
+                continue;
+            }
+            let mut shifted = add(i64::from(x[v]), half)?;
+            if let Some(chain) = self.source.chains.get(edge)
+                && chain.len() == 3
+                && chain[1] == v
+                && x[chain[0]] == x[v]
+                && x[chain[2]] == x[v]
+            {
+                let (a, c) = (chain[0], chain[2]);
+                let reach = |n: usize| -> i64 {
+                    if centered(self.input, &self.source.nodes[n]) {
+                        0
+                    } else {
+                        let w = i64::from(self.source.nodes[n].node.w);
+                        (w / 2 - (w / 8).max(1)).max(0)
+                    }
+                };
+                let rail = sub(
+                    add(i64::from(x[v]), i64::from(self.source.nodes[v].node.w) / 2)?,
+                    reach(a).min(reach(c)),
+                )?;
+                shifted = shifted.max(rail);
+            }
+            x[v] = narrow(shifted)?;
+        }
+        Ok(())
+    }
+}
 pub fn cross_coords(p: &Proper, layers: &[Vec<usize>]) -> Result<Vec<i32>, LayoutError> {
     cross_coords_compound(p, layers, &[])
 }
@@ -338,10 +410,12 @@ pub fn cross_coords_compound(
 pub(super) fn cross_coords_regions(
     layers: &mut [Vec<usize>],
     context: super::regions::CoordinateInput<'_>,
+    rails: &LabelRails<'_>,
 ) -> Result<super::regions::Placement, LayoutError> {
     let tree = super::regions::CrossTree::new(&context)?;
     tree.pin(&context, layers)?;
-    let desired = cross_coords_compound(context.proper, layers, context.paths)?;
+    let mut desired = cross_coords_compound(context.proper, layers, context.paths)?;
+    rails.shift_label_rails(layers, &mut desired)?;
     super::regions::Placement::solve(context, desired, tree)
 }
 fn balance(mut passes: Vec<Vec<i64>>) -> Result<Vec<i32>, LayoutError> {

@@ -19,8 +19,7 @@ This module lands the coordinate-phase half of that obligation over the actual
   pass output (`Done` through `placeRoots_spec`).
 * `cluster_pass_block_x_eq` — the same for the cluster-separated passes of
   `crossClusterPasses`.
-* `balance_block_x_eq` — `balance` is pointwise, so four pass arrays that agree on the
-  chain give a balanced output that agrees on the chain.
+* `balance_block_x_eq` — four passes that agree on a border chain give equal final coordinates, because label placement leaves the borders fixed.
 * `BorderChainBlock` — the alignment-pick obligation of layered-107 that remains at the
   pipeline level: the border chain of one cluster is a single alignment block of each of
   the four passes.
@@ -31,13 +30,6 @@ This module lands the coordinate-phase half of that obligation over the actual
 namespace Elegant
 namespace Layered
 open Elegant.Layered.CoordsImpl
-
-theorem borderEnv_rangeMapList {n : Nat} (f : Nat → Int) {i : Nat} (hi : i < n) :
-    ((List.range n).map f)[i]! = f i := by
-  have hl : ((List.range n).map f).length = n := by simp
-  have hs : i < ((List.range n).map f).length := by rw [hl]; exact hi
-  rw [getElem!_pos (List.map f (List.range n)) i hs, List.getElem_map,
-    List.getElem_range (by simpa using hi)]
 
 theorem borderEnv_getD_of_get? {α : Type} [Inhabited α] {l : List α} {i : Nat} {x : α}
     (h : l[i]? = some x) : l.getD i default = x := by
@@ -185,44 +177,33 @@ theorem crossCoordsClusterWith_ok {ng cp : Int} {p : Proper} {layers : List (Lis
             (typeOneConflicts (borderAlignment p layers) pos) 2 = .ok x2 ∧
           clusterPass ng cp (borderAlignment p layers) layers
             (typeOneConflicts (borderAlignment p layers) pos) 3 = .ok x3 ∧
-          balance p.nodes.length x0 x1 x2 x3 = .ok xs) := by
-  unfold crossCoordsClusterWith at h
-  dsimp only at h
-  split at h
-  · next h0 =>
-    split at h
-    · simp at h
-    · next pos hpos =>
-      split at h
-      · simp at h
-      · simp only [Except.ok.injEq] at h
-        exact ⟨pos, hpos, Or.inl ⟨h0, h.symm⟩⟩
-  · split at h
-    · simp at h
-    · next x0 x1 x2 x3 hp =>
-      obtain ⟨pos, hpos, _, _, hp0, hp1, hp2, hp3⟩ :=
-        clusterPass_ok_of_crossClusterPasses (p := borderAlignment p layers) hp
-      exact ⟨pos, hpos, Or.inr ⟨x0, x1, x2, x3, hp0, hp1, hp2, hp3, h⟩⟩
+          xs = biasRails p layers (balanceValues p.nodes.length x0 x1 x2 x3)) := by
+  obtain ⟨_, _, _, _, hcase⟩ := crossCoordsClusterWith_spec h
+  rcases hcase with ⟨h0, hxs⟩ | ⟨x0, x1, x2, x3, hp, hxs⟩
+  · unfold crossCoordsClusterWith at h
+    dsimp only at h
+    rw [ite_eq_left h0] at h
+    cases hc : checkLayers (borderAlignment p layers) layers with
+    | error err => simp [hc] at h
+    | ok pos => exact ⟨pos, rfl, Or.inl ⟨h0, hxs⟩⟩
+  · obtain ⟨pos, hpos, _, _, hp0, hp1, hp2, hp3⟩ :=
+      clusterPass_ok_of_crossClusterPasses (p := borderAlignment p layers) hp
+    exact ⟨pos, hpos, Or.inr ⟨x0, x1, x2, x3, hp0, hp1, hp2, hp3, hxs⟩⟩
 
-/-- `balance` of step C4 is pointwise: if the four pass arrays agree pairwise at indices
-`i` and `j`, the balanced output agrees there too. -/
-theorem balance_block_x_eq {n : Nat} {x0 x1 x2 x3 : Array Int} {xs : List Int}
-    (h : balance n x0 x1 x2 x3 = .ok xs)
-    {i j : Nat} (hi : i < n) (hj : j < n)
+theorem balance_block_x_eq {p : Proper} {layers : List (List Nat)}
+    {x0 x1 x2 x3 : Array Int} {xs : List Int}
+    (h : xs = biasRails p layers (balanceValues p.nodes.length x0 x1 x2 x3))
+    {i j : Nat} {a b : ProperNode}
+    (ha : p.nodes[i]? = some a) (hb : p.nodes[j]? = some b)
+    (hba : a.node.border ≠ 0) (hbb : b.node.border ≠ 0)
     (h0 : x0[i]! = x0[j]!) (h1 : x1[i]! = x1[j]!)
     (h2 : x2[i]! = x2[j]!) (h3 : x3[i]! = x3[j]!) :
-    xs[i]! = xs[j]! := by
-  unfold balance at h
-  dsimp only at h
-  split at h
-  · exact absurd h (by simp)
-  · split at h
-    · exact absurd h (by simp)
-    · simp only [Except.ok.injEq] at h
-      obtain rfl := h
-      unfold balanceValues
-      dsimp only
-      rw [borderEnv_rangeMapList _ hi, borderEnv_rangeMapList _ hj, h0, h1, h2, h3]
+    xs.getD i 0 = xs.getD j 0 := by
+  have hi := (List.getElem?_eq_some_iff.mp ha).1
+  have hj := (List.getElem?_eq_some_iff.mp hb).1
+  rw [h, biasRails_border ha hba, biasRails_border hb hbb,
+    balanceValues_getD _ _ _ _ _ hi, balanceValues_getD _ _ _ _ _ hj,
+    h0, h1, h2, h3]
 
 /-- The border chain `chain` of one cluster is a single alignment block of pass `k`:
 some chain node is the block root, the root lies on a pass layer, and every chain node
@@ -243,11 +224,15 @@ border chain of one cluster into a single block, the balanced output of
 theorem border_chain_straight {ng cp : Int} {p : Proper}
     {layers : List (List Nat)} {xs : List Int} {chain : List Nat}
     (h : crossCoordsClusterWith ng cp p layers = .ok xs)
-    (hchain : ∀ v ∈ chain, v < p.nodes.length)
+    (hmarker : ∀ v ∈ chain, ∃ nd, p.nodes[v]? = some nd ∧ nd.node.border ≠ 0)
     (hblock : ∀ pos : Array Nat, checkLayers (borderAlignment p layers) layers = .ok pos →
       ∀ k < 4, BorderChainBlock ng cp (borderAlignment p layers) layers
         (typeOneConflicts (borderAlignment p layers) pos) k chain) :
     ∀ v ∈ chain, ∀ w ∈ chain, xs[v]! = xs[w]! := by
+  have hchain : ∀ v ∈ chain, v < p.nodes.length := by
+    intro v hv
+    obtain ⟨_, hn, _⟩ := hmarker v hv
+    exact (List.getElem?_eq_some_iff.mp hn).1
   obtain ⟨pos, hcl, hcase⟩ := crossCoordsClusterWith_ok h
   rcases hcase with ⟨h0, _⟩ | ⟨x0, x1, x2, x3, hp0, hp1, hp2, hp3, hbal⟩
   · intro v hv w _
@@ -269,7 +254,12 @@ theorem border_chain_straight {ng cp : Int} {p : Proper}
     have q1 := hpass 1 (by omega) x1 hp1 v hv w hw
     have q2 := hpass 2 (by omega) x2 hp2 v hv w hw
     have q3 := hpass 3 (by omega) x3 hp3 v hv w hw
-    exact balance_block_x_eq hbal (hchain v hv) (hchain w hw) q0 q1 q2 q3
+    obtain ⟨_, ha, hba⟩ := hmarker v hv
+    obtain ⟨_, hb, hbb⟩ := hmarker w hw
+    have he := balance_block_x_eq hbal ha hb hba hbb q0 q1 q2 q3
+    rw [List.getElem!_eq_getElem?_getD, List.getElem!_eq_getElem?_getD]
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD] at he
+    exact he
 
 end Layered
 end Elegant

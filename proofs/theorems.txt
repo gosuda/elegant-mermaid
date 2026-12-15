@@ -293,6 +293,8 @@ Elegant.Kinds.StateRegions.separatorSegment_contained
 Elegant.Kinds.StateRegions.separatorSegment_title_clearance
 Elegant.Layered.PipelineImpl.expandedTextRect_contains_closed
 Elegant.Layered.PipelineImpl.attachmentTextObstacle_cell
+Elegant.Layered.PipelineImpl.attachmentTextObstacle_gap
+Elegant.Layered.PipelineImpl.attachmentTextObstacle_vector
 Elegant.Layered.LaneBands.bumpedStrip_bounds
 Elegant.Layered.LaneBands.vacantStrip_spec
 Elegant.Layered.LaneBands.vacantLabelStrip_preserves_and_clears
@@ -2846,4 +2848,6 @@ Elegant.Layered.PipelineImpl.exactGroupFrameStrict
 Elegant.Layered.PipelineImpl.exactComponentDirectFrameStrict
 Elegant.layered_valid_of_nonstate_members
 Elegant.layered_valid_nonstate
+Elegant.Layered.CoordsImpl.biasRails_adjacent
+Elegant.Layered.CoordsImpl.biasRails_border
 Elegant.Layered.border_chain_straight

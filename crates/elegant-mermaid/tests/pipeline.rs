@@ -451,3 +451,112 @@ fn model_route_styles() {
         );
     }
 }
+
+#[test]
+fn pipeline_forward_wrapped_label_clearance_all_directions()
+-> Result<(), Box<dyn std::error::Error>> {
+    let long_label = concat!(
+        "this long edge label describes a step in the process that continues ",
+        "through several related stages and needs enough room to remain ",
+        "readable inside the diagram without overlapping neighbouring ",
+        "boxes or routes"
+    );
+    for token in ["TB", "BT", "LR", "RL"] {
+        let source = format!("flowchart {token}\nA -->|{long_label}| B\n");
+        let parsed = syntax::flowchart::parse(&source, &[]);
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "{token}: {:?}",
+            parsed.diagnostics
+        );
+        let (model, diagnostics) = model::flowchart::resolve(&source, &parsed.document);
+        assert!(diagnostics.is_empty(), "{token}: {:?}", diagnostics);
+        let input = layout::flowchart::from_flowchart(
+            &model,
+            scene::Profile::Vector,
+            scene::DumpOptions::default(),
+        );
+        let rendered = layout::families::layout(&input)?.0;
+        check_transition_faces(&rendered, token)?;
+        check_wrapped_label(&rendered, token, long_label)?;
+    }
+    Ok(())
+}
+
+fn check_transition_faces(
+    rendered: &scene::Scene,
+    direction: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let [route] = rendered.routes() else {
+        return Err("expected one labeled transition".into());
+    };
+    assert_eq!((route.from.as_str(), route.to.as_str()), ("A", "B"));
+    let node = |id: &str| {
+        rendered
+            .boxes()
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| b.rect)
+            .ok_or("missing endpoint")
+    };
+    let a = node("A")?;
+    let b = node("B")?;
+    let first = route.points.first().ok_or("missing route start")?;
+    let last = route.points.last().ok_or("missing route end")?;
+    let (from, to, start, end) = match direction {
+        "LR" => (a.x + a.w, b.x, first.x, last.x),
+        "RL" => (-a.x, -b.x - b.w, -first.x, -last.x),
+        "TB" => (a.y + a.h, b.y, first.y, last.y),
+        "BT" => (-a.y, -b.y - b.h, -first.y, -last.y),
+        _ => return Err("invalid direction".into()),
+    };
+    assert!(from < to, "{direction}: endpoint order");
+    assert_eq!((start, end), (from, to), "{direction}: endpoint contact");
+    Ok(())
+}
+
+fn check_wrapped_label(
+    rendered: &scene::Scene,
+    direction: &str,
+    text: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let route = rendered.routes().first().ok_or("missing route")?;
+    let [label] = rendered.labels() else {
+        return Err("expected exactly one label".into());
+    };
+    assert_eq!(label.owner, route.id);
+    assert_eq!(label.text, text);
+    assert!(label.lines.len() >= 2);
+    assert!(label.lines.iter().all(|line| !line.trim().is_empty()));
+    assert!(
+        label
+            .lines
+            .iter()
+            .flat_map(|line| line.split_whitespace())
+            .eq(text.split_whitespace())
+    );
+    let rect = label.rect;
+    assert!(rect.w > 0 && rect.h > 0);
+    let axes = |x, y| {
+        if matches!(direction, "LR" | "RL") {
+            (x, y)
+        } else {
+            (y, x)
+        }
+    };
+    let (lo, cross) = axes(rect.x, rect.y);
+    let (hi, _) = axes(rect.x + rect.w, rect.y + rect.h);
+    let mut alongside = false;
+    for pair in route.points.windows(2) {
+        let (a, x) = axes(pair[0].x, pair[0].y);
+        let (b, y) = axes(pair[1].x, pair[1].y);
+        if a.max(b) <= lo || hi <= a.min(b) {
+            continue;
+        }
+        let gap = cross - x.max(y);
+        assert!(gap >= 256, "{direction}: clearance {gap} at {pair:?}");
+        alongside |= x == y && a != b;
+    }
+    assert!(alongside, "{direction}: no wire beside the label");
+    Ok(())
+}

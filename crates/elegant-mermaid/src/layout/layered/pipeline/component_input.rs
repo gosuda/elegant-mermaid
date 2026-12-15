@@ -31,11 +31,7 @@ pub(super) fn prepare(
     let mut semantic = ranked.clone();
     semantic.edges.retain(|edge| edge.decl != i32::MAX);
     let mut p = normalize::normalize(&semantic, &ranks.ranks)?;
-    let gutter = if input.profile == Profile::Cell {
-        g.params.slot
-    } else {
-        0
-    };
+    let gutter = g.params.label_gutter();
     let label_nodes = labels::add_nodes(
         &mut p,
         labels::Measured {

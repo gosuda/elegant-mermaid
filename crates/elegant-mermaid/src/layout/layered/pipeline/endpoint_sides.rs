@@ -1,4 +1,4 @@
-use super::attachment_routes::EndpointRouting;
+use super::attachment_routes::{EndpointRouting, text_obstacle};
 use super::*;
 
 pub(crate) fn reroute_endpoints(
@@ -26,15 +26,31 @@ pub(crate) fn reroute_endpoints(
                 .ok_or(LayoutError::Domain)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let labels = scene
+    let vector = scene.profile() == Profile::Vector;
+    let mut labels: Vec<_> = scene
         .items()
         .iter()
+        .filter(|group| !vector || group.role != GroupRole::Edge)
         .flat_map(|group| &group.items)
         .filter_map(|item| match item {
-            Item::Text(text) => Some((0, text.rect)),
+            Item::Text(text) => Some(text.rect),
             _ => None,
         })
-        .collect::<Vec<_>>();
+        .collect();
+    if vector && !scene.labels().is_empty() {
+        let owners: std::collections::BTreeSet<_> = scene
+            .routes()
+            .iter()
+            .map(|route| route.id.as_str())
+            .collect();
+        for label in scene
+            .labels()
+            .iter()
+            .filter(|label| owners.contains(label.owner.as_str()))
+        {
+            labels.push(text_obstacle(label.rect, graph.params.label_gutter())?);
+        }
+    }
     let regions = super::super::regions::ComponentSets {
         groups: Vec::new(),
         sets: Vec::new(),

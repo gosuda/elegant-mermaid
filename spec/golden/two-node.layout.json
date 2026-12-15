@@ -2,4 +2,4 @@
 "boxes":[{"id":"A","role":"node","x":1024,"y":1024,"w":2188,"h":2304,"parent":"","exclusive":true},
 {"id":"B","role":"node","x":1055,"y":7680,"w":2127,"h":2304,"parent":"","exclusive":true}],
 "routes":[{"id":"e0","from":"A","to":"B","orthogonal":true,"points":[[1343,3328],[1343,4864],[1343,6144],[1343,7680]]}],
-"labels":[{"id":"e0.label","owner":"e0","text":"yes","x":1343,"y":4864,"w":1550,"h":1280,"lines":["yes"]}]}
+"labels":[{"id":"e0.label","owner":"e0","text":"yes","x":1599,"y":4864,"w":1550,"h":1280,"lines":["yes"]}]}

@@ -473,12 +473,13 @@ impl Expansion<'_> {
 
     fn reconnect(&self, result: &mut Component) -> Result<(), LayoutError> {
         let regions = super::super::regions::ComponentSets::new(self.input, self.graph)?;
+        let gap = self.graph.params.label_gutter();
         let obstacles: Vec<_> = result
             .labels
             .iter()
             .chain(&result.titles)
-            .copied()
-            .collect();
+            .map(|&(_, rect)| super::attachment_routes::text_obstacle(rect, gap))
+            .collect::<Result<_, _>>()?;
         let routing = super::attachment_routes::EndpointRouting {
             graph: self.graph,
             input: self.input,
