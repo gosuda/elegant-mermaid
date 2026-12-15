@@ -89,6 +89,14 @@ const tabButtons: (HTMLButtonElement | undefined)[] = [];
 
 const selected = $derived<EngineId[]>(engineChoice === 'both' ? ['go', 'rust'] : [engineChoice]);
 const issuedEmpty = $derived(issued !== null && issued.source === '');
+const currentInput = $derived(
+  issued !== null &&
+    issued.source === source &&
+    issued.theme === theme &&
+    issued.charset === charset &&
+    issued.background === background &&
+    issued.maxWidth === maxWidth,
+);
 const sampleKind = $derived(samples.find((entry) => entry.source === source)?.kind ?? '');
 const fixEngine = $derived<EngineId>(selected.includes('go') ? 'go' : 'rust');
 const fixDisabled = $derived(snapshots[fixEngine].state !== 'ready' || fixing);
@@ -161,14 +169,7 @@ const comparison = $derived.by<Comparison>(() => {
 const difference = $derived(comparison.kind === 'settled' ? comparison.difference : null);
 
 const legendEdit = $derived.by(() => {
-  if (tab !== 'svg' || issued?.source !== source || issuedEmpty) return null;
-  if (
-    issued.theme !== theme ||
-    issued.charset !== charset ||
-    issued.background !== background ||
-    issued.maxWidth !== maxWidth
-  )
-    return null;
+  if (tab !== 'svg' || !currentInput || issuedEmpty) return null;
   if (engineChoice === 'both' && (comparison.kind !== 'settled' || comparison.difference !== null)) return null;
   const { layout, render_svg: svg } = views[fixEngine].answers;
   if (!layout?.ok || !layout.output.includes('"radar"') || !svg?.ok || !svg.output) return null;
@@ -760,6 +761,7 @@ onMount(() => {
                   snapshot={snapshots[id]}
                   view={views[id]}
                   {latest}
+                  {currentInput}
                   svgUrl={svgUrls[id]}
                   heading={selected.length === 2}
                   emptyMessage={issuedEmpty ? EMPTY_MESSAGE : null}

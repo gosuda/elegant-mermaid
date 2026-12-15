@@ -1,4 +1,5 @@
 <script lang="ts">
+import DiagramDetail from './DiagramDetail.svelte';
 import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
 import TreemapPreview from './TreemapPreview.svelte';
@@ -11,22 +12,43 @@ interface Props {
   snapshot: EngineSnapshot;
   view: EngineView;
   latest: number;
+  currentInput: boolean;
   svgUrl: string | null;
   heading: boolean;
   emptyMessage: string | null;
   onretry: () => void;
 }
 
-let { engine, tab, snapshot, view, latest, svgUrl, heading, emptyMessage, onretry }: Props = $props();
+let { engine, tab, snapshot, view, latest, currentInput, svgUrl, heading, emptyMessage, onretry }: Props = $props();
 
 const name = $derived(ENGINE_NAME[engine]);
 const content = $derived(paneContent(view, tab.op, latest));
-const items = $derived(tab.id === 'svg' && snapshot.state === 'ready' ? treemapItems(view, latest) : []);
+const detailSlot = $derived(
+  currentInput &&
+    tab.id === 'svg' &&
+    snapshot.state === 'ready' &&
+    emptyMessage === null &&
+    !content.stale &&
+    content.slot?.revision === latest &&
+    content.slot.output !== ''
+    ? content.slot
+    : null,
+);
+const items = $derived(detailSlot ? treemapItems(view, latest) : []);
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
-  {#if heading}
-    <h3>{name}</h3>
+  {#if heading || (detailSlot && svgUrl)}
+    <div class="controls">
+      {#if heading}
+        <h3>{name}</h3>
+      {/if}
+      {#if detailSlot && svgUrl}
+        {#key detailSlot.revision}
+          <DiagramDetail {name} src={svgUrl} revision={detailSlot.revision} />
+        {/key}
+      {/if}
+    </div>
   {/if}
 
   {#if snapshot.state === 'loading'}
@@ -86,6 +108,7 @@ const items = $derived(tab.id === 'svg' && snapshot.state === 'ready' ? treemapI
     max-width: 100%;
   }
 
+  .controls,
   .loading {
     display: flex;
     flex-wrap: wrap;

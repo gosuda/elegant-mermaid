@@ -306,6 +306,180 @@ test.describe('engines and output', () => {
   });
 });
 
+test.describe('enlarged SVG', () => {
+  for (const [engine, name, width] of [
+    ['go', 'Go', 1280],
+    ['rust', 'Rust', 320],
+  ] as const) {
+    test(`${name} fits and zooms the current diagram without scrolling the page at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openPlayground(page);
+      const words = 'Oak Ash Elm Pine Fir Cedar Birch Lime Maple Hazel Alder Beech Holly Palm Spruce Willow'.split(' ');
+      const edges = words.slice(1).map((word, i) => `  ${words[i]} --> ${word}`);
+      await setSource(page, ['flowchart LR', ...edges].join('\n'));
+      await expect.poll(() => svgText(page, engine)).toContain('Willow');
+
+      const preview = pane(page, engine)
+        .getByRole('group', { name: `${name} SVG output` })
+        .locator('img');
+      const original = await preview.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const xml = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+        const svg = xml.querySelector('svg');
+        if (!svg) throw new Error('Expected an SVG document');
+        const { width, height } = svg.viewBox.baseVal;
+        return { src: img.src, width, height, shown: img.width };
+      });
+      expect(original.width).toBeGreaterThan(width);
+      expect(original.shown).toBeLessThan(original.width);
+      const opener = pane(page, engine).getByRole('button', { name: `Enlarge ${name} diagram`, exact: true });
+      await expect(opener).toHaveText('Enlarge');
+      await opener.press('Enter');
+      const dialog = page.getByRole('dialog', { name: `${name} diagram`, exact: true });
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((el) => el.matches(':modal') && el.contains(document.activeElement))).toBe(true);
+      const image = dialog.locator('img');
+      const region = dialog.getByRole('region', { name: `${name} diagram canvas` });
+      const pressed = dialog.getByRole('button', { pressed: true });
+      const expectScale = async (factor: number) => {
+        await expect(pressed).toHaveAccessibleName(`${100 * factor}%`);
+        await expect(image).toHaveAttribute('src', original.src);
+        const bounds = await image.boundingBox();
+        expect(bounds?.width).toBeCloseTo(original.width * factor, 1);
+        expect(bounds?.height).toBeCloseTo(original.height * factor, 1);
+      };
+      await expectScale(1);
+      await region.focus();
+      await expect(region).toBeFocused();
+      const left = await region.evaluate((el) => el.scrollLeft);
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(left);
+
+      await dialog.getByRole('button', { name: 'Fit', exact: true }).press('Space');
+      await expect(pressed).toHaveAccessibleName('Fit');
+      await expect(image).toBeInViewport({ ratio: 1 });
+      const fits = await region.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      );
+      expect(fits).toBe(true);
+      await dialog.getByRole('button', { name: '200%', exact: true }).click();
+      await expectScale(2);
+      expect(await region.evaluate((el) => el.scrollWidth)).toBe(Math.round(2 * original.width));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+      await expect(page.locator('dialog img')).toHaveCount(0);
+
+      await opener.click();
+      await expectScale(1);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(opener).toBeFocused();
+      await expect(page.locator('dialog img')).toHaveCount(0);
+      await expect(preview).toHaveAttribute('src', original.src);
+      expect(await preview.evaluate((img: HTMLImageElement) => img.width)).toBe(original.shown);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+
+  test('200% doubles the painted diagram, not just the image box', async ({ page }) => {
+    await openPlayground(page);
+    await setSource(page, 'flowchart LR\n  Sketch --> Verify');
+    await expect.poll(() => svgText(page, 'go')).toContain('Sketch');
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Go diagram' });
+    const image = dialog.locator('img');
+    const paintedRows = async () => {
+      await expect(image).toBeInViewport({ ratio: 1 });
+      const png = await image.screenshot({ scale: 'css' });
+      return page.evaluate(async (bytes) => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+        const { width, height } = bitmap;
+        const context = new OffscreenCanvas(width, height).getContext('2d');
+        if (!context) throw new Error('Cannot read diagram pixels');
+        context.drawImage(bitmap, 0, 0);
+        const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
+        const backgroundAndLetterbox = 2;
+        let rows = 0;
+        for (let i = 0; i < pixels.length; i += width) {
+          const colors = new Set(pixels.subarray(i + 1, i + width - 1));
+          if (colors.size > backgroundAndLetterbox) rows++;
+        }
+        return rows;
+      }, Array.from<number>(png));
+    };
+    const native = await paintedRows();
+    expect(native).toBeGreaterThan(0);
+    await dialog.getByRole('button', { name: '200%' }).click();
+    expect(Math.abs((await paintedRows()) - 2 * native)).toBeLessThanOrEqual(4);
+    await dialog.getByRole('button', { name: '100%' }).click();
+    expect(await paintedRows()).toBe(native);
+  });
+
+  test('does not offer the previous SVG while a source or option edit waits to render', async ({ page }) => {
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await openPlayground(page);
+    const actions = page.getByRole('button', { name: /^Enlarge (Go|Rust) diagram$/ });
+    await expect(actions).toHaveCount(2);
+    const theme = page.getByRole('combobox', { name: 'Theme', exact: true });
+    const original = await theme.inputValue();
+    await theme.focus();
+    await page.clock.pauseAt(start + 120_000);
+    await theme.selectOption('nord');
+    await expect(actions).toHaveCount(0);
+    await theme.selectOption(original);
+    await expect(actions).toHaveCount(2);
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('.cm-content')).toHaveText('');
+    await expect(actions).toHaveCount(0);
+  });
+
+  test('the selected zoom has a distinct keyboard focus indicator in forced colors', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openPlayground(page);
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Go diagram' });
+    const selected = dialog.getByRole('button', { pressed: true });
+    const outline = () =>
+      selected.evaluate((button) => {
+        const style = getComputedStyle(button);
+        return [style.outline, style.outlineOffset];
+      });
+    await dialog.getByRole('button', { name: 'Fit', exact: true }).focus();
+    const resting = await outline();
+    await page.keyboard.press('Tab');
+    await expect(selected).toBeFocused();
+    expect(await outline()).not.toEqual(resting);
+    await expect(selected).not.toHaveCSS('outline-style', 'none');
+  });
+
+  test('a new revision closes the dialog and only current SVGs can reopen it', async ({ page }) => {
+    await openPlayground(page);
+    const actions = page.getByRole('button', { name: /^Enlarge (Go|Rust) diagram$/ });
+    await expect(actions).toHaveCount(2);
+    await page.getByRole('tab', { name: 'Text' }).click();
+    await expect(actions).toHaveCount(0);
+    await page.getByRole('tab', { name: 'SVG' }).click();
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).click();
+    await expect(page.getByRole('dialog', { name: 'Go diagram' })).toBeVisible();
+    const invalid = await encodeShare({
+      src: BROKEN_SOURCE,
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await page.goto(`./#s=${invalid}`);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'SVG' })).toBeFocused();
+    await expect(page.locator('dialog img')).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await setSource(page, '');
+    await expect(page.getByText(EMPTY_MESSAGE)).toHaveCount(2);
+    await expect(actions).toHaveCount(0);
+  });
+});
+
 test.describe('treemap inspector', () => {
   test('both engines distinguish duplicate Sales leaves and recover searches', async ({ page }) => {
     await openPlayground(page);
