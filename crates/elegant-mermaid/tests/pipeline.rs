@@ -41,11 +41,25 @@ fn pipeline_demo_geometry_equations() -> Result<(), Box<dyn std::error::Error>> 
             "Invariant failed: boxes[1].rect.x >= boxes[0].rect.x + boxes[0].rect.w + rank_gap",
             boxes
         );
-        assert!(
-            boxes[2].rect.x >= boxes[1].rect.x + boxes[1].rect.w + 2 * rank_gap,
-            "{}; observed: {:?}",
-            "Invariant failed: boxes[2].rect.x >= boxes[1].rect.x + boxes[1].rect.w + 2 * rank_gap",
-            boxes
+        let yes = rendered
+            .labels()
+            .iter()
+            .find(|label| label.owner == "e1")
+            .ok_or("missing label on the edge from Choice to Done")?;
+        let half_gap = (rank_gap + 1) / 2;
+        let clearance = match profile {
+            scene::Profile::Vector => half_gap,
+            scene::Profile::Cell => half_gap + 1,
+        };
+        assert_eq!(
+            yes.rect.x - (boxes[1].rect.x + boxes[1].rect.w),
+            clearance,
+            "{profile:?}: clearance before the label"
+        );
+        assert_eq!(
+            boxes[2].rect.x - (yes.rect.x + yes.rect.w),
+            clearance,
+            "{profile:?}: clearance after the label"
         );
         assert!(
             rendered.canvas().w >= boxes[2].rect.x + boxes[2].rect.w + margin,
