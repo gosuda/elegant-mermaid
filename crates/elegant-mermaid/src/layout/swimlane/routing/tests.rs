@@ -1,6 +1,6 @@
 use super::{Axis, Ends, Router, text_obstacles};
 use crate::geom::{GeomError, Point, Rect};
-use crate::scene::{Align, Group, GroupRole, Item, Run, TextItem, TextRole, TextStyle};
+use crate::scene::{Align, Group, GroupRole, Item, Profile, Run, TextItem, TextRole, TextStyle};
 
 fn text_group(owner: &str, rect: Rect, align: Align, text: &str) -> Group {
     Group::new(GroupRole::Node, owner).with_items(vec![Item::Text(TextItem {
@@ -68,8 +68,14 @@ fn assembled_routes_reject_text_in_either_port_stub() -> Result<(), GeomError> {
             "A",
         )];
         let text = text_obstacles(router.axis, &groups)?;
-        assert_eq!(router.points(&text, &[], &ends), Err(GeomError::Domain));
+        assert_eq!(
+            router.points(&text, &[], &ends, Profile::Cell),
+            Err(GeomError::Domain)
+        );
     }
-    assert_eq!(router.points(&[], &[], &ends)?, [ends.source, ends.target]);
+    assert_eq!(
+        router.points(&[], &[], &ends, Profile::Cell)?,
+        [ends.source, ends.target]
+    );
     Ok(())
 }

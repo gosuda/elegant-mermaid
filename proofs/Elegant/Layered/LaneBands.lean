@@ -626,11 +626,10 @@ def obstacleOf (axis : Axis) (r : Rect) : Obstacle :=
   ⟨axis.start r, axis.start r + axis.length r,
     axis.other.start r, axis.other.start r + axis.other.length r⟩
 
-/-- Cell text occupies closed glyph coordinates, so its routing reservation extends one cell
-on every side. These are wide grid coordinates, not narrowed scene coordinates. -/
-def textObstacle (axis : Axis) (rect : Rect) : Obstacle :=
+/-- Obstacles include the text gutter in wide grid coordinates. -/
+def textObstacle (axis : Axis) (rect : Rect) (gap : Int := 1) : Obstacle :=
   let obstacle := obstacleOf axis rect
-  ⟨obstacle.cross0 - 1, obstacle.cross1 + 1, obstacle.rank0 - 1, obstacle.rank1 + 1⟩
+  ⟨obstacle.cross0 - gap, obstacle.cross1 + gap, obstacle.rank0 - gap, obstacle.rank1 + gap⟩
 
 theorem textObstacle_contains_closed {axis : Axis} {rect : Rect} {point : GridPoint}
     (hcross : axis.start rect ≤ point.cross ∧
@@ -644,6 +643,14 @@ theorem textObstacle_contains_closed {axis : Axis} {rect : Rect} {point : GridPo
   simp only [textObstacle, obstacleOf]
   omega
 
+theorem textObstacle_vector_clearance (axis : Axis) (rect : Rect) :
+    let o := textObstacle axis rect (PipelineImpl.labelGutter (LayoutConst.slot.get .vector))
+    o.cross0 = axis.start rect - 4 * 64 ∧
+      o.cross1 = axis.start rect + axis.length rect + 4 * 64 ∧
+      o.rank0 = axis.other.start rect - 4 * 64 ∧
+      o.rank1 = axis.other.start rect + axis.other.length rect + 4 * 64 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 def textObstacles (axis : Axis) (s : Scene) : List Obstacle :=
   if s.options.profile == .cell then
     s.items.flatMap fun group => group.items.flatMap fun item =>
@@ -652,7 +659,13 @@ def textObstacles (axis : Axis) (s : Scene) : List Obstacle :=
         (Text.Place.positionedLines text).filterMap fun line =>
           if 0 < line.rect.w then some (textObstacle axis line.rect) else none
       | _ => []
-  else []
+  else
+    let gap := PipelineImpl.labelGutter (LayoutConst.slot.get .vector)
+    let owners := Std.HashSet.ofList (s.routes.map (·.id))
+    s.labels.filterMap fun l =>
+      if owners.contains l.owner && !needsRelocation s l && decide (0 < l.rect.w ∧ 0 < l.rect.h) then
+        some (textObstacle axis l.rect gap)
+      else none
 
 def Obstacle.hits (o : Obstacle) (a b : GridPoint) : Bool :=
   (a.rank == b.rank && decide (o.rank0 < a.rank ∧ a.rank < o.rank1 ∧
@@ -669,6 +682,8 @@ collinear overlap merges two routes into one line. -/
 structure Reservation where
   a : GridPoint
   b : GridPoint
+  profile : Profile
+  hard : Bool
 
 def Reservation.overlaps (r : Reservation) (a b : GridPoint) : Bool :=
   if a.rank == b.rank && r.a.rank == r.b.rank && a.rank == r.a.rank then
@@ -679,9 +694,23 @@ def Reservation.overlaps (r : Reservation) (a b : GridPoint) : Bool :=
       min (max a.rank b.rank) (max r.a.rank r.b.rank))
   else false
 
+def Reservation.crosses (r : Reservation) (a b : GridPoint) : Bool :=
+  (a.cross == b.cross && r.a.rank == r.b.rank &&
+    decide (min r.a.cross r.b.cross < a.cross ∧ a.cross < max r.a.cross r.b.cross ∧
+      min a.rank b.rank < r.a.rank ∧ r.a.rank < max a.rank b.rank)) ||
+  (a.rank == b.rank && r.a.cross == r.b.cross &&
+    decide (min r.a.rank r.b.rank < a.rank ∧ a.rank < max r.a.rank r.b.rank ∧
+      min a.cross b.cross < r.a.cross ∧ r.a.cross < max a.cross b.cross))
+
+def Reservation.crossesThrough (r : Reservation) (p : GridPoint) (move : Nat) : Bool :=
+  ((move == 2 || move == 3) && r.a.rank == r.b.rank && r.a.rank == p.rank &&
+    decide (min r.a.cross r.b.cross < p.cross ∧ p.cross < max r.a.cross r.b.cross)) ||
+  ((move == 0 || move == 1) && r.a.cross == r.b.cross && r.a.cross == p.cross &&
+    decide (min r.a.rank r.b.rank < p.rank ∧ p.rank < max r.a.rank r.b.rank))
+
 -- Touching end to end is overlap; crossing is not.
-#guard (Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩).overlaps ⟨10, 4⟩ ⟨20, 4⟩
-#guard !(Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩).overlaps ⟨5, 0⟩ ⟨5, 8⟩
+#guard (Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩ .cell true).overlaps ⟨10, 4⟩ ⟨20, 4⟩
+#guard !(Reservation.mk ⟨0, 4⟩ ⟨10, 4⟩ .cell true).overlaps ⟨5, 0⟩ ⟨5, 8⟩
 
 structure RouteGrid where
   cross : Array Int
@@ -716,8 +745,19 @@ def RouteGrid.neighbour (g : RouteGrid) (v move : Nat) : Option Nat := do
     | _ => if j = 0 then none else some (i, j - 1)
   if decide (i < g.cross.size ∧ j < g.rank.size) then some (i * g.rank.size + j) else none
 
+def GridPoint.bounded (p : GridPoint) : Bool :=
+  decide (WithinLimit p.rank ∧ WithinLimit p.cross)
+
 def RouteGrid.free (g : RouteGrid) (a b : GridPoint) : Bool :=
-  !(g.obstacles.any (fun o => o.hits a b)) && !(g.reserved.any (fun r => r.overlaps a b))
+  (a.bounded && b.bounded && !(g.obstacles.any (fun o => o.hits a b))) &&
+    !(g.reserved.any (fun r => r.hard && r.overlaps a b))
+
+theorem RouteGrid.free_bounded {g : RouteGrid} {a b : GridPoint}
+    (h : g.free a b = true) :
+    (WithinLimit a.rank ∧ WithinLimit a.cross) ∧
+    (WithinLimit b.rank ∧ WithinLimit b.cross) := by
+  simp only [RouteGrid.free, GridPoint.bounded, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1.1
 
 structure SearchNode where
   state : Nat
@@ -740,6 +780,20 @@ def queueLe (g : RouteGrid) (goal : Nat) (a b : SearchNode) : Bool :=
   let pb := b.cost + heuristic g goal (b.state / 4)
   decide (pa < pb ∨ (pa = pb ∧ a.state ≤ b.state))
 
+def edgeCrossPrice (g : RouteGrid) (bend : Int) (last move : Nat) (a b : GridPoint) : Int :=
+  5 * bend * (g.reserved.countP fun r =>
+    r.profile == .vector && (r.crosses a b || (move == last && r.crossesThrough a move)))
+
+def goalCrossPrice (g : RouteGrid) (bend : Int) (state endMove : Nat) : Int :=
+  if state % 4 == endMove then
+    5 * bend * (g.reserved.countP fun r =>
+      r.profile == .vector && r.crossesThrough (g.point (state / 4)) endMove)
+  else 0
+
+theorem goalCrossPrice_eq_zero_of_ne {g : RouteGrid} {bend : Int} {state endMove : Nat}
+    (h : state % 4 ≠ endMove) : goalCrossPrice g bend state endMove = 0 := by
+  simp [goalCrossPrice, h]
+
 def relaxNode (g : RouteGrid) (bend : Int) (remaining : List Nat) (node : SearchNode)
     (queue : List SearchNode) (move : Nat) : List SearchNode :=
   if move = (node.state % 4 ^^^ 1) then queue
@@ -750,7 +804,7 @@ def relaxNode (g : RouteGrid) (bend : Int) (remaining : List Nat) (node : Search
     let a := g.point (node.state / 4)
     let b := g.point v
     let cost := node.cost + (b.cross - a.cross).natAbs + (b.rank - a.rank).natAbs +
-      turnCost bend (node.state % 4) move
+      turnCost bend (node.state % 4) move + edgeCrossPrice g bend (node.state % 4) move a b
     if !remaining.contains state || !g.free a b then queue
     else if queue.any (fun old => old.state == state && decide (old.cost ≤ cost)) then queue
     else { state := state, cost := cost, path := v :: node.path } ::
@@ -767,9 +821,9 @@ def searchGrid (g : RouteGrid) (goal endMove : Nat) (bend : Int)
         decide (node.cost + heuristic g goal (node.state / 4) ≥ best.cost)) then search.best
     else if h : node.state ∈ remaining then
       let rest := remaining.erase node.state
-      let total := node.cost + turnCost bend (node.state % 4) endMove
-      let best := if node.state / 4 == goal &&
-          search.best.all (fun best => decide (total < best.cost))
+      let total := node.cost + turnCost bend (node.state % 4) endMove + goalCrossPrice g bend node.state endMove
+      let best := if node.state / 4 == goal && (node.state % 4 != (endMove ^^^ 1) &&
+          search.best.all (fun best => decide (total < best.cost)))
         then some { node with cost := total } else search.best
       let next := [0, 1, 2, 3].foldl (relaxNode g bend rest node) queue
       searchGrid g goal endMove bend rest ⟨next, best⟩
@@ -869,7 +923,7 @@ theorem clearPolyline_obstacles {g : RouteGrid} {axis : Axis} {points : List Poi
   intro pair hp
   have hfree := h pair hp
   simp only [RouteGrid.free, Bool.and_eq_true] at hfree
-  simp only [RouteGrid.free, List.any_nil, Bool.not_false, Bool.and_true]
+  simp only [RouteGrid.free, List.any_nil, Bool.not_false, Bool.and_true, Bool.and_eq_true]
   exact hfree.1
 
 /-- Successful routing certifies the complete polyline, including both fixed stubs,
@@ -912,39 +966,65 @@ def routePlan (axis : Axis) (sp : Spacing) (bands : List Band) (pin : Pin) (s : 
     else pure (some (← routeEnds axis sp pin fb tb old.points))
   | _, _, _, _ => pure none
 
-/-- A rebuilt route avoids every other exclusive box and, in the cell profile, every glyph. -/
+def blocksRoute (profile : Profile) (r : Route) (b : Box) : Bool :=
+  b.exclusive && ((profile == .vector && b.role == "node") ||
+    (b.id != r.fromId && b.id != r.toId))
+
+theorem blocksRoute_vector_node {r : Route} {b : Box}
+    (hex : b.exclusive = true) (hn : b.role = "node") :
+    blocksRoute .vector r b = true := by
+  simp [blocksRoute, hex, hn]
+
+/-- A rebuilt route avoids unrelated boxes and the text reserved by its profile. -/
 def routeObstacles (axis : Axis) (s : Scene) (r : Route) : List Obstacle :=
-  (s.boxes.filter (fun b => b.exclusive && b.id != r.fromId && b.id != r.toId)).map
+  (s.boxes.filter (blocksRoute s.options.profile r)).map
     (fun b => obstacleOf axis b.rect) ++ textObstacles axis s
 
-def reservationOf (a b : GridPoint) : List Reservation :=
-  if a == b || (a.rank != b.rank && a.cross != b.cross) then [] else [⟨a, b⟩]
+def reservationOf (profile : Profile) (shared : Bool) (a b : GridPoint) : List Reservation :=
+  if a == b || (a.rank != b.rank && a.cross != b.cross) then [] else [⟨a, b, profile, !shared⟩]
 
-def pointReservations (axis : Axis) (points : List Point) : List Reservation :=
-  (points.zip points.tail).flatMap fun (p, q) => reservationOf (axis.grid p) (axis.grid q)
+def pointReservations (axis : Axis) (profile : Profile) (shared : Bool) (points : List Point) :
+    List Reservation :=
+  (points.zip points.tail).flatMap fun (p, q) => reservationOf profile shared (axis.grid p) (axis.grid q)
 
-def stubReservations (axis : Axis) (ends : RouteEnds) : List Reservation :=
-  reservationOf (axis.grid ends.source) ends.entry ++ reservationOf ends.exit (axis.grid ends.target)
+def stubReservations (axis : Axis) (profile : Profile) (shared : Bool) (ends : RouteEnds) :
+    List Reservation :=
+  reservationOf profile shared (axis.grid ends.source) ends.entry ++
+    reservationOf profile shared ends.exit (axis.grid ends.target)
 
 def sharesEnd (r q : Route) : Bool :=
   r.fromId == q.fromId || r.fromId == q.toId || r.toId == q.fromId || r.toId == q.toId
 
 /-- In the cell profile, where two collinear routes merge into one line of glyphs, route `r`
 may not run along a route it shares no endpoint with: the final points of the routes before it,
-and for each route after it the kept points or the fixed end stubs of its planned rebuild. -/
+and for each route after it the kept points or the fixed end stubs of its planned rebuild. In
+the vector profile every other route is reserved, shared-endpoint pieces soft, so their
+collinear overlap stays legal while transverse crossings are priced. -/
 def reservationsFor (axis : Axis) (s : Scene) (r : Route) (done : List Route)
     (pending : List (Route × Option RouteEnds)) : List Reservation :=
   if s.options.profile == .cell then
-    (done.filter (fun q => !sharesEnd r q)).flatMap (fun q => pointReservations axis q.points) ++
+    (done.filter (fun q => !sharesEnd r q)).flatMap
+      (fun q => pointReservations axis .cell false q.points) ++
       (pending.filter (fun p => !sharesEnd r p.1)).flatMap fun p =>
         match p.2 with
-        | some ends => stubReservations axis ends
-        | none => pointReservations axis p.1.points
-  else []
+        | some ends => stubReservations axis .cell false ends
+        | none => pointReservations axis .cell false p.1.points
+  else
+    done.flatMap (fun q => pointReservations axis .vector (sharesEnd r q) q.points) ++
+      pending.flatMap fun p =>
+        match p.2 with
+        | some ends => stubReservations axis .vector (sharesEnd r p.1) ends
+        | none => pointReservations axis .vector (sharesEnd r p.1) p.1.points
 
-/-- Reserved searches first; when none clears the reservations, the obstacle-only searches. -/
+/-- Reserved searches first; when none clears the reservations, the obstacle-only searches.
+In the vector profile the last two attempts keep the reservations soft, so the crossing
+price still applies after the hard collinear restriction drops. -/
 def routeAttempts (slot : Int) (reserved : List Reservation) : List (Int × List Reservation) :=
-  [(slot, reserved), (0, reserved), (slot, []), (0, [])]
+  if reserved.any (fun r => r.profile == .vector) then
+    let soft := reserved.map (fun r => { r with hard := false })
+    [(slot, reserved), (0, reserved),
+      (slot, soft), (0, soft)]
+  else [(slot, reserved), (0, reserved), (slot, []), (0, [])]
 
 /-- Rebuild the planned routes in route order; `done` holds the finished routes, last first. -/
 def routePlanned (axis : Axis) (sp : Spacing) (bend : Int) (s : Scene) :

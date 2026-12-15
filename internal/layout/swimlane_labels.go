@@ -133,7 +133,28 @@ func needsRelocation(s *scene.Scene, label *scene.Label, scopes *labelScopes) bo
 	return false
 }
 
-func relocateLabels(s *scene.Scene, axis laneAxis, gap int64) error {
+type bandLabels struct {
+	fixed  []obstacle
+	moving []int
+}
+
+func planBandLabels(s *scene.Scene, axis laneAxis, gap int64) bandLabels {
+	scopes := newLabelScopes(s)
+	var plan bandLabels
+	for i := range s.Labels {
+		label := &s.Labels[i]
+		if needsRelocation(s, label, scopes) {
+			plan.moving = append(plan.moving, i)
+			continue
+		}
+		if _, edge := scopes.routes[label.Owner]; edge && s.Options.Profile == scene.ProfileVector && label.Rect.W > 0 && label.Rect.H > 0 {
+			plan.fixed = append(plan.fixed, newObstacle(axis, label.Rect).padded(gap))
+		}
+	}
+	return plan
+}
+
+func (plan bandLabels) relocate(s *scene.Scene, axis laneAxis, gap int64) error {
 	sum, err := laneAdd(geometryMax(s, axis), gap)
 	if err != nil {
 		return err
@@ -142,7 +163,7 @@ func relocateLabels(s *scene.Scene, axis laneAxis, gap int64) error {
 	if err != nil {
 		return err
 	}
-	moved, err := moveOffendingLabels(s, axis, strip, gap)
+	moved, err := plan.moveOffendingLabels(s, axis, strip, gap)
 	if err != nil {
 		return err
 	}
@@ -155,16 +176,9 @@ type labelRelocation struct {
 	before, after geom.Rect
 }
 
-func moveOffendingLabels(s *scene.Scene, axis laneAxis, strip int32, gap int64) ([]labelRelocation, error) {
-	scopes := newLabelScopes(s)
-	var offenders []int
-	for i := range s.Labels {
-		if needsRelocation(s, &s.Labels[i], scopes) {
-			offenders = append(offenders, i)
-		}
-	}
-	moved := make([]labelRelocation, 0, len(offenders))
-	for _, index := range offenders {
+func (plan bandLabels) moveOffendingLabels(s *scene.Scene, axis laneAxis, strip int32, gap int64) ([]labelRelocation, error) {
+	moved := make([]labelRelocation, 0, len(plan.moving))
+	for _, index := range plan.moving {
 		label := &s.Labels[index]
 		next, err := vacantLabelStrip(label.Rect, axis, strip, gap, moved)
 		if err != nil {

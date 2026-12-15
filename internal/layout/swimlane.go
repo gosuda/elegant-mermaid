@@ -171,13 +171,15 @@ func pinBands(in Input, s *scene.Scene) error {
 	if err = applyLanePin(s, &pin, bands); err != nil {
 		return err
 	}
-	if err = routeBetweenBands(s, axis, spacing, bands, original); err != nil {
+	labels := planBandLabels(s, axis, spacing.slot/3)
+	router := bandRouter{scene: s, axis: axis, slot: spacing.slot, bend: spacing.bend, labels: labels.fixed}
+	if err = router.routeBetweenBands(bands, original); err != nil {
 		return err
 	}
 	if err = restoreOrigin(s, axis); err != nil {
 		return err
 	}
-	if err = relocateLabels(s, axis, spacing.slot); err != nil {
+	if err = labels.relocate(s, axis, spacing.slot); err != nil {
 		return err
 	}
 	if err = growCanvas(s, canvas, axis); err != nil {

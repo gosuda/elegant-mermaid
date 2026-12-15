@@ -68,7 +68,7 @@ func TestSwimlaneRejectsTextCrossingEndpointStubs(t *testing.T) {
 			if tc.profile == scene.ProfileCell {
 				require.ErrorIs(t, err, geom.ErrDomain, "occupied cell at x=%d lies on an endpoint stub", tc.x)
 			} else {
-				require.NoError(t, err, "vector routing retains its boxes-only contract")
+				require.NoError(t, err, "unmeasured paint fragments must not add a vector label obstacle")
 			}
 		})
 	}

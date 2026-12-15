@@ -895,13 +895,13 @@ theorem searchGrid_ok (g : RouteGrid) (goal endMove : Nat) (bend : Int) (start :
       show ∀ m ∈ List.foldl (relaxNode g bend rest n) queue [0, 1, 2, 3], SearchNodeOk g start m
       exact foldl_relax_ok g bend rest n queue start hn hqueue
     have hbest : ∀ b, best = some b → SearchNodeOk g start b ∧ b.state / 4 = goal := by
-      show ∀ b, (if _h : (n.state / 4 == goal &&
-        search.best.all (fun best => decide (total < best.cost))) = true
+      show ∀ b, (if _h : (n.state / 4 == goal && (n.state % 4 != (endMove ^^^ 1) &&
+        search.best.all (fun best => decide (total < best.cost)))) = true
         then some ({ state := n.state, cost := total, path := n.path } : SearchNode)
         else search.best) = some b → _
       intro b hb'
-      by_cases hc : (n.state / 4 == goal &&
-        search.best.all (fun best => decide (total < best.cost))) = true
+      by_cases hc : (n.state / 4 == goal && (n.state % 4 != (endMove ^^^ 1) &&
+        search.best.all (fun best => decide (total < best.cost)))) = true
       · simp only [hc] at hb'
         have hbb : ({ state := n.state, cost := total, path := n.path } : SearchNode) = b :=
           Option.some.inj hb'
@@ -1174,8 +1174,8 @@ so its reversed path maps through the grid to an aligned middle
 entries, and `routeEndsAligned_holds` aligns the source/target stubs; the
 raw chain survives `simplifyPoints` (`simplifyPoints_eq_simplify` plus
 `Grid.simplify_aligned`). No blocked-set premise is needed beyond the
-proved `obstacle_cover`: `rerouteBands` keeps every exclusive box except
-the two endpoints, a superset of the C6-relevant boxes. -/
+proved `obstacle_cover`: `rerouteBands` keeps a superset of the C6-relevant boxes,
+including the endpoint nodes for vector routes. -/
 theorem findRoute_orthogonal (axis : Axis) (sp : Spacing) (pin : Pin)
     (fromBox toBox : Box) (original : List Point) (ends : RouteEnds)
     (hends : routeEnds axis sp pin fromBox toBox original = .ok ends)

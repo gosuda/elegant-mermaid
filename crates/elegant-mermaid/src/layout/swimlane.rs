@@ -364,17 +364,18 @@ fn pin_bands(input: &Input, scene: Scene) -> Result<Scene, LayoutError> {
     let mut dump = scene.dump_part().clone();
     let mut items = scene.items().to_vec();
     apply_pin(&mut dump, &mut items, &pin, &bands)?;
+    let labels = plan_labels(&dump);
     routing::Router {
         axis,
         slot: i64::from(constant(input.profile, "slot")?),
         bend: i64::from(constant(input.profile, "rank_gap")?),
     }
-    .run(&mut dump, &mut items, (&bands, &original))?;
+    .run(&mut dump, &mut items, (&bands, &original), &labels.fixed)?;
     let origin = origin_min(&dump, &items, axis).unwrap_or(0);
     if origin < 0 {
         apply_extra(&mut dump, &mut items, axis, -i64::from(origin))?;
     }
-    relocate_labels(&mut dump, &mut items, axis, input.profile)?;
+    relocate_labels(&mut dump, &mut items, axis, labels.moving)?;
     let mut canvas = scene.canvas();
     let extent = geometry_max(&dump, &items, axis)?;
     canvas = match axis {
@@ -607,6 +608,49 @@ fn label_needs_relocation(
     })
 }
 
+struct BandLabels {
+    fixed: Vec<Rect>,
+    moving: Vec<usize>,
+}
+
+fn plan_labels(dump: &scene::Dump) -> BandLabels {
+    let parents: std::collections::BTreeMap<&str, &str> = dump
+        .boxes
+        .iter()
+        .map(|boxed| (boxed.id.as_str(), boxed.parent.as_str()))
+        .collect();
+    let ancestors = |id: &str| {
+        let mut out = std::collections::BTreeSet::new();
+        let mut current = parents.get(id).copied();
+        while let Some(parent) = current {
+            out.insert(parent.to_owned());
+            current = parents.get(parent).copied();
+        }
+        out
+    };
+    let routes: std::collections::BTreeMap<&str, (&str, &str)> = dump
+        .routes
+        .iter()
+        .map(|route| (route.id.as_str(), (route.from.as_str(), route.to.as_str())))
+        .collect();
+    let mut plan = BandLabels {
+        fixed: Vec::new(),
+        moving: Vec::new(),
+    };
+    for (index, label) in dump.labels.iter().enumerate() {
+        if label_needs_relocation(label, dump, &routes, &ancestors) {
+            plan.moving.push(index);
+        } else if dump.options.profile == Profile::Vector
+            && routes.contains_key(label.owner.as_str())
+            && label.rect.w > 0
+            && label.rect.h > 0
+        {
+            plan.fixed.push(label.rect);
+        }
+    }
+    plan
+}
+
 /// Moves labels that a band pin left overlapping a foreign frame interior or an
 /// unrelated exclusive node to the strip beyond the band stack. Lane bands tile the
 /// cross axis with no gap, so a cross-lane route label has no legal position inside
@@ -615,35 +659,11 @@ fn relocate_labels(
     dump: &mut scene::Dump,
     items: &mut [scene::Group],
     axis: Axis,
-    profile: Profile,
+    offenders: Vec<usize>,
 ) -> Result<(), LayoutError> {
-    let gap = i64::from(constant(profile, "slot")?);
+    let gap = i64::from(constant(dump.options.profile, "slot")?);
     let strip = narrow(checked_add(geometry_max(dump, items, axis)?, gap)?)?;
     let mut moves = Vec::new();
-    let offenders: Vec<usize> = {
-        let parents: std::collections::BTreeMap<&str, &str> = dump
-            .boxes
-            .iter()
-            .map(|boxed| (boxed.id.as_str(), boxed.parent.as_str()))
-            .collect();
-        let ancestors = |id: &str| {
-            let mut out = std::collections::BTreeSet::new();
-            let mut current = parents.get(id).copied();
-            while let Some(parent) = current {
-                out.insert(parent.to_owned());
-                current = parents.get(parent).copied();
-            }
-            out
-        };
-        let routes: std::collections::BTreeMap<&str, (&str, &str)> = dump
-            .routes
-            .iter()
-            .map(|route| (route.id.as_str(), (route.from.as_str(), route.to.as_str())))
-            .collect();
-        (0..dump.labels.len())
-            .filter(|index| label_needs_relocation(&dump.labels[*index], dump, &routes, &ancestors))
-            .collect()
-    };
     for index in offenders {
         let label = &mut dump.labels[index];
         let after = vacant_label_strip(label.rect, axis, strip, gap, &moves)?;
