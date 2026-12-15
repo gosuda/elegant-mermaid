@@ -8,30 +8,16 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
 
-type Family struct {
-	Kind   string
-	Layout func(Input) (scene.Scene, []diag.Diagnostic, error)
-}
-
-var Families = []Family{{Kind: "flowchart", Layout: layoutFlowchart}, {Kind: "class", Layout: layoutClass}, {Kind: "c4", Layout: layoutC4}, {Kind: "state", Layout: layoutState}, {Kind: "requirement", Layout: layoutRequirement}, {Kind: "er", Layout: layoutER}, {Kind: "usecase", Layout: layoutUsecase}, {Kind: "agentflow", Layout: layoutAgentflow}, {Kind: "swimlane", Layout: layoutSwimlane}, {Kind: "sequence", Layout: layoutSequence}, {Kind: "mindmap", Layout: layoutMindmap}, {Kind: "gitgraph", Layout: layoutGitgraph}, {Kind: "eventmodeling", Layout: layoutEventmodeling}, {Kind: "railroad", Layout: layoutRailroad}, {Kind: "block", Layout: layoutBlock}, {Kind: "xychart", Layout: layoutXYChart}, {Kind: "timeline", Layout: layoutTimeline}, {Kind: "gantt", Layout: layoutGantt}, {Kind: "radar", Layout: layoutRadar}, {Kind: "cynefin", Layout: layoutCynefin}, {Kind: "info", Layout: layoutInfo}, {Kind: "packet", Layout: layoutPacket}, {Kind: "kanban", Layout: layoutKanban}, {Kind: "ishikawa", Layout: layoutIshikawa}, {Kind: "quadrant", Layout: layoutQuadrant}, {Kind: "treemap", Layout: layoutTreemap}, {Kind: "wardley", Layout: layoutWardley},
-	{Kind: "journey", Layout: layoutJourney}, {Kind: "pie", Layout: layoutPie},
-	{Kind: "venn", Layout: layoutVennChart},
-	{Kind: "architecture", Layout: layoutArchitecture},
-	{Kind: "treeview", Layout: layoutTreeview},
-	{Kind: "sankey", Layout: layoutSankey},
-}
-
 func Layout(in Input) (scene.Scene, []diag.Diagnostic, error) {
-	for _, f := range Families {
-		if f.Kind == in.Kind {
-			s, ds, err := f.Layout(in)
-			if err == nil && in.Profile == scene.ProfileCell {
-				scene.ProjectCellAttachments(&s)
-			}
-			return s, ds, err
-		}
+	binding, ok := kindBindings[in.Kind]
+	if !ok {
+		return scene.Scene{}, nil, fmt.Errorf("unsupported layout kind %q", in.Kind)
 	}
-	return scene.Scene{}, nil, fmt.Errorf("unsupported layout kind %q", in.Kind)
+	s, ds, err := binding.layout(in)
+	if err == nil && in.Profile == scene.ProfileCell {
+		scene.ProjectCellAttachments(&s)
+	}
+	return s, ds, err
 }
 
 func layoutFlowchart(in Input) (scene.Scene, []diag.Diagnostic, error) {
