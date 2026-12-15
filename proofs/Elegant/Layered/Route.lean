@@ -120,6 +120,7 @@ private def soleLabelPort? (p : Proper) (x : List Int) (v : Nat) (ns : List Nat)
   | [u] =>
     if (p.nodes[u]?.map (·.label)).getD false = true ∧
         (p.nodes[v]?.map (·.dummy)).getD true = false ∧ frameKind p v = 0 ∧
+        (p.nodes[v]?.map (·.node.centerPort)).getD false = false ∧
         0 < nodeH p v then
       let anchor := leftOf p x u
       let inset := max 1 (Int.fdiv w 8)
@@ -1287,23 +1288,41 @@ theorem portCoord_aligns_sole_label {p : Proper} {x : List Int} {v u : Nat} {es 
     (hv : (p.nodes[v]?.map (·.label)).getD false = false)
     (hd : (p.nodes[v]?.map (·.dummy)).getD true = false)
     (hf : frameKind p v = 0)
+    (hc : (p.nodes[v]?.map (·.node.centerPort)).getD false = false)
     (hh : 0 < nodeH p v) (hu : (p.nodes[u]?.map (·.label)).getD false = true)
     (hfit : leftOf p x v + max 1 (Int.fdiv (nodeW p v) 8) ≤ leftOf p x u ∧
       leftOf p x u ≤ leftOf p x v + nodeW p v - max 1 (Int.fdiv (nodeW p v) 8))
     (i : Nat) (us : List Nat) (j : Nat) :
     portCoord p x v es i = leftOf p x u ∧ portCoord p x u us j = leftOf p x u := by
   unfold leftOf at hfit
-  simp [portCoord, hns, hv, soleLabelPort?, hu, hd, hf, hh, leftOf, hfit.1, hfit.2]
+  simp [portCoord, hns, hv, soleLabelPort?, hu, hd, hf, hc, hh, leftOf, hfit.1, hfit.2]
+
+private theorem otherEnd_mem_portNeighbours (p : Proper) (x : List Int) (v : Nat)
+    {es : List Nat} {i : Nat} (hi : i ∈ es) :
+    otherEnd (edgeAt p i) v ∈ portNeighbours p x v es := by
+  unfold portNeighbours
+  rw [List.mem_mergeSort, List.mem_eraseDups]
+  exact List.mem_map.mpr ⟨i, hi, rfl⟩
+
+theorem portCoord_centers_sole_neighbour {p : Proper} {x : List Int} {v u : Nat}
+    {es : List Nat} {i : Nat} (hi : i ∈ es) (hns : portNeighbours p x v es = [u])
+    (hv : (p.nodes[v]?.map (·.label)).getD false = false)
+    (hc : (p.nodes[v]?.map (·.node.centerPort)).getD false = true) :
+    portCoord p x v es i = xAt x v := by
+  have hmem := otherEnd_mem_portNeighbours p x v hi
+  rw [hns, List.mem_singleton] at hmem
+  have hoff (left w : Int) : soleLabelPort? p x v [u] left w = none := by
+    simp [soleLabelPort?, hc]
+  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, hns, hoff, hmem, List.idxOf_cons_self]
+  change xAt x v - Int.fdiv (nodeW p v) 2 + Int.fdiv (1 * nodeW p v) 2 = xAt x v
+  rw [Int.one_mul]
+  omega
 
 theorem portCoord_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {i : Nat}
     (hi : i ∈ es) (hw : 0 ≤ nodeW p v) :
     xAt x v - Int.fdiv (nodeW p v) 2 ≤ portCoord p x v es i ∧
       portCoord p x v es i ≤ xAt x v - Int.fdiv (nodeW p v) 2 + nodeW p v := by
-  have hmem : otherEnd (edgeAt p i) v ∈ portNeighbours p x v es := by
-    unfold portNeighbours
-    rw [List.mem_mergeSort, List.mem_eraseDups]
-    exact List.mem_map.mpr ⟨i, hi, rfl⟩
-  have hj := List.idxOf_lt_length_of_mem hmem
+  have hj := List.idxOf_lt_length_of_mem (otherEnd_mem_portNeighbours p x v hi)
   unfold portCoord
   simp only
   split

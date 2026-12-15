@@ -19,6 +19,7 @@ structure Node where
   loopExtent : Nat := 0
   clusterPath : List Nat := []
   border : Int := 0
+  centerPort : Bool := false
 deriving DecidableEq, Repr, Inhabited
 
 structure Edge where

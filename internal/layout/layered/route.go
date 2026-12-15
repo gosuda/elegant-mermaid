@@ -73,7 +73,7 @@ func portNeighbours(p *Proper, v int32, edges []int32, x []int32) []int32 {
 func singlePort(p *Proper, x []int32, v, neighbour int32) int64 {
 	node, next := &p.Nodes[v], &p.Nodes[neighbour]
 	center := int64(x[v])
-	if node.Dummy || node.Border != BorderNone || node.H <= 0 || next.Label == nil {
+	if node.Dummy || node.Border != BorderNone || node.H <= 0 || node.CenterPort || next.Label == nil {
 		return center
 	}
 	width := int64(node.W)

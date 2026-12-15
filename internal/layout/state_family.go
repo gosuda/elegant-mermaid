@@ -9,6 +9,7 @@ import (
 func layoutState(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	input := familyInput(in)
 	for i, b := range in.Boxes {
+		input.Boxes[i].Shape = b.Shape
 		input.Text[i] = b.Text
 	}
 	options := resolveOptions(in.Options)

@@ -238,14 +238,15 @@ def measuredGraph (P : Params) (inp : Input) (o : Options) (lines : List (List M
       let sizes := loopSizes edges labels q.2 P.slot
       let extent := Loops.extent P.slot sizes
       if extent < 0 then throw .domain
-      let base := match inp.boxes[q.2]? with
+      let modelBox := inp.boxes[q.2]?
+      let base := match modelBox with
         | none => q.1
         | some box => match inp.fixedSizes.find? (fun (fixed : String × Size) => fixed.1 == box.id) with
           | none => q.1
           | some fixed => orientNode o.direction
               { q.1 with w := fixed.2.w, h := fixed.2.h }
       let loopHeight := Loops.requiredHeight P.slot sizes
-      let frame := (inp.boxes[q.2]?).any (fun box =>
+      let frame := modelBox.any (fun box =>
         box.role == .group && !inp.fixedSizes.any (fun fixed => fixed.1 == box.id))
       let height := if frame then loopHeight else max base.h loopHeight
       if I32_MAX < extent ∨ I32_MAX < base.w + 2 * extent ∨ I32_MAX < height then
@@ -253,7 +254,9 @@ def measuredGraph (P : Params) (inp : Input) (o : Options) (lines : List (List M
       pure { base with
         h := height
         loopExtent := extent.toNat
-        clusterPath := match inp.boxes[q.2]? with
+        centerPort := inp.kind == "state" && modelBox.any (fun box =>
+          box.shape == "choice" || box.shape == "sm-circ" || box.shape == "fr-circ")
+        clusterPath := match modelBox with
           | none => []
           | some box => Compound.path inp.boxes box }
   pure (Compound.prepare (inp.boxes.map fun box =>
