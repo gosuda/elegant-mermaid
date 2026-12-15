@@ -162,14 +162,6 @@ func newConfigResolver(o lintOptions) *configResolver {
 	}
 }
 
-func readConfigFile(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fileerr.Read(path, err)
-	}
-	return data, nil
-}
-
 func (r *configResolver) forInput(input string) (lint.Config, error) {
 	dir := filepath.Dir(input)
 	key := dir
@@ -180,7 +172,7 @@ func (r *configResolver) forInput(input string) (lint.Config, error) {
 	if !found {
 		var err error
 		source := lint.ConfigSource{Dir: dir, File: r.options.configFile, Skip: r.options.noConfig}
-		if cfg, err = lint.ResolveConfig(source, readConfigFile); err != nil {
+		if cfg, err = lint.ResolveConfig(source, readOperand); err != nil {
 			return lint.Config{}, err
 		}
 		r.byDir[key] = cfg

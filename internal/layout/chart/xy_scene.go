@@ -81,7 +81,40 @@ func (p *xyPlan) axisPrimitives(a *axis) ([]scene.Primitive, error) {
 	return out, nil
 }
 
+func (p *xyPlan) selectAxisLabels() error {
+	if p.cell {
+		return nil
+	}
+	var xTicks, yTicks []int
+	var blockers []geom.Rect
+	for i, s := range p.specs {
+		if !p.shown[i] {
+			continue
+		}
+		switch s.kind {
+		case labelXTick:
+			xTicks = append(xTicks, i)
+		case labelYTick:
+			yTicks = append(yTicks, i)
+		case labelTitle, labelXTitle, labelYTitle:
+			blockers = append(blockers, p.labelRects[i])
+		}
+	}
+	ticks := tickSelection{rects: p.labelRects, shown: p.shown, blockers: blockers}
+	x, y := geom.AxisX, geom.AxisY
+	if p.horizontal() {
+		x, y = y, x
+	}
+	if err := ticks.selectAxis(x, xTicks); err != nil {
+		return err
+	}
+	return ticks.selectAxis(y, yTicks)
+}
+
 func (p *xyPlan) groups() ([]*scene.Group, error) {
+	if err := p.selectAxisLabels(); err != nil {
+		return nil, err
+	}
 	var groups []*scene.Group
 	var axes []scene.Primitive
 	for _, a := range []*axis{&p.x, &p.y} {

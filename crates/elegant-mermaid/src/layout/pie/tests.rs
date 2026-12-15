@@ -54,6 +54,33 @@ fn both_profiles_give_the_vector_input() -> Check {
 }
 
 #[test]
+fn terminal_render_keeps_the_percentage_moved_to_a_narrow_glyph_legend() -> Check {
+    let source = r#"---
+config:
+  pie:
+    textPosition: 0.05
+---
+pie
+  "iiiiiiiiiiiiiiiiiiii": 1
+  "B": 1
+  "WWWWWWW": 0
+"#;
+    let input = input_of(source, Profile::Cell)?;
+    let (scene, _) = layout(&input).map_err(|e| e.to_string())?;
+    let rendered = crate::cells::render::render(&scene, &crate::cells::render::Options::default())
+        .map_err(|e| e.to_string())?;
+    assert!(
+        rendered.text.contains("iiiiiiiiiiiiiiiiiiii (50%)"),
+        "{}",
+        rendered.text
+    );
+    let metrics = crate::scene::metrics::measure(&scene, rendered.refused_clusters)
+        .map_err(|e| e.to_string())?;
+    assert!(metrics.hard_ok, "{metrics:?}");
+    Ok(())
+}
+
+#[test]
 fn layout_reproduces_the_scene_of_the_model_input() -> Check {
     let source = "pie showData\ntitle Pets\n\"Dogs\" : 386\n\"Cats\" : 85\n\"Rats\" : 15\n";
     let input = input_of(source, Profile::Vector)?;

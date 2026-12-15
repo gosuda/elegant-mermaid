@@ -1,7 +1,7 @@
 import ElegantGeometry
-import Elegant
-import ElegantGeometry.Eval
-
+import Elegant.Dump
+import Elegant.KindLayout
+import Elegant.Text.BrailleRender
 
 set_option autoImplicit false
 

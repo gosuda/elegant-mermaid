@@ -173,13 +173,13 @@ func (p *sequencePlanner) kindLabelRect(frame geom.Rect) geom.Rect {
 type freeRun struct{ from, to int32 }
 
 func (p *sequencePlanner) freeRuns(column, first, last int32) []freeRun {
-	if !p.isCell() {
-		return []freeRun{{first, last}}
-	}
 	blocked := p.blockedRuns(column)
 	var runs []freeRun
 	from := first
 	for _, b := range blocked {
+		if b.from > last {
+			break
+		}
 		if b.from > from {
 			runs = append(runs, freeRun{from, b.from - 1})
 		}

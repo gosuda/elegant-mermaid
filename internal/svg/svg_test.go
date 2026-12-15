@@ -12,6 +12,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
+	"github.com/gosuda/elegant-mermaid/internal/theme"
 )
 
 func sample() scene.Scene {
@@ -41,6 +42,75 @@ type svgElementExpectation struct {
 	name  string
 	attrs map[string]string
 	text  string
+}
+
+func TestTintedLabelContrast(t *testing.T) {
+	card := geom.Rect{X: 640, Y: 640, W: 3840, H: 2560}
+	shape := scene.Shape{Style: "series-tint", Series: 10}
+	label := &scene.Text{
+		Rect: geom.Rect{X: 1280, Y: 1280, W: 2560, H: 1280},
+		Role: scene.TextRoleLabel, Size: 14, Style: "text", Lines: [][]scene.Run{{{Text: "K"}}},
+	}
+	for _, background := range []scene.Primitive{
+		&scene.Rect{Shape: shape, Rect: card},
+		&scene.RoundRect{Shape: shape, Rect: card, R: 64},
+	} {
+		s := sample()
+		s.Groups = []*scene.Group{{Role: scene.GroupRoleNode, Items: []scene.Primitive{background, label}}}
+		for _, c := range []struct {
+			theme, background string
+			plate             bool
+		}{
+			{"elegant-light", "", false},
+			{"elegant-dark", "", true},
+			{"elegant-light", "#000000", true},
+		} {
+			document := output(t, s, Options{Theme: c.theme, Background: c.background})
+			assertTintedLabel(t, document, c.theme, c.plate)
+			s.Groups[0].Role = scene.GroupRoleGroup
+			assertTintedLabel(t, output(t, s, Options{Theme: c.theme, Background: c.background}), c.theme, c.plate)
+			s.Groups[0].Role = scene.GroupRoleNode
+			label.Style = "text-muted"
+			assertTintedLabel(t, output(t, s, Options{Theme: c.theme, Background: c.background}), c.theme, c.plate)
+			label.Style = "text"
+		}
+	}
+}
+
+func assertTintedLabel(t *testing.T, document, name string, wantPlate bool) {
+	t.Helper()
+	var svg struct {
+		Style string `xml:"style"`
+		Group struct {
+			Items []struct {
+				XMLName xml.Name
+				Attrs   []xml.Attr `xml:",any,attr"`
+			} `xml:",any"`
+		} `xml:"g"`
+	}
+	if err := xml.Unmarshal([]byte(document), &svg); err != nil {
+		t.Fatal(err)
+	}
+	items := svg.Group.Items
+	if len(items) < 2 || items[len(items)-1].XMLName.Local != "text" || (len(items) == 3) != wantPlate {
+		t.Fatalf("%s: expected text on plate=%v: %s", name, wantPlate, document)
+	}
+	if !wantPlate {
+		return
+	}
+	attrs := svgAttributes(xml.StartElement{Attr: items[1].Attrs})
+	for key, want := range map[string]string{"class": "emd-s-plate", "x": "20", "y": "20", "width": "40", "height": "20"} {
+		if attrs[key] != want {
+			t.Errorf("%s: plate %s=%q, want %q", name, key, attrs[key], want)
+		}
+	}
+	palette, err := theme.Resolve(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fill := parseSVGStyleRules(svg.Style)["emd-s-plate"]["fill"]; fill != palette.Colour(theme.Background).Hex() {
+		t.Errorf("%s: plate fill %q is not the theme background", name, fill)
+	}
 }
 
 func TestTwoBoxSVG(t *testing.T) {

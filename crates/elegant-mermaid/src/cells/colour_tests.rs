@@ -43,27 +43,19 @@ fn hex_parses_six_digit_colours_only() {
 }
 
 #[test]
-fn theme_lookup_reads_the_generated_table() {
-    assert_eq!(
-        theme_rgb("elegant-light", Token::Border),
-        Some(Rgb {
-            r: 139,
-            g: 141,
-            b: 152
-        })
-    );
-    assert_eq!(
-        theme_rgb("elegant-dark", Token::Background),
-        Some(Rgb {
-            r: 17,
-            g: 17,
-            b: 19
-        })
-    );
-    assert!(
-        theme_rgb("no-such-theme", Token::Background).is_none(),
-        "theme lookup reads the generated table: contract theme_rgb(\"no-such-theme\", Token::Background).is_none() failed; observed predicate=false"
-    );
+fn terminal_colours_match_the_resolved_theme() -> Result<(), crate::theme::ThemeError> {
+    for name in crate::theme::names() {
+        let theme = crate::theme::resolve(name)?;
+        for token in Token::ALL {
+            assert_eq!(
+                theme_rgb(name, token),
+                Some(theme.colour(token)),
+                "{name} {token:?}"
+            );
+        }
+    }
+    assert!(theme_rgb("no-such-theme", Token::Background).is_none());
+    Ok(())
 }
 
 #[test]
@@ -166,7 +158,7 @@ fn sixteen_colour_ties_go_to_the_lowest_index() {
 }
 
 #[test]
-fn worked_truecolor_example_has_the_exact_bytes() {
+fn truecolor_rows_use_the_selected_theme_border() -> Result<(), crate::theme::ThemeError> {
     let border = Token::Border;
     let row = [
         Painted {
@@ -202,12 +194,18 @@ fn worked_truecolor_example_has_the_exact_bytes() {
             token: border,
         },
     ];
-    let mut out = String::new();
-    write_row(&mut out, &row, ColorMode::Truecolor, "elegant-light");
-    assert_eq!(
-        out,
-        "\u{1b}[38;2;139;141;152m│  \u{1b}[39mHi  \u{1b}[38;2;139;141;152m│\u{1b}[39m\n"
-    );
+    for name in crate::theme::names() {
+        let Rgb { r, g, b } = crate::theme::resolve(name)?.colour(border);
+        let stroke = format!("\u{1b}[38;2;{r};{g};{b}m");
+        let mut out = String::new();
+        write_row(&mut out, &row, ColorMode::Truecolor, name);
+        assert_eq!(
+            out,
+            format!("{stroke}│  \u{1b}[39mHi  {stroke}│\u{1b}[39m\n"),
+            "{name}"
+        );
+    }
+    Ok(())
 }
 
 #[test]

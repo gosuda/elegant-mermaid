@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const caseCount = 2000
+const CaseCount = 2000
 
 var (
 	ErrFamily = errors.New("unknown family")
@@ -63,7 +63,7 @@ func Families() []string {
 }
 
 func Source(family string, i int) (string, error) {
-	if i < 0 || i >= caseCount {
+	if i < 0 || i >= CaseCount {
 		return "", ErrCase
 	}
 	for _, f := range familyCases {

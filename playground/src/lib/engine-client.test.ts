@@ -84,24 +84,37 @@ describe('EngineClient', () => {
     await expect(answer).resolves.toBe('{"ok":true}');
   });
 
-  it('answers a call in a browser without Promise.withResolvers', async () => {
-    const withResolvers = Object.getOwnPropertyDescriptor(Promise, 'withResolvers');
-    Reflect.deleteProperty(Promise, 'withResolvers');
+  it.each([
+    { state: 'missing', source: 'src', revision: 3, response: '{"ok":true}' },
+    { state: 'undefined', source: 'source', revision: 1, response: 'answer' },
+  ])('answers a call when Promise.withResolvers is $state', async ({ state, source, revision, response }) => {
+    const descriptor = Object.getOwnPropertyDescriptor(Promise, 'withResolvers');
+    let client: EngineClient | undefined;
     try {
-      const { client, workers } = setup();
+      if (state === 'missing') {
+        Reflect.deleteProperty(Promise, 'withResolvers');
+      } else {
+        Object.defineProperty(Promise, 'withResolvers', { configurable: true, value: undefined });
+      }
+      const fixture = setup();
+      client = fixture.client;
+      const { workers } = fixture;
       client.start();
       workers[0]?.emit({ type: 'ready' });
-      const answer = client.call('check', 'src', '{}', 3);
+      const answer = client.call('check', source, '{}', revision);
       const sent = workers[0]?.sent[1];
       if (sent?.type !== 'call') {
         throw new Error('expected a call message');
       }
-      workers[0]?.emit({ type: 'result', id: sent.id, revision: 3, response: '{"ok":true}' });
-      await expect(answer).resolves.toBe('{"ok":true}');
+      workers[0]?.emit({ type: 'result', id: sent.id, revision, response });
+      await expect(answer).resolves.toBe(response);
     } finally {
-      if (withResolvers !== undefined) {
-        Object.defineProperty(Promise, 'withResolvers', withResolvers);
+      if (descriptor === undefined) {
+        Reflect.deleteProperty(Promise, 'withResolvers');
+      } else {
+        Object.defineProperty(Promise, 'withResolvers', descriptor);
       }
+      client?.dispose();
     }
   });
 
@@ -116,30 +129,6 @@ describe('EngineClient', () => {
     }
     workers[0]?.emit({ type: 'call-failed', id: sent.id, revision: 1, message: 'boom' });
     await expect(answer).rejects.toThrow('boom');
-  });
-
-  it('handles calls without Promise.withResolvers', async () => {
-    const descriptor = Object.getOwnPropertyDescriptor(Promise, 'withResolvers');
-    Object.defineProperty(Promise, 'withResolvers', { configurable: true, value: undefined });
-    const { client, workers } = setup();
-    try {
-      client.start();
-      workers[0]?.emit({ type: 'ready' });
-      const answer = client.call('check', 'source', '{}', 1);
-      const sent = workers[0]?.sent[1];
-      if (sent?.type !== 'call') {
-        throw new Error('expected a call message');
-      }
-      workers[0]?.emit({ type: 'result', id: sent.id, revision: 1, response: 'answer' });
-      await expect(answer).resolves.toBe('answer');
-    } finally {
-      client.dispose();
-      if (descriptor === undefined) {
-        Reflect.deleteProperty(Promise, 'withResolvers');
-      } else {
-        Object.defineProperty(Promise, 'withResolvers', descriptor);
-      }
-    }
   });
 
   it('refuses calls before the engine is ready', async () => {

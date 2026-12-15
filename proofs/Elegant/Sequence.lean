@@ -783,11 +783,10 @@ def blockedRuns (p : Painter) (column : Int) : List (Int × Int) :=
   (fromLabels ++ fromKinds).mergeSort fun a b => decide (a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2 ≤ b.2))
 
 def freeRuns (p : Painter) (column first last : Int) : List (Int × Int) :=
-  if !p.isCell then [(first, last)]
-  else
-    let (runs, from_) := (blockedRuns p column).foldl (fun (acc : List (Int × Int) × Int) b =>
-      ((if acc.2 < b.1 then acc.1 ++ [(acc.2, b.1 - 1)] else acc.1), max acc.2 (b.2 + 1))) ([], first)
-    if from_ ≤ last then runs ++ [(from_, last)] else runs
+  let (runs, from_) := (blockedRuns p column).foldl (fun (acc : List (Int × Int) × Int) b =>
+    if last < b.1 then acc else
+    ((if acc.2 < b.1 then acc.1 ++ [(acc.2, b.1 - 1)] else acc.1), max acc.2 (b.2 + 1))) ([], first)
+  if from_ ≤ last then runs ++ [(from_, last)] else runs
 
 def lifelineSegments (p : Painter) (centre top stop : Int) : List (List Point) :=
   ((freeRuns p centre top stop).filter fun r => r.1 < r.2).map fun r => [⟨centre, r.1⟩, ⟨centre, r.2⟩]

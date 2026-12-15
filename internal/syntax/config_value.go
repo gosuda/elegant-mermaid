@@ -162,7 +162,7 @@ func configTokenSpan(src []byte, p, end, origin int) source.Span {
 		return source.Span{Start: origin + p, End: origin + p + 1}
 	}
 	i := p
-	for i < end && !isConfigSpace(src[i]) {
+	for i < end && !isWhitespaceByte(src[i]) {
 		i++
 	}
 	return source.Span{Start: origin + p, End: origin + i}
@@ -200,7 +200,7 @@ func (r *configReader) leave() {
 	r.depth--
 }
 
-func isConfigSpace(b byte) bool {
+func isWhitespaceByte(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
 }
 
@@ -246,11 +246,11 @@ func lineStart(src []byte, p int) int {
 }
 
 func (r *configReader) atNodeBreak(p int) bool {
-	return p >= r.end || isConfigSpace(r.src[p])
+	return p >= r.end || isWhitespaceByte(r.src[p])
 }
 
 func (r *configReader) atWhitespace(p int) bool {
-	return p < r.end && isConfigSpace(r.src[p])
+	return p < r.end && isWhitespaceByte(r.src[p])
 }
 
 func (r *configReader) anchorEnd(p int) int {
@@ -270,7 +270,7 @@ func (r *configReader) tagEnd(p int) int {
 }
 
 func tagStop(b byte) bool {
-	if isConfigSpace(b) {
+	if isWhitespaceByte(b) {
 		return true
 	}
 	switch b {

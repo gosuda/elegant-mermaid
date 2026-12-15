@@ -456,6 +456,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn treemap_fits_literal_text_and_preserves_marked_sources() -> Result<(), LayoutError> {
+        let chart = |mark: &str| {
+            let mut chart = Treemap {
+                title: format!("{mark}*T{mark}* #95;"),
+                ..Treemap::default()
+            };
+            for (index, (name, value)) in [
+                (format!("G{mark}<br/>"), 0),
+                (format!("A{mark}_B"), 1),
+                (format!("{mark}_").repeat(48), 1),
+                (format!("{mark}_W").repeat(256), 1),
+                ("x\u{fdd0}\u{fdd0}y".to_owned(), 1),
+                (format!("hidden{mark}$"), 0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                chart.nodes.push(TreemapNode {
+                    name,
+                    value_text: String::new(),
+                    value,
+                    parent: (index != 0).then_some(0),
+                    index,
+                });
+            }
+            chart
+        };
+        let marked = chart("\u{fdd0}");
+        let plain = chart("");
+        for profile in [Profile::Cell, Profile::Vector] {
+            let options = DumpOptions {
+                profile,
+                ..DumpOptions::default()
+            };
+            let (scene, _) = layout_treemap(&marked, &options)?;
+            let (control, _) = layout_treemap(&plain, &options)?;
+            let labels = scene.labels();
+            assert_eq!(labels[0].text, marked.title);
+            for (label, node) in labels[1..].iter().zip(&marked.nodes) {
+                assert_eq!(label.text, node.name);
+            }
+            assert_eq!(labels[0].lines, ["*T* #95;"]);
+            assert_eq!(labels[1].lines, ["G<br/>"]);
+            assert_eq!(labels[2].lines, ["A_B"]);
+            assert!(labels[4].lines[0].ends_with("..."));
+            assert_eq!(labels[5].lines, ["x\u{fdd0}y"]);
+            assert!(labels[6].lines.is_empty());
+            for (label, expected) in labels.iter().zip(control.labels()) {
+                assert_eq!(label.lines, expected.lines);
+                assert_eq!(label.rect, expected.rect);
+            }
+            assert_eq!(scene.items(), control.items());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn treemap_exhausted_insets_stay_inside_parents() -> Result<(), LayoutError> {
         for value in [0, 1] {
             let mut chart = Treemap::default();

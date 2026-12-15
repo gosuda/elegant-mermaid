@@ -9,6 +9,29 @@ const DEFAULT_FIRST_LINE = 'flowchart LR';
 const EMPTY_MESSAGE = 'Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes';
 const IDENTICAL = 'Layout: identical · Text: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
+const TREEMAP_SOURCE = [
+  'treemap-beta',
+  '  "Alpha"',
+  '    "Sales": 0',
+  '    "Support": 68.93',
+  '  "Beta"',
+  '    "Sales": 31.07',
+].join('\n');
+const RADAR_12_AXIS_LINES = [
+  'radar-beta',
+  '  axis A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12',
+  '  curve C0 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C1 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C2 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C3 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C4 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C5 {5,5,5,5,5,5,5,5,5,5,5,5}',
+];
+const RADAR_12_AXIS_SOURCE = RADAR_12_AXIS_LINES.join('\n');
+const SPARSE_RADAR_SOURCE = 'radar-beta\n  axis A, B, C\n  curve Alpha {1,2,3}';
+const NO_VISIBLE_TILE = 'No visible tile at this size.';
+const GO_WASM = /\/wasm\/emd-go\.wasm(?:\?.*)?$/;
+const RUST_WASM = /\/web\/wasm\/elegant_mermaid_wasm_bg\.wasm(?:\?.*)?$/;
 
 type Engine = 'go' | 'rust';
 
@@ -38,8 +61,96 @@ async function setSource(page: Page, text: string): Promise<void> {
 }
 
 async function svgText(page: Page, engine: Engine): Promise<string> {
-  const src = await pane(page, engine).locator('img').getAttribute('src');
-  return page.evaluate(async (url) => (await fetch(url as string)).text(), src);
+  return pane(page, engine)
+    .locator('img')
+    .evaluate(async (image: HTMLImageElement) => (await fetch(image.src)).text());
+}
+
+function treemapDetails(page: Page, engine: Engine): Locator {
+  return pane(page, engine).locator('details');
+}
+
+async function expectSalesMarker(preview: Locator): Promise<void> {
+  const target = await preview.locator('img').evaluate(async (image: HTMLImageElement) => {
+    const xml = new DOMParser().parseFromString(await (await fetch(image.src)).text(), 'image/svg+xml');
+    const svg = xml.querySelector('svg');
+    const label = Array.from(xml.querySelectorAll('text'))
+      .find((text) => text.textContent === 'Sales')
+      ?.querySelector('tspan');
+    if (!svg || !label) throw new Error('Expected a visible Sales label');
+    const x = label.x.baseVal.getItem(0).value;
+    const y = label.y.baseVal.getItem(0).value;
+    const tiles = Array.from(svg.querySelectorAll('rect'), (rect) => ({
+      x: rect.x.baseVal.value,
+      y: rect.y.baseVal.value,
+      width: rect.width.baseVal.value,
+      height: rect.height.baseVal.value,
+    }));
+    const tile = tiles
+      .filter((r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
+      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    if (!tile) throw new Error('Expected a tile around Sales');
+    const bounds = image.getBoundingClientRect();
+    const sx = bounds.width / svg.viewBox.baseVal.width;
+    const sy = bounds.height / svg.viewBox.baseVal.height;
+    return { x: bounds.x + tile.x * sx, y: bounds.y + tile.y * sy, width: tile.width * sx, height: tile.height * sy };
+  });
+  const marker = await preview.locator('.marker').boundingBox();
+  for (const key of ['x', 'y', 'width', 'height'] as const) expect(marker?.[key]).toBeCloseTo(target[key], 0);
+}
+
+async function setTreemap(page: Page): Promise<void> {
+  await setSource(page, TREEMAP_SOURCE);
+  for (const engine of ['go', 'rust'] as const) {
+    await expect(treemapDetails(page, engine).locator('summary')).toHaveText('Inspect 3 items');
+  }
+}
+
+async function expectStatus(status: Locator, ...expected: string[]): Promise<void> {
+  for (const text of expected) {
+    await expect(status).toContainText(text);
+  }
+}
+
+async function radarLegendOverlaps(page: Page, engine: Engine): Promise<boolean> {
+  return pane(page, engine)
+    .locator('img')
+    .evaluate(async (image: HTMLImageElement) => {
+      const xml = new DOMParser().parseFromString(await (await fetch(image.src)).text(), 'image/svg+xml');
+      const sourceSvg = xml.querySelector('svg');
+      if (sourceSvg === null) {
+        throw new Error('Expected an SVG image');
+      }
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.position = 'fixed';
+      host.style.left = '-10000px';
+      host.style.top = '0';
+      host.style.visibility = 'hidden';
+      host.style.pointerEvents = 'none';
+      document.body.append(host);
+      try {
+        const svg = document.importNode(sourceSvg, true) as SVGSVGElement;
+        host.append(svg);
+        const textByContent = (value: string) =>
+          Array.from(svg.querySelectorAll('text')).find((text) => text.textContent?.trim() === value);
+        const axis = textByContent('A3');
+        const legend = textByContent('C4');
+        if (axis === undefined || legend === undefined) {
+          throw new Error('Expected A3 and C4 text in the radar SVG');
+        }
+        const axisBox = (axis as SVGGraphicsElement).getBBox();
+        const legendBox = (legend as SVGGraphicsElement).getBBox();
+        return (
+          axisBox.x < legendBox.x + legendBox.width &&
+          legendBox.x < axisBox.x + axisBox.width &&
+          axisBox.y < legendBox.y + legendBox.height &&
+          legendBox.y < axisBox.y + axisBox.height
+        );
+      } finally {
+        host.remove();
+      }
+    });
 }
 
 test.describe('engines and output', () => {
@@ -55,17 +166,20 @@ test.describe('engines and output', () => {
       expect(await image.getAttribute('src')).toMatch(/^blob:/);
       await expect(page.getByLabel(`${label} engine download`)).toHaveCount(0);
     }
-    const enginePaths = urls
-      .map((url) => new URL(url).pathname)
-      .filter((pathname) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(pathname));
-    expect(new Set(enginePaths)).toEqual(
+    const engineUrls = urls
+      .map((url) => new URL(url))
+      .filter((url) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(url.pathname));
+    expect(new Set(engineUrls.map((url) => url.pathname))).toEqual(
       new Set([
         `${basePath}/wasm/wasm_exec.js`,
         `${basePath}/wasm/emd-go.wasm`,
-        `${basePath}/wasm/emd-rs/elegant_mermaid_wasm.js`,
-        `${basePath}/wasm/emd-rs/elegant_mermaid_wasm_bg.wasm`,
+        `${basePath}/web/wasm/elegant_mermaid_wasm.js`,
+        `${basePath}/web/wasm/elegant_mermaid_wasm_bg.wasm`,
       ]),
     );
+    for (const url of engineUrls) {
+      expect(url.searchParams.get('v') ?? '', `build version of ${url.pathname}`).not.toBe('');
+    }
   });
 
   test('typing a diagram updates both panes and the comparison', async ({ page }) => {
@@ -124,7 +238,7 @@ test.describe('engines and output', () => {
   });
 
   test('a failing engine does not block the other and can be retried', async ({ page }) => {
-    await page.route('**/emd-rs/*.wasm', (route) => route.abort());
+    await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
@@ -135,7 +249,7 @@ test.describe('engines and output', () => {
     await expect(page.getByRole('radio', { name: 'Rust' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Go', exact: true })).toBeEnabled();
-    await page.unroute('**/emd-rs/*.wasm');
+    await page.unroute(RUST_WASM);
     await page.getByRole('button', { name: 'Retry Rust engine' }).click();
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
     await expect(comparison(page)).toHaveText(IDENTICAL);
@@ -143,13 +257,13 @@ test.describe('engines and output', () => {
   });
 
   test('a failed engine remains recoverable after selecting the healthy engine', async ({ page }) => {
-    await page.route('**/emd-rs/*.wasm', (route) => route.abort());
+    await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
     await page.getByRole('radio', { name: 'Go', exact: true }).check();
     await expect(pane(page, 'rust')).toHaveCount(0);
-    await page.unroute('**/emd-rs/*.wasm');
+    await page.unroute(RUST_WASM);
     await page.getByRole('button', { name: 'Retry Rust engine' }).click();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
     await page.getByRole('radio', { name: 'Both' }).check();
@@ -180,7 +294,7 @@ test.describe('engines and output', () => {
   });
 
   test('a stalled download shows a native progress element named for its engine', async ({ page }) => {
-    await page.route('**/emd-go.wasm', async (route) => {
+    await page.route(GO_WASM, async (route) => {
       const { promise, resolve } = Promise.withResolvers<void>();
       setTimeout(resolve, 2500);
       await promise;
@@ -189,6 +303,430 @@ test.describe('engines and output', () => {
     await page.goto('./');
     await expect(page.getByRole('progressbar', { name: 'Go engine download' })).toBeVisible();
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+  });
+});
+
+test.describe('enlarged SVG', () => {
+  for (const [engine, name, width] of [
+    ['go', 'Go', 1280],
+    ['rust', 'Rust', 320],
+  ] as const) {
+    test(`${name} fits and zooms the current diagram without scrolling the page at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openPlayground(page);
+      const words = 'Oak Ash Elm Pine Fir Cedar Birch Lime Maple Hazel Alder Beech Holly Palm Spruce Willow'.split(' ');
+      const edges = words.slice(1).map((word, i) => `  ${words[i]} --> ${word}`);
+      await setSource(page, ['flowchart LR', ...edges].join('\n'));
+      await expect.poll(() => svgText(page, engine)).toContain('Willow');
+
+      const preview = pane(page, engine)
+        .getByRole('group', { name: `${name} SVG output` })
+        .locator('img');
+      const original = await preview.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const xml = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+        const svg = xml.querySelector('svg');
+        if (!svg) throw new Error('Expected an SVG document');
+        const { width, height } = svg.viewBox.baseVal;
+        return { src: img.src, width, height, shown: img.width };
+      });
+      expect(original.width).toBeGreaterThan(width);
+      expect(original.shown).toBeLessThan(original.width);
+      const opener = pane(page, engine).getByRole('button', { name: `Enlarge ${name} diagram`, exact: true });
+      await expect(opener).toHaveText('Enlarge');
+      await opener.press('Enter');
+      const dialog = page.getByRole('dialog', { name: `${name} diagram`, exact: true });
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((el) => el.matches(':modal') && el.contains(document.activeElement))).toBe(true);
+      const image = dialog.locator('img');
+      const region = dialog.getByRole('region', { name: `${name} diagram canvas` });
+      const pressed = dialog.getByRole('button', { pressed: true });
+      const expectScale = async (factor: number) => {
+        await expect(pressed).toHaveAccessibleName(`${100 * factor}%`);
+        await expect(image).toHaveAttribute('src', original.src);
+        const bounds = await image.boundingBox();
+        expect(bounds?.width).toBeCloseTo(original.width * factor, 1);
+        expect(bounds?.height).toBeCloseTo(original.height * factor, 1);
+      };
+      await expectScale(1);
+      await region.focus();
+      await expect(region).toBeFocused();
+      const left = await region.evaluate((el) => el.scrollLeft);
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(left);
+
+      await dialog.getByRole('button', { name: 'Fit', exact: true }).press('Space');
+      await expect(pressed).toHaveAccessibleName('Fit');
+      await expect(image).toBeInViewport({ ratio: 1 });
+      const fits = await region.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      );
+      expect(fits).toBe(true);
+      await dialog.getByRole('button', { name: '200%', exact: true }).click();
+      await expectScale(2);
+      expect(await region.evaluate((el) => el.scrollWidth)).toBe(Math.round(2 * original.width));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+      await expect(page.locator('dialog img')).toHaveCount(0);
+
+      await opener.click();
+      await expectScale(1);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(opener).toBeFocused();
+      await expect(page.locator('dialog img')).toHaveCount(0);
+      await expect(preview).toHaveAttribute('src', original.src);
+      expect(await preview.evaluate((img: HTMLImageElement) => img.width)).toBe(original.shown);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+
+  test('200% doubles the painted diagram, not just the image box', async ({ page }) => {
+    await openPlayground(page);
+    await setSource(page, 'flowchart LR\n  Sketch --> Verify');
+    await expect.poll(() => svgText(page, 'go')).toContain('Sketch');
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Go diagram' });
+    const image = dialog.locator('img');
+    const paintedRows = async () => {
+      await expect(image).toBeInViewport({ ratio: 1 });
+      const png = await image.screenshot({ scale: 'css' });
+      return page.evaluate(async (bytes) => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+        const { width, height } = bitmap;
+        const context = new OffscreenCanvas(width, height).getContext('2d');
+        if (!context) throw new Error('Cannot read diagram pixels');
+        context.drawImage(bitmap, 0, 0);
+        const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
+        const backgroundAndLetterbox = 2;
+        let rows = 0;
+        for (let i = 0; i < pixels.length; i += width) {
+          const colors = new Set(pixels.subarray(i + 1, i + width - 1));
+          if (colors.size > backgroundAndLetterbox) rows++;
+        }
+        return rows;
+      }, Array.from<number>(png));
+    };
+    const native = await paintedRows();
+    expect(native).toBeGreaterThan(0);
+    await dialog.getByRole('button', { name: '200%' }).click();
+    expect(Math.abs((await paintedRows()) - 2 * native)).toBeLessThanOrEqual(4);
+    await dialog.getByRole('button', { name: '100%' }).click();
+    expect(await paintedRows()).toBe(native);
+  });
+
+  test('does not offer the previous SVG while a source or option edit waits to render', async ({ page }) => {
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await openPlayground(page);
+    const actions = page.getByRole('button', { name: /^Enlarge (Go|Rust) diagram$/ });
+    await expect(actions).toHaveCount(2);
+    const theme = page.getByRole('combobox', { name: 'Theme', exact: true });
+    const original = await theme.inputValue();
+    await theme.focus();
+    await page.clock.pauseAt(start + 120_000);
+    await theme.selectOption('nord');
+    await expect(actions).toHaveCount(0);
+    await theme.selectOption(original);
+    await expect(actions).toHaveCount(2);
+    await page.locator('.cm-content').focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('.cm-content')).toHaveText('');
+    await expect(actions).toHaveCount(0);
+  });
+
+  test('the selected zoom has a distinct keyboard focus indicator in forced colors', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openPlayground(page);
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Go diagram' });
+    const selected = dialog.getByRole('button', { pressed: true });
+    const outline = () =>
+      selected.evaluate((button) => {
+        const style = getComputedStyle(button);
+        return [style.outline, style.outlineOffset];
+      });
+    await dialog.getByRole('button', { name: 'Fit', exact: true }).focus();
+    const resting = await outline();
+    await page.keyboard.press('Tab');
+    await expect(selected).toBeFocused();
+    expect(await outline()).not.toEqual(resting);
+    await expect(selected).not.toHaveCSS('outline-style', 'none');
+  });
+
+  test('a new link keeps keyboard focus in the output when Enlarge has focus', async ({ page }) => {
+    await openPlayground(page);
+    const opener = page.getByRole('button', { name: 'Enlarge Go diagram' });
+    const source = await encodeShare({
+      src: 'flowchart TD\n  Changed --> Diagram',
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await opener.focus();
+    await page.goto(`./#s=${source}`);
+    await expect.poll(() => svgText(page, 'go')).toContain('Changed');
+    await expect(opener).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'SVG' })).toBeFocused();
+  });
+
+  test('a new revision closes the dialog and only current SVGs can reopen it', async ({ page }) => {
+    await openPlayground(page);
+    const actions = page.getByRole('button', { name: /^Enlarge (Go|Rust) diagram$/ });
+    await expect(actions).toHaveCount(2);
+    await page.getByRole('tab', { name: 'Text' }).click();
+    await expect(actions).toHaveCount(0);
+    await page.getByRole('tab', { name: 'SVG' }).click();
+    await page.getByRole('button', { name: 'Enlarge Go diagram' }).click();
+    await expect(page.getByRole('dialog', { name: 'Go diagram' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('dialog', { name: 'Go diagram' })).toBeVisible();
+    const invalid = await encodeShare({
+      src: BROKEN_SOURCE,
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await page.goto(`./#s=${invalid}`);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'SVG' })).toBeFocused();
+    await expect(page.locator('dialog img')).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await setSource(page, '');
+    await expect(page.getByText(EMPTY_MESSAGE)).toHaveCount(2);
+    await expect(actions).toHaveCount(0);
+  });
+});
+
+test.describe('treemap inspector', () => {
+  test('both engines distinguish duplicate Sales leaves and recover searches', async ({ page }) => {
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      const summary = details.locator('summary');
+      await summary.click();
+      const search = details.getByLabel('Find an item');
+      const status = details.getByRole('status');
+      const previous = details.getByRole('button', { name: 'Previous' });
+      const next = details.getByRole('button', { name: 'Next' });
+      await expect(search).toBeVisible();
+      await expect(search).toHaveValue('');
+      await expectStatus(status, 'Sales', 'Alpha', '0', '3', NO_VISIBLE_TILE);
+
+      await search.fill('sales');
+      await expectStatus(status, 'Sales', 'Alpha', '0', '2', NO_VISIBLE_TILE);
+
+      await next.click();
+      await expectStatus(status, 'Sales', 'Beta', '31.07', '2');
+      await expectSalesMarker(pane(page, engine));
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await next.click();
+      await expectStatus(status, 'Alpha', '0', NO_VISIBLE_TILE);
+      await expect(pane(page, engine).locator('.marker')).toHaveCount(0);
+
+      await previous.click();
+      await expectStatus(status, 'Beta', '31.07');
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await search.fill('support');
+      await expectStatus(status, 'Support', 'Alpha', '68.93');
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await search.fill('Alpha');
+      await expect(status).toHaveText(/^No matching items for .*Alpha/);
+      const clear = details.getByRole('button', { name: 'Clear search' });
+      await expect(clear).toBeVisible();
+      await clear.click();
+      await expect(search).toHaveValue('');
+      await expect(status).not.toContainText('No matching items');
+      await expect(status).toContainText(/Sales|Support/);
+
+      await search.fill('sales');
+      await expectStatus(status, 'Sales', 'Alpha', NO_VISIBLE_TILE);
+    }
+  });
+
+  test('non-treemap and error revisions remove an open inspector', async ({ page }) => {
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      await details.locator('summary').click();
+      await expect(details.getByLabel('Find an item')).toBeVisible();
+    }
+
+    await setSource(page, 'flowchart LR\n A --> B');
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toMatch(/>A</);
+      await expect.poll(async () => svgText(page, engine)).toMatch(/>B</);
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(treemapDetails(page, engine).locator('summary')).toHaveCount(0);
+    }
+
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      await treemapDetails(page, engine).locator('summary').click();
+    }
+    await setSource(page, BROKEN_SOURCE);
+    await expect(page.locator('.cm-lint-marker')).toHaveCount(1);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(treemapDetails(page, engine).locator('summary')).toHaveCount(0);
+    }
+  });
+
+  test('the inspector has no horizontal overflow at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      await details.locator('summary').click();
+      await details.getByLabel('Find an item').fill('sales');
+      await expect(details.getByRole('status')).toContainText(NO_VISIBLE_TILE);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('radar legend action', () => {
+  const makeRoom = (page: Page): Locator => page.getByRole('button', { name: 'Make room for legend', exact: true });
+
+  test('offers one make-room action for a crowded radar on the SVG tab and undo restores it', async ({ page }) => {
+    await openPlayground(page);
+    await setSource(page, RADAR_12_AXIS_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).toContain('>C4<');
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Text' }).click();
+    await expect(makeRoom(page)).toHaveCount(0);
+    await page.getByRole('tab', { name: 'SVG' }).click();
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await makeRoom(page).click();
+    await expect(page.locator('.cm-content')).toContainText(/%%\{init:.*"marginRight":\s*\d+/);
+    const linesAfterFix = await page
+      .locator('.cm-line')
+      .evaluateAll((elements) => elements.map((element) => element.textContent ?? ''));
+    while (linesAfterFix.length > 0 && linesAfterFix[linesAfterFix.length - 1] === '') {
+      linesAfterFix.pop();
+    }
+    expect(linesAfterFix.filter((line) => !/%%\{init:.*"marginRight":\s*\d+/.test(line))).toEqual(RADAR_12_AXIS_LINES);
+    expect(linesAfterFix.some((line) => /%%\{init:.*"marginRight":\s*\d+/.test(line))).toBe(true);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(false);
+    }
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect
+      .poll(async () => {
+        const lines = await page
+          .locator('.cm-line')
+          .evaluateAll((elements) => elements.map((element) => element.textContent ?? ''));
+        while (lines.length > 0 && lines[lines.length - 1] === '') {
+          lines.pop();
+        }
+        return lines;
+      })
+      .toEqual(RADAR_12_AXIS_LINES);
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+  });
+
+  test('keeps typing after a hand-drawn legend edit in a separate undo step', async ({ page }) => {
+    await openPlayground(page);
+    const source = `%%{init: {"look":"handDrawn"}}%%\n${RADAR_12_AXIS_SOURCE}`;
+    await setSource(page, source);
+    await makeRoom(page).focus();
+    await page.clock.setFixedTime(Date.now());
+    await page.keyboard.press('Enter');
+    const editor = page.locator('.cm-content');
+    const contents = async () => (await editor.locator('.cm-line').allTextContents()).join('\n');
+    await expect(editor).toContainText('marginRight');
+    await expect(editor).toBeFocused();
+    const edited = await contents();
+    await page.keyboard.press('Space');
+    expect(await contents()).not.toBe(edited);
+    await page.keyboard.press('ControlOrMeta+Z');
+    expect(await contents()).toBe(edited);
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(makeRoom(page)).toBeVisible();
+    expect(await contents()).toBe(source);
+  });
+
+  test('offers the edit for unnamed markers but not for the same chart with its legend hidden', async ({ page }) => {
+    const source = [
+      '---',
+      'config:',
+      '  radar:',
+      '    width: 80',
+      '    height: 80',
+      '    marginRight: 39',
+      '---',
+      'radar-beta',
+      '  axis A, B, C, D',
+      ...Array.from({ length: 4 }, (_, i) => `  curve c${i}[""] {1, 2, 3, 4}`),
+    ].join('\n');
+    await openPlayground(page);
+    await setSource(page, source);
+    await expect(makeRoom(page)).toBeVisible();
+    await setSource(page, `${source}\n  showLegend false`);
+    await expect.poll(() => svgText(page, 'go')).not.toContain("<rect class='emd-s-series-");
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+  });
+
+  test('shows no make-room action for sparse, legend-free, or stale radar output', async ({ page }) => {
+    await openPlayground(page);
+
+    await setSource(page, SPARSE_RADAR_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('Alpha');
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await setSource(page, `${RADAR_12_AXIS_SOURCE}\n  showLegend false`);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).not.toContain('>C4<');
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await setSource(page, RADAR_12_AXIS_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).toContain('>C4<');
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await setSource(page, BROKEN_SOURCE);
+    await expect(page.locator('.cm-lint-marker')).toHaveCount(1);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(pane(page, engine).locator('img')).toBeVisible();
+    }
+    await expect(comparison(page)).toHaveText('Comparison unavailable: current source has errors');
+    await expect(makeRoom(page)).toHaveCount(0);
   });
 });
 

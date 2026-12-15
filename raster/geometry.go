@@ -163,7 +163,7 @@ func (r *renderer) shape(s scene.Shape, paths []contour) error {
 		if row.Tint == 1 {
 			alpha = uint8(constant("paint.tint_alpha"))
 		}
-		ink, err := r.fillPaint(row.Fill, s.Series, alpha)
+		ink, err := r.fillPaint(r.theme.FillToken(row, s.Series), s.Series, alpha)
 		if err != nil {
 			return err
 		}

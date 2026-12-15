@@ -3,6 +3,7 @@ use crate::r#gen::diagnostics::DIAGNOSTICS;
 use crate::r#gen::kinds::{KINDS, KindHeader};
 use crate::kind::DiagramKind;
 use crate::source::Span;
+use crate::syntax::is_ws_byte;
 
 pub const C_UNKNOWN_KIND: &str = "common/unknown-diagram-kind";
 
@@ -55,17 +56,13 @@ fn header_start(src: &str, removed: &[Span]) -> usize {
             p = span.end.min(bytes.len());
             continue;
         }
-        if is_blank(bytes.get(p).copied()) {
+        if bytes.get(p).copied().is_some_and(is_ws_byte) {
             p += 1;
             continue;
         }
         break;
     }
     p
-}
-
-fn is_blank(byte: Option<u8>) -> bool {
-    matches!(byte, Some(b' ' | b'\t' | b'\r' | b'\n'))
 }
 
 fn token_end(src: &str, start: usize) -> usize {

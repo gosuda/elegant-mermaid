@@ -1,4 +1,5 @@
-use crate::tui::state::{EMPTY_MESSAGE, Mode, Panel, ViewState};
+use crate::termgfx::Mode;
+use crate::tui::state::{EMPTY_MESSAGE, Panel, ViewState};
 
 pub const KEY_ROW: &str = "? help  q quit  d diagnostics  arrows/hjkl pan  0 fit";
 
@@ -60,7 +61,11 @@ pub fn scalar_len(text: &str) -> usize {
 }
 
 pub fn fit_row(row: &str, width: usize) -> String {
-    let mut chars: Vec<char> = row.chars().take(width).collect();
+    let mut chars: Vec<char> = row
+        .chars()
+        .take(width)
+        .map(|ch| if ch.is_control() { '\u{fffd}' } else { ch })
+        .collect();
     chars.resize(width, ' ');
     chars.into_iter().collect()
 }
@@ -212,7 +217,8 @@ fn shortened_path(state: &ViewState, rest: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{frame, scalar_len, wrap_words};
-    use crate::tui::state::{EMPTY_MESSAGE, Mode, Panel, ViewState};
+    use crate::termgfx::Mode;
+    use crate::tui::state::{EMPTY_MESSAGE, Panel, ViewState};
 
     const EMPTY_ROWS: [&str; 6] = [
         "Empty diagram: add a Mermaid header such",
@@ -720,6 +726,7 @@ mod tests {
                 diagnostics,
                 watch_lost: self.flag(),
                 text,
+                colored_text: Default::default(),
                 content_w: self.range(0, width + 20),
                 content_h: self.range(0, rows + 5),
                 offset_x: self.range(0, 30),

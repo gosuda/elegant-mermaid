@@ -60,7 +60,7 @@ func (r *configReader) parseJSONDocument() (ConfigValue, bool) {
 }
 
 func (r *configReader) skipJSONSpace() {
-	for r.pos < r.end && isConfigSpace(r.src[r.pos]) {
+	for r.pos < r.end && isWhitespaceByte(r.src[r.pos]) {
 		r.pos++
 	}
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func AppendSARIF(dst []byte, version string, files []FileDiagnostics) []byte {
-	ordered := orderedFiles(files)
+	ordered := OrderedFiles(files)
 	dst = append(dst, `{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"emd","version":`...)
 	dst = AppendString(dst, version)
 	dst = append(dst, `,"rules":`...)

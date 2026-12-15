@@ -3,7 +3,6 @@ package lint
 import (
 	"bytes"
 	"slices"
-	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 )
@@ -49,25 +48,13 @@ func Render(f Format, files []diag.FileDiagnostics, o RenderOptions) ([]byte, er
 	return renderText(files, o)
 }
 
-func orderedFiles(files []diag.FileDiagnostics) []diag.FileDiagnostics {
-	out := slices.Clone(files)
-	for i := range out {
-		out[i].Diagnostics = slices.Clone(out[i].Diagnostics)
-		diag.Sort(out[i].Diagnostics)
-	}
-	slices.SortStableFunc(out, func(a, b diag.FileDiagnostics) int {
-		return strings.Compare(a.Path, b.Path)
-	})
-	return out
-}
-
 func renderText(files []diag.FileDiagnostics, o RenderOptions) ([]byte, error) {
 	var out bytes.Buffer
 	frame := diag.RenderText
 	if o.Colour {
 		frame = diag.RenderTextColour
 	}
-	for _, f := range orderedFiles(files) {
+	for _, f := range diag.OrderedFiles(files) {
 		if len(f.Diagnostics) == 0 {
 			continue
 		}

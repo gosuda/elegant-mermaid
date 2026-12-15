@@ -41,18 +41,29 @@ if ! out="$(lake env lean "$scratch" 2>&1)"; then
   exit 1
 fi
 
-flat="$(tr '\n' ' ' <<< "$out")"
+flat="$(awk '
+  NR > 1 { printf "%s", /^\047/ ? "\n" : " " }
+  { printf "%s", $0 }
+' <<< "$out")"
 
-for n in "${names[@]}"; do
-  if ! grep -qF -e "'$n' depends on axioms:" -e "'$n' does not depend on any axioms" <<< "$flat"; then
-    printf '%s\n' "audit: no axiom report for $n" >&2
-    failed=1
-  fi
-done
+name_re="^'.+'"
+axiom_re="$name_re depends on axioms: \[[^]]*\]"
+
+if ! printf '%s\n' "${names[@]}" | awk '
+  FILENAME != "-" {
+    sub(/ (depends on axioms: \[|does not depend on any axioms)$/, "")
+    reported[substr($0, 2, length($0) - 2)] = 1
+    next
+  }
+  !($0 in reported) { print "audit: no axiom report for " $0; missing = 1 }
+  END { exit missing }
+' <(grep -oE "$name_re (depends on axioms: \[|does not depend on any axioms)" <<< "$flat") - >&2; then
+  failed=1
+fi
 
 while IFS= read -r report; do
   [[ -z "$report" ]] && continue
-  list="${report#*'['}"
+  list="${report##*' depends on axioms: ['}"
   list="${list%']'}"
   IFS=',' read -r -a axs <<< "$list"
   for a in "${axs[@]}"; do
@@ -66,10 +77,10 @@ while IFS= read -r report; do
         ;;
     esac
   done
-done < <(grep -oE "'[^ ]+' depends on axioms: \[[^]]*\]" <<< "$flat" || true)
+done < <(grep -oE "$axiom_re" <<< "$flat" || true)
 
 expected_reports="$( (grep -oE 'depends on axioms: \[' <<< "$flat" || true) | wc -l)"
-parsed_reports="$( (grep -oE "'[^ ]+' depends on axioms: \[[^]]*\]" <<< "$flat" || true) | wc -l)"
+parsed_reports="$( (grep -oE "$axiom_re" <<< "$flat" || true) | wc -l)"
 if [[ "$expected_reports" -ne "$parsed_reports" ]]; then
   printf '%s\n' "audit: parsed $parsed_reports of $expected_reports axiom reports; a report was not checked" >&2
   failed=1

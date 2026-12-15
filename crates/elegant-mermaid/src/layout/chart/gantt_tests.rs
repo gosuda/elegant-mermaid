@@ -5,7 +5,7 @@ use crate::geom::{Rect, Size};
 use crate::layout::families::layout;
 use crate::model::Resolved;
 use crate::scene::{
-    DumpOptions, GroupRole, Item, Profile, Scene, SceneBox, SceneLabel, ShapeStyle,
+    DumpOptions, GroupRole, Item, Profile, Scene, SceneBox, SceneLabel, ShapeStyle, TextItem,
 };
 
 type Check = Result<(), String>;
@@ -68,6 +68,48 @@ fn label_texts(scene: &Scene, prefix: &str) -> Vec<String> {
         .iter()
         .filter(|l| l.id.starts_with(prefix))
         .map(|l| l.text.clone())
+        .collect()
+}
+
+fn displayed_texts(scene: &Scene) -> Vec<(Rect, String)> {
+    scene
+        .items()
+        .iter()
+        .flat_map(|group| &group.items)
+        .filter_map(|item| match item {
+            Item::Text(TextItem { rect, lines, .. }) => {
+                let text: String = lines
+                    .iter()
+                    .flat_map(|line| line.iter().map(|run| run.text.as_str()))
+                    .collect();
+                Some((*rect, text))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn shown_tick_rects(scene: &Scene, prefix: &str) -> Vec<Rect> {
+    scene
+        .labels()
+        .iter()
+        .filter(|label| label.id.starts_with(prefix) && label.rect.w > 0 && label.rect.h > 0)
+        .map(|label| label.rect)
+        .collect()
+}
+
+fn displayed_tick_rects(scene: &Scene, prefix: &str) -> Vec<Rect> {
+    let displayed = displayed_texts(scene);
+    scene
+        .labels()
+        .iter()
+        .filter(|label| {
+            label.id.starts_with(prefix)
+                && label.rect.w > 0
+                && label.rect.h > 0
+                && displayed.contains(&(label.rect, label.text.clone()))
+        })
+        .map(|label| label.rect)
         .collect()
 }
 
@@ -317,5 +359,55 @@ fn config_pixels_beyond_the_model_bound_are_rejected() -> Check {
         layout(&input),
         Err(crate::error::RenderError::Overflow)
     ));
+    Ok(())
+}
+
+#[test]
+fn dense_daily_ticks_are_thinned_on_both_gantt_axes() -> Check {
+    let s = scene_of(
+        "gantt\ndateFormat YYYY-MM-DD\ntopAxis\ntickInterval 1day\nOne :a, 2014-01-01, 30d\n",
+        Profile::Vector,
+    )?;
+    assert_eq!(label_texts(&s, "x.t").len(), 31);
+    assert_eq!(label_texts(&s, "xt.t").len(), 31);
+    for prefix in ["x.t", "xt.t"] {
+        let dumped = shown_tick_rects(&s, prefix);
+        let displayed = displayed_tick_rects(&s, prefix);
+        assert!(
+            displayed.len() >= 2 && displayed.len() < dumped.len(),
+            "{prefix}: {} displayed of {} dumped",
+            displayed.len(),
+            dumped.len()
+        );
+        let first = dumped.first().ok_or("no dumped ticks")?;
+        let last = dumped.last().ok_or("no dumped ticks")?;
+        assert!(displayed.contains(first), "{prefix} first tick missing");
+        assert!(displayed.contains(last), "{prefix} last tick missing");
+        let mut sorted = displayed.clone();
+        sorted.sort_by_key(|rect| i64::from(rect.x));
+        for pair in sorted.windows(2) {
+            assert!(
+                i64::from(pair[1].x) - (i64::from(pair[0].x) + i64::from(pair[0].w)) >= 256,
+                "{prefix}: {:?} then {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+    assert!(displayed_texts(&s).iter().any(|(_, text)| text == "One"));
+    assert!(s.items().iter().any(|group| {
+        group.owner == "t0" && group.items.iter().any(|item| matches!(item, Item::Rect(_)))
+    }));
+    Ok(())
+}
+
+#[test]
+fn weekly_gantt_ticks_all_remain_displayed() -> Check {
+    let s = scene_of(
+        "gantt\ndateFormat YYYY-MM-DD\nweekday monday\ntickInterval 1week\nOne :a, 2014-01-01, 30d\n",
+        Profile::Vector,
+    )?;
+    assert_eq!(label_texts(&s, "x.t").len(), 4);
+    assert_eq!(displayed_tick_rects(&s, "x.t"), shown_tick_rects(&s, "x.t"));
     Ok(())
 }

@@ -12,7 +12,9 @@ import (
 
 	"github.com/gosuda/elegant-mermaid/internal/cells"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
+	"github.com/gosuda/elegant-mermaid/internal/layout"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
+	"github.com/gosuda/elegant-mermaid/internal/svg"
 )
 
 func treemapCorpusFiles(t *testing.T) []string {
@@ -108,10 +110,127 @@ func TestTreemapLeafOfASectionHeaderLabels(t *testing.T) {
 	require.Equal(t, s.Canvas.W/2, title.Rect.X+title.Rect.W/2+(title.Rect.W%2)*0)
 }
 
+func TestTreemapLiteralMarksStayInSourceLabelsOnly(t *testing.T) {
+	const source = "treemap-beta\ntitle #42;T#42;\n\"G&lt;br/>#38;lt;\"\n  \"A#95;B\": 1\n  \"C\ufdd0#36;D\": 1\n  \"hidden#95;leaf\": 0\n"
+	d := parseFor(t, source)
+	for _, profile := range []scene.Profile{scene.ProfileVector, scene.ProfileCell} {
+		in, err := d.Input(profile, scene.Options{})
+		require.NoError(t, err)
+		s, _, err := layout.Layout(in)
+		require.NoError(t, err)
+		ink := textContents(s)
+		for _, want := range []struct{ id, raw, plain string }{
+			{"title", "\ufdd0*T\ufdd0*", "*T*"},
+			{"n0.name", "G\ufdd0<br/>&lt;", "G<br/>&lt;"},
+			{"n1.name", "A\ufdd0_B", "A_B"},
+			{"n2.name", "C\ufdd0\ufdd0\ufdd0$D", "C\ufdd0$D"},
+		} {
+			l := label(t, s, want.id)
+			require.Equal(t, want.raw, l.Text, want.id)
+			require.Equal(t, []string{want.plain}, l.Lines, want.id)
+			require.Contains(t, ink, want.plain, want.id)
+		}
+		hidden := label(t, s, "n3.name")
+		require.Equal(t, "hidden\ufdd0_leaf", hidden.Text)
+		require.Empty(t, hidden.Lines)
+		require.NotContains(t, ink, "hidden_leaf")
+		if profile == scene.ProfileCell {
+			result, err := cells.Render(s, cells.Options{})
+			require.NoError(t, err)
+			require.Contains(t, string(result.Text), "A_B")
+		} else {
+			var out strings.Builder
+			require.NoError(t, svg.Write(&out, s, svg.Options{}))
+			require.Contains(t, out.String(), "A_B")
+		}
+	}
+}
+
+func TestTreemapLiteralMarksDoNotAffectFitting(t *testing.T) {
+	for _, profile := range []scene.Profile{scene.ProfileVector, scene.ProfileCell} {
+		for _, count := range []int{72, 300} {
+			leaf := func(unit string) scene.Label {
+				source := "treemap-beta\n\"" + strings.Repeat(unit, count) + "\": 1\n"
+				return label(t, treemapScene(t, source, profile), "n0.name")
+			}
+			plain, encoded := leaf("_"), leaf("#95;")
+			require.Len(t, encoded.Lines, 1)
+			if count == 300 {
+				require.True(t, strings.HasSuffix(encoded.Lines[0], "..."))
+			} else {
+				require.Equal(t, strings.Repeat("_", count), encoded.Lines[0])
+			}
+			require.Equal(t, plain.Lines, encoded.Lines)
+			require.Equal(t, plain.Rect, encoded.Rect)
+		}
+	}
+}
+
 func TestTreemapLabelsCarryTheFormattedValue(t *testing.T) {
 	s := treemapScene(t, "treemap-beta\n\"A\"\n  \"B\": 1234567.5\n  \"C\": 2\n", scene.ProfileVector)
 	require.Equal(t, "1,234,567.5", label(t, s, "n1.value").Text)
 	require.Equal(t, "1,234,569.5", label(t, s, "n0.value").Text)
+}
+
+func TestTreemapLeafInkFitsRows(t *testing.T) {
+	s := treemapScene(t, "treemap-beta\n\"Kg\": 4\n\"J\": 3\n\"A\": 1\n", scene.ProfileVector)
+	for _, group := range s.Groups {
+		if group.Role != scene.GroupRoleNode {
+			continue
+		}
+		var bottom int32
+		for _, item := range group.Items {
+			text, ok := item.(*scene.Text)
+			if !ok {
+				continue
+			}
+			require.LessOrEqual(t, text.Size*64, text.Rect.H, "%s: font exceeds its row", group.Owner)
+			require.GreaterOrEqual(t, text.Rect.Y, bottom, "%s: name and value overlap", group.Owner)
+			bottom = text.Rect.Y + text.Rect.H
+		}
+		require.Positive(t, bottom, "%s: missing label", group.Owner)
+	}
+}
+
+func TestTreemapTextFollowsLeafFill(t *testing.T) {
+	for profile, style := range map[scene.Profile]string{
+		scene.ProfileVector: "series-tint",
+		scene.ProfileCell:   "series",
+	} {
+		s := treemapScene(t, "treemap-beta\n\"A\": 3\n\"B\": 2\n", profile)
+		want := map[string]string{"n0": "3", "n1": "2"}
+		for _, g := range s.Groups {
+			if g.Role != scene.GroupRoleNode {
+				continue
+			}
+			value, ok := want[g.Owner]
+			require.True(t, ok, "%s: unexpected leaf %s", profile, g.Owner)
+			require.Equal(t, []string{value}, label(t, s, g.Owner+".value").Lines)
+			assertLeafInk(t, g, style, value)
+			delete(want, g.Owner)
+		}
+		require.Empty(t, want, "%s: missing leaves", profile)
+	}
+}
+
+func assertLeafInk(t *testing.T, g *scene.Group, style, value string) {
+	t.Helper()
+	var fill string
+	var ink *scene.Text
+	for _, item := range g.Items {
+		switch v := item.(type) {
+		case *scene.Rect:
+			fill = v.Style
+		case *scene.Text:
+			if len(v.Lines) == 1 && len(v.Lines[0]) == 1 && v.Lines[0][0].Text == value {
+				ink = v
+			}
+		}
+	}
+	require.Equal(t, style, fill)
+	require.NotNil(t, ink, "%s: missing value %s", g.Owner, value)
+	require.Equal(t, "text", ink.Style)
+	require.Zero(t, ink.Series)
 }
 
 func TestTreemapHugeValuesStillLayOut(t *testing.T) {

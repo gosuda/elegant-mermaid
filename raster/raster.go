@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 
 	mermaid "github.com/gosuda/elegant-mermaid"
 	"github.com/gosuda/elegant-mermaid/internal/gen"
@@ -128,9 +129,12 @@ func drawScene(s scene.Scene, o RGBAOptions) (*image.RGBA, error) {
 }
 
 type renderer struct {
-	image *image.RGBA
-	theme theme.Theme
-	scale float64
+	image    *image.RGBA
+	theme    theme.Theme
+	bg       theme.Colour
+	scale    float64
+	mask     vector.Rasterizer
+	coverage image.Alpha
 }
 
 func newRenderer(s scene.Scene, o RGBAOptions) (*renderer, error) {
@@ -155,7 +159,7 @@ func newRenderer(s scene.Scene, o RGBAOptions) (*renderer, error) {
 	if err != nil {
 		return nil, badConfig(err.Error())
 	}
-	r := &renderer{image: image.NewRGBA(image.Rectangle{Max: size}), theme: t, scale: float64(o.Scale) / 64}
+	r := &renderer{image: image.NewRGBA(image.Rectangle{Max: size}), theme: t, bg: bg, scale: float64(o.Scale) / 64}
 	draw.Draw(r.image, r.image.Bounds(), image.NewUniform(rgba(bg, 255)), image.Point{}, draw.Src)
 	return r, nil
 }
@@ -180,6 +184,11 @@ func (r *renderer) group(g *scene.Group) error {
 		return badConfig("nil group")
 	}
 	for _, p := range g.Items {
+		if plate := scenelink.TintPlate(g, p, &r.theme, r.bg); plate != nil {
+			if err := r.primitive(plate); err != nil {
+				return err
+			}
+		}
 		if err := r.primitive(p); err != nil {
 			return err
 		}
@@ -225,22 +234,76 @@ func (r *renderer) strokePaint(name string, series, alpha uint8) (color.NRGBA, e
 }
 
 func (r *renderer) fill(paths []contour, ink color.NRGBA) {
-	z := vector.NewRasterizer(r.image.Bounds().Dx(), r.image.Bounds().Dy())
-	for _, path := range paths {
-		addContour(z, path.points, r.scale)
+	rows := r.coverageRows(paths)
+	if rows.Empty() {
+		return
 	}
-	z.Draw(r.image, r.image.Bounds(), image.NewUniform(ink), image.Point{})
+	r.rasterize(paths, rows)
+	if rows.Max.Y < r.image.Bounds().Max.Y && r.hasCoverageTail() {
+		rows = r.image.Bounds()
+		r.rasterize(paths, rows)
+	}
+	r.mask.Draw(r.image, rows, image.NewUniform(ink), image.Point{})
 }
 
-func addContour(z *vector.Rasterizer, points []point, scale float64) {
+func (r *renderer) rasterize(paths []contour, rows image.Rectangle) {
+	r.mask.Reset(rows.Dx(), rows.Dy())
+	for _, path := range paths {
+		r.addContour(path.points, float32(rows.Min.Y))
+	}
+}
+
+func (r *renderer) hasCoverageTail() bool {
+	b := r.mask.Bounds()
+	n := b.Dx() * b.Dy()
+	if cap(r.coverage.Pix) < n {
+		r.coverage.Pix = make([]byte, n)
+	}
+	r.coverage.Pix = r.coverage.Pix[:n]
+	r.coverage.Rect = b
+	r.coverage.Stride = b.Dx()
+	r.mask.DrawOp = draw.Src
+	r.mask.Draw(&r.coverage, b, image.Opaque, image.Point{})
+	r.mask.DrawOp = draw.Over
+	return r.coverage.Pix[n-1] != 0
+}
+
+func (r *renderer) coverageRows(paths []contour) image.Rectangle {
+	canvas := r.image.Bounds()
+	lo, hi := float32(canvas.Max.Y), float32(canvas.Min.Y)
+	for _, path := range paths {
+		for _, p := range path.points {
+			y := float32(p.y * r.scale)
+			lo, hi = min(lo, y), max(hi, y)
+		}
+	}
+	if lo < float32(canvas.Min.Y) || hi > float32(canvas.Max.Y) {
+		return canvas
+	}
+	if hi <= lo {
+		return image.Rectangle{}
+	}
+	const maskLanes = 4
+	rows := canvas
+	rows.Min.Y = int(lo) &^ (maskLanes - 1)
+	tailRow := int(math.Ceil(float64(hi)))
+	rows.Max.Y = min(canvas.Max.Y, (tailRow+maskLanes)&^(maskLanes-1))
+	const vectorFixedPointLimit = 512
+	if canvas.Dx() <= vectorFixedPointLimit && canvas.Dy() > vectorFixedPointLimit && rows.Dy() <= vectorFixedPointLimit {
+		return canvas
+	}
+	return rows
+}
+
+func (r *renderer) addContour(points []point, top float32) {
 	if len(points) == 0 {
 		return
 	}
-	z.MoveTo(float32(points[0].x*scale), float32(points[0].y*scale))
+	r.mask.MoveTo(float32(points[0].x*r.scale), float32(points[0].y*r.scale)-top)
 	for _, p := range points[1:] {
-		z.LineTo(float32(p.x*scale), float32(p.y*scale))
+		r.mask.LineTo(float32(p.x*r.scale), float32(p.y*r.scale)-top)
 	}
-	z.ClosePath()
+	r.mask.ClosePath()
 }
 
 func constant(name string) int32 {

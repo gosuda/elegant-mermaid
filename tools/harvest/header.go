@@ -1,5 +1,7 @@
 package main
 
+import "bytes"
+
 const (
 	frontmatterFence = "---"
 	directiveOpen    = "%%{"
@@ -57,47 +59,15 @@ func (l lineOffset) raw(src []byte) []byte {
 	return src[l.start:l.stop]
 }
 
-func trimSpaceTab(src []byte) []byte {
-	begin, end := 0, len(src)
-	for begin < end && isSpaceTabCR(src[begin]) {
-		begin++
-	}
-	for end > begin && isSpaceTabCR(src[end-1]) {
-		end--
-	}
-	return src[begin:end]
-}
-
-func isSpaceTabCR(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\r'
-}
-
-func startsWithPrefix(src []byte, prefix string) bool {
-	return len(src) >= len(prefix) && string(src[:len(prefix)]) == prefix
-}
-
-func containsSubstring(src []byte, token string) bool {
-	if len(src) < len(token) {
-		return false
-	}
-	last := len(src) - len(token)
-	for i := 0; i <= last; i++ {
-		if string(src[i:i+len(token)]) == token {
-			return true
-		}
-	}
-	return false
-}
-
 func headerToken(src []byte) string {
 	lines := lineOffsets(src)
 	for i := 0; i < len(lines); i++ {
-		line := trimSpaceTab(lines[i].content(src))
+		line := bytes.Trim(lines[i].content(src), " \t\r")
 		switch {
 		case len(line) == 0:
-		case startsWithPrefix(line, directiveOpen):
+		case bytes.HasPrefix(line, []byte(directiveOpen)):
 			i = skipDirective(src, lines, i)
-		case startsWithPrefix(line, commentPrefix):
+		case bytes.HasPrefix(line, []byte(commentPrefix)):
 		case string(line) == frontmatterFence:
 			i = skipFrontmatter(src, lines, i)
 		default:
@@ -109,7 +79,7 @@ func headerToken(src []byte) string {
 
 func skipDirective(src []byte, lines []lineOffset, from int) int {
 	for i := from; i < len(lines); i++ {
-		if containsSubstring(lines[i].content(src), directiveClose) {
+		if bytes.Contains(lines[i].content(src), []byte(directiveClose)) {
 			return i
 		}
 	}
@@ -118,7 +88,7 @@ func skipDirective(src []byte, lines []lineOffset, from int) int {
 
 func skipFrontmatter(src []byte, lines []lineOffset, from int) int {
 	for i := from + 1; i < len(lines); i++ {
-		if string(trimSpaceTab(lines[i].content(src))) == frontmatterFence {
+		if string(bytes.Trim(lines[i].content(src), " \t\r")) == frontmatterFence {
 			return i
 		}
 	}

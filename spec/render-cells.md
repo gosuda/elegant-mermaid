@@ -87,7 +87,7 @@ This file fixes the cell canvas, the glyph join table, label placement, the brai
 
 - render-cells-27: A `SymbolRef` MUST appear only in cell-profile scenes, and a vector back end MUST never receive one. [just go-check]
 - render-cells-28: A `plate` rect MUST draw nothing in the cell profile. [just go-check]
-- render-cells-29: A braille kind MUST use the braille rule of this file on the vector scene, and for those kinds the Cubic rule MUST apply and the style `cell` column MUST select the parts drawn: `fill` draws the fill then the stroke, `line` draws the stroke only, and `none` draws nothing. [just go-check]
+- render-cells-29: A braille kind MUST use the braille rule of this file on the vector scene, and for those kinds the Cubic rule MUST apply and the style `cell` column MUST select the parts drawn: `fill` draws the fill then the stroke, `line` draws the stroke only, and `none` draws nothing. For `series-flow`, the line MUST be the centerline cubic of `charts-79`, not the ribbon perimeter. [just go-check]
 - render-cells-30: The symbol rows of `spec/data/cell-symbols.json`, with their generated table `cellsymbols`, MUST be these. [just go-check]
 
   |Name|Unicode|ASCII|

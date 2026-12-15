@@ -93,9 +93,9 @@
     },
     {
       "name": "series-flow",
-      "fill": "none",
-      "stroke": "series",
-      "tint": "stroke",
+      "fill": "series",
+      "stroke": "none",
+      "tint": "fill",
       "cell": "line"
     },
     {

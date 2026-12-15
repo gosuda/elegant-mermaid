@@ -303,6 +303,40 @@ structure LabelPlacement where
   cells : Int
   align : Align
 
+structure MeasuredLabel where
+  label : ModelLabel
+  node : Rect
+  box : XY.TextBox
+  cells : Int
+
+def labelY (node : Rect) (height h : Int) : Int :=
+  max 0 (min (Int.fdiv (2 * node.y + node.h) 2 - Int.fdiv h 2) (max (height - h) 0))
+
+def cellWidthOfBox (box : XY.TextBox) : Int :=
+  box.lines.foldl (fun cells line => max cells (Int.ofNat (Measure.cellWidth line.text) * 512)) 0
+
+def lastLineWidth (box : XY.TextBox) : Int :=
+  box.lines.foldl (fun _ line => line.width) 0
+
+def labelRoom (rects : Array Rect) (gap : Int) : Int :=
+  let pitch := rects.foldl (fun p r => if 0 < r.x ∧ (p = 0 ∨ r.x < p) then r.x else p) 0
+  max 0 (pitch - LayoutConst.sankey_node_width.get .vector - 2 * gap)
+
+def exteriorPlacement (width height gap : Int) (right : Bool) (it : MeasuredLabel) : LabelPlacement :=
+  let w := max it.box.w it.cells
+  let clearance := gap + 1280
+  let x := if right then max width it.node.w + clearance else -clearance - w
+  { label := it.label, box := it.box, cells := it.cells,
+    align := if right then Align.start else Align.«end»,
+    rect := ⟨x, labelY it.node height it.box.h, w, it.box.h⟩ }
+
+def interiorPlacement (node : Rect) (label : ModelLabel) (box : XY.TextBox)
+    (cells height gap : Int) (right : Bool) : LabelPlacement :=
+  let x := if right then node.x + node.w + gap else node.x - gap - box.w
+  { label := label, box := box, cells := cells,
+    align := if right then Align.start else Align.«end»,
+    rect := ⟨x, labelY node height box.h, box.w, box.h⟩ }
+
 def reach (p : LabelPlacement) : Rect :=
   let width := max p.rect.w p.cells + 1024
   let left := if p.align = .«end» then p.rect.x + p.rect.w + 512 - width else p.rect.x - 512
@@ -317,8 +351,23 @@ def separateLabel : Nat → List LabelPlacement → LabelPlacement → LabelPlac
       else p) p
     if next.rect.y = p.rect.y then next else separateLabel fuel previous next
 
-def separateLabels (ps : List LabelPlacement) : List LabelPlacement :=
-  let sorted := ps.mergeSort (fun p q => p.rect.y ≤ q.rect.y)
+def sweepExterior (width height : Int) (sorted : List LabelPlacement) : List LabelPlacement := Id.run do
+  let mut left := height
+  let mut right := height
+  let mut result := []
+  for p in sorted.reverse do
+    let r := p.rect
+    let mut y := r.y
+    if r.x < 0 then
+      y := max 0 (min y (left - r.h))
+      left := y
+    else if r.x ≥ width then
+      y := max 0 (min y (right - r.h))
+      right := y
+    result := { p with rect := { r with y := y } } :: result
+  return result
+
+def separateLabels (ps sorted : List LabelPlacement) : List LabelPlacement :=
   let placed := sorted.foldl (fun previous p =>
     previous ++ [separateLabel (previous.length + 1) previous p]) []
   ps.map (fun p => (placed.find? (fun q => q.label.id == p.label.id)).getD p)
@@ -350,35 +399,93 @@ where
       else go (b :: r :: ' ' :: '/' :: '>' :: rest) ('<' :: current) parts
     | c :: rest, current, parts => go rest (c :: current) parts
 
-def measureLabel (text : String) (fontFamily : Bool := false) : Except LayoutError XY.TextBox := do
+def measureLabel (text : String) (fontFamily : Bool := false) (target : Int := I32_MAX) :
+    Except LayoutError XY.TextBox := do
   let metric ← XY.metricOf false .label 14 fontFamily
   let mut lines := []
   let parts := splitForced text.toList
   for (part, i) in parts.zipIdx do
-    let ls ← Measure.wrap metric I32_MAX part
+    let ls ← Measure.wrap metric target part
     lines := lines ++ (if ls.isEmpty ∧ i + 1 < parts.length then [⟨[], [], 0⟩] else ls)
   return ⟨lines, lines.foldl (fun w l => max w l.width) 0, Int.ofNat lines.length * 1280⟩
 
+def crowdedPlacement (width height gap room : Int) (sv : Bool) (fontFamily : Bool)
+    (it : MeasuredLabel) : Except LayoutError LabelPlacement := do
+  let node := it.node
+  let right : Bool := decide (width ≤ node.w ∨ 2 * node.x + node.w ≥ width)
+  let budget := room + gap
+  if decide (node.x ≤ 0 ∨ width ≤ node.x + node.w) then
+    return exteriorPlacement width height gap right it
+  else if decide (it.box.w ≤ room ∧ it.cells ≤ budget) then
+    return interiorPlacement node it.label it.box it.cells height gap right
+  else
+    let target := if decide (budget < it.cells) then min room (Int.fdiv (budget * it.box.w) it.cells) else room
+    if decide (1280 ≤ target) && !(sv && decide (1 < it.box.lines.length ∧ target < lastLineWidth it.box)) then
+      let wrapped ← measureLabel it.label.text fontFamily target
+      let cells := cellWidthOfBox wrapped
+      return if decide (wrapped.w ≤ room ∧ cells ≤ budget ∧ wrapped.h ≤ height) then
+        interiorPlacement node it.label wrapped cells height gap right
+      else exteriorPlacement width height gap right it
+    else
+      return exteriorPlacement width height gap right it
+
+def restoreNatural (width height gap : Int) (rects : Array Rect)
+    (measured : List MeasuredLabel) (ps : List LabelPlacement) : List LabelPlacement :=
+  let visit := fun (start : Array LabelPlacement) (row : Int) =>
+    (measured.zip start.toList).zipIdx.foldl (fun (placed : Array LabelPlacement) ((it, p), i) =>
+      if decide (it.box.lines.length < p.box.lines.length ∧ 0 ≤ p.rect.x ∧ p.rect.x < width) then
+        let node := it.node
+        let outward : Bool := decide (width ≤ node.w ∨ 2 * node.x + node.w ≥ width)
+        let natural := fun right : Bool =>
+          let c := interiorPlacement node it.label it.box it.cells height gap right
+          let shift := row * min 1280 (Int.fdiv (p.rect.h - it.box.h) 2)
+          { c with rect := { c.rect with y := c.rect.y + shift } }
+        let clear := fun right : Bool =>
+          let c := natural right
+          let e := max it.box.w it.cells
+          let o : Rect := { c.rect with w := e, x := if right then c.rect.x else node.x - gap - e }
+          decide (0 ≤ o.x ∧ o.x + o.w ≤ width ∧ 0 ≤ o.y ∧ o.y + o.h ≤ height) &&
+            !(rects.any fun r =>
+              decide (o.meetsInterior ⟨r.x - gap, r.y - gap, r.w + 2 * gap, r.h + 2 * gap⟩)) &&
+            !((placed.toList.zipIdx).any fun (q, j) =>
+              j != i && decide ((reach c).meetsInterior (reach q)))
+        if clear outward then placed.modify i (fun _ => natural outward)
+        else if clear (!outward) then placed.modify i (fun _ => natural (!outward))
+        else placed
+      else placed) start
+  ([0, -1, 1].foldl visit ps.toArray).toList
+
 def measureLabels (m : Model) (rects : Array Rect) (width height gap : Int) :
     Except LayoutError (List LabelPlacement) := do
-  let mut result := []
-  for label in m.labels do
+  let measured ← m.labels.mapM fun label => do
     let i := nodeIndex m label.owner
     if i ≥ rects.size then throw .domain
-    let node := rects[i]!
     let box ← measureLabel label.text m.options.fontFamily
-    let mut cells := 0
-    for line in box.lines do
-      let w : Int := Measure.cellWidth line.text
-      cells := max cells (w * 512)
-    let y := max 0 (min (Int.fdiv (2 * node.y + node.h) 2 - Int.fdiv box.h 2)
-      (max (height - box.h) 0))
-    let (x, align) := if 2 * node.x < width then (node.x + node.w + gap, Align.start)
-      else (max (node.x - gap - box.w) 0, Align.«end»)
-    result := result ++ [{ label, box, cells, align, rect := ⟨x, y, box.w, box.h⟩ }]
-  return separateLabels result
+    return ({ label, node := rects[i]!, box, cells := cellWidthOfBox box } : MeasuredLabel)
+  let room := labelRoom rects gap
+  let crowded := measured.any (fun it => decide (room < it.box.w))
+  let ps ← measured.mapM fun it => do
+    if crowded then return ← crowdedPlacement width height gap room (showValues m) m.options.fontFamily it
+    let y := labelY it.node height it.box.h
+    let (x, align) := if 2 * it.node.x < width then (it.node.x + it.node.w + gap, Align.start)
+      else (max (it.node.x - gap - it.box.w) 0, Align.«end»)
+    return (⟨it.label, it.box, ⟨x, y, it.box.w, it.box.h⟩, it.cells, align⟩ : LabelPlacement)
+  let sorted := ps.mergeSort (fun p q => p.rect.y ≤ q.rect.y)
+  let placed := separateLabels ps (if crowded then sweepExterior width height sorted else sorted)
+  return if crowded then restoreNatural width height gap rects measured placed else placed
 
 def series (i : Nat) : Fin 12 := ⟨i % 12, Nat.mod_lt _ (by decide)⟩
+
+def labelGuides (m : Model) (rects : Array Rect) (labels : List LabelPlacement) : List Group :=
+  let gap := LayoutConst.sankey_label_gap.get .vector
+  let guides := labels.filterMap fun p =>
+    let r := rects[nodeIndex m p.label.owner]!
+    let (face, tip) := if p.align = .«end» then (r.x, p.rect.x + p.rect.w + gap)
+      else (r.x + r.w, p.rect.x - gap)
+    if face = tip then none else
+      some (Primitive.polyline [⟨face, r.y + Int.fdiv r.h 2⟩,
+        ⟨tip, p.rect.y + Int.fdiv p.rect.h 2⟩] 0 { style := "rule" })
+  if guides.isEmpty then [] else [{ role := .decor, owner := "", items := guides }]
 
 def sceneOf (m : Model) (f : Flow) (rects : Array Rect) (labels : List LabelPlacement)
     (width height : Int) : Scene :=
@@ -393,11 +500,16 @@ def sceneOf (m : Model) (f : Flow) (rects : Array Rect) (labels : List LabelPlac
     let l := f.links[i]!
     let src := rects[l.source]!
     let tgt := rects[l.target]!
-    let a : Point := ⟨src.x + src.w, l.y0⟩
-    let b : Point := ⟨tgt.x, l.y1⟩
-    let mid := Int.fdiv (a.x + b.x) 2
+    let srcPt : Point := ⟨src.x + src.w, l.y0⟩
+    let tgtPt : Point := ⟨tgt.x, l.y1⟩
+    let half := Int.fdiv l.width 2
+    let top0 := srcPt.y - half
+    let top1 := tgtPt.y - half
+    let bot0 := top0 + l.width
+    let bot1 := top1 + l.width
+    let mid := Int.fdiv (srcPt.x + tgtPt.x) 2
     ({ role := .edge, owner := r.id, items := [
-      .path [.M a, .C ⟨mid, a.y⟩ ⟨mid, b.y⟩ b]
+      .path [.M ⟨srcPt.x, top0⟩, .C ⟨mid, top0⟩ ⟨mid, top1⟩ ⟨tgtPt.x, top1⟩, .L ⟨tgtPt.x, bot1⟩, .C ⟨mid, bot1⟩ ⟨mid, bot0⟩ ⟨srcPt.x, bot0⟩, .Z]
         { style := "series-flow", series := series l.source, width := .units l.width }] } : Group))
   let nodes := boxes.zipIdx.map (fun (b, i) =>
     let text := labels.filter (fun p => p.label.owner == b.id) |>.map (fun p =>
@@ -410,7 +522,7 @@ def sceneOf (m : Model) (f : Flow) (rects : Array Rect) (labels : List LabelPlac
     boxes, routes, labels := labels.map (fun p =>
       { id := p.label.id, owner := p.label.owner, text := p.label.text, rect := p.rect,
         lines := p.box.lines.map (fun l => String.ofList l.text) }),
-    items := edges ++ nodes }
+    items := labelGuides m rects labels ++ edges ++ nodes }
 
 def normalize (f : Flow) (rects : Array Rect) (labels : List LabelPlacement)
     (width height : Int) : Flow × Array Rect × List LabelPlacement × Int × Int :=

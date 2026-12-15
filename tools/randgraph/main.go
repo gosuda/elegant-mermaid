@@ -9,8 +9,6 @@ import (
 	"github.com/gosuda/elegant-mermaid/tools/randgraph/gen"
 )
 
-const casesPerFamily = 2000
-
 func main() {
 	for _, family := range gen.Families() {
 		if err := writeFamily(family); err != nil {
@@ -25,8 +23,8 @@ func writeFamily(family string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	list := make([]string, 0, casesPerFamily)
-	for i := range casesPerFamily {
+	list := make([]string, 0, gen.CaseCount)
+	for i := range gen.CaseCount {
 		text, err := gen.Source(family, i)
 		if err != nil {
 			return err

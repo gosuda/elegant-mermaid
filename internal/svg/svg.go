@@ -37,6 +37,7 @@ func (e *ConfigError) Error() string { return "svg: " + e.Reason }
 type renderer struct {
 	strings.Builder
 	theme    theme.Theme
+	bg       theme.Colour
 	used     map[string]bool
 	look     scene.Look
 	sketched sketchedClasses
@@ -93,6 +94,13 @@ func (r *renderer) body(s scene.Scene, opts Options) (string, error) {
 func (r *renderer) group(body *strings.Builder, g *scene.Group, i, index int, idPrefix string) (int, error) {
 	fmt.Fprintf(body, "<g class='emd-%s' id='%sg%d'>\n", g.Role.String(), escape(idPrefix), i)
 	for _, p := range g.Items {
+		if plate := scenelink.TintPlate(g, p, &r.theme, r.bg); plate != nil {
+			out, err := r.primitive(plate, index)
+			if err != nil {
+				return index, err
+			}
+			body.WriteString(out)
+		}
 		out, err := r.primitive(p, index)
 		index++
 		if err != nil {
@@ -207,15 +215,15 @@ func prepare(opts Options) (renderer, string, error) {
 	if err != nil {
 		return renderer{}, "", err
 	}
-	bg := t.Colour(theme.Background).Hex()
+	bg := t.Colour(theme.Background)
 	if opts.Background != "" {
 		c, err := theme.ParseHex(opts.Background)
 		if err != nil {
 			return renderer{}, "", err
 		}
-		bg = c.Hex()
+		bg = c
 	}
-	return renderer{theme: t, used: make(map[string]bool)}, bg, nil
+	return renderer{theme: t, bg: bg, used: make(map[string]bool)}, bg.Hex(), nil
 }
 
 func class(style string, n uint8) string {
@@ -395,7 +403,7 @@ func (r *renderer) usedStyle(key, name string, n, flags uint8) error {
 }
 
 func (r *renderer) styleRule(key string, row gen.Style, n uint8) error {
-	fill := row.Fill
+	fill := r.theme.FillToken(row, n)
 	if fill == "on-series" {
 		if r.theme.SeriesText(n) == 2 {
 			return &ConfigError{"text-on-series requires plate"}

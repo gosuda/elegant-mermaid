@@ -223,14 +223,20 @@ fn infer(output: &str) -> Result<String, UsageError> {
         }),
     }
 }
-fn dark_background(value: &str) -> bool {
-    let parts: Vec<_> = value.split(';').collect();
-    parts.len() >= 2
-        && parts.iter().all(|p| p.parse::<u8>().is_ok())
-        && parts
-            .last()
-            .and_then(|p| p.parse::<u8>().ok())
-            .is_some_and(|n| n <= 6 || n == 8)
+pub(crate) fn dark_background(value: &str) -> bool {
+    let mut count = 0usize;
+    let mut last = 0u8;
+    for field in value.split(';') {
+        if !field.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        let Ok(number) = field.parse::<u8>() else {
+            return false;
+        };
+        count += 1;
+        last = number;
+    }
+    count >= 2 && (last <= 6 || last == 8)
 }
 pub fn colour_enabled(mode: &str, terminal: bool, getenv: impl Fn(&str) -> String) -> bool {
     if mode != "auto" {

@@ -22,7 +22,7 @@ This file fixes the raster back end that turns a vector scene into PNG bytes.
 
 - render-raster-11: The fill rule MUST be non-zero for `Polygon` and `Path`. [just go-check]
 - render-raster-12: Paint order MUST follow item order, so each item fills and then strokes. [just go-check]
-- render-raster-13: A tint style MUST use `paint.tint_alpha`, which is 102 of 255, or 40 percent. [just go-check]
+- render-raster-13: A tint style MUST use `paint.tint_alpha`, which is 102 of 255, or 40 percent. The rasterizer MUST fill the closed `charts-79` ribbon with the `themes-28` color and MUST NOT stroke its edges. [just go-check]
 - render-raster-14: A `Rect` in style `plate` MUST be filled with the `bg` colour before the label it precedes. [just go-check]
 
 ## Curves

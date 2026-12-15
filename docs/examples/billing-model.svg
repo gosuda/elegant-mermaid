@@ -2,10 +2,10 @@
 <title id='title'>Mermaid class diagram</title>
 <style>
 .emd-bg{fill:#fcfcfd}
-.emd-s-node{fill:#f9f9fb;stroke:#8b8d98;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-edge{fill:none;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-rule{fill:none;stroke:#8b8d98;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-mark{fill:#80838d;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-node{fill:#e6f4fe;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-edge{fill:none;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-rule{fill:none;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-mark{fill:#0d74ce;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
 .emd-s-text{fill:#1c2024}
 .emd-t-title{font-weight:600}
 .emd-t-label{font-weight:600}

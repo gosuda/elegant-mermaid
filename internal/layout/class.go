@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/diag"
@@ -19,8 +20,12 @@ func FromClass(m *model.Model, profile scene.Profile, options scene.Options) (In
 	in := Input{Kind: "class", Profile: profile, Direction: direction, Options: options}
 	for _, c := range m.Classes {
 		rows := classRows(c)
+		parent := len(in.Boxes)
 		in.Boxes = append(in.Boxes, Box{ID: c.ID, Role: scene.RoleNode, Parent: c.Parent, Exclusive: true, Shape: "classBox", Text: compartmentText(rows)})
 		in.ClassRows = append(in.ClassRows, rows)
+		if hasBlankMemberRow(rows) {
+			in.RegionSets = append(in.RegionSets, layered.RegionSet{Parent: parent, Regions: []int{len(rows[0]), len(rows[1]), len(rows[2])}})
+		}
 	}
 	for _, n := range m.Notes {
 		in.Boxes = append(in.Boxes, Box{ID: n.ID, Role: scene.RoleNode, Parent: n.Parent, Exclusive: true, Shape: "note", Text: n.Text})
@@ -33,6 +38,10 @@ func FromClass(m *model.Model, profile scene.Profile, options scene.Options) (In
 	in.Labels = boxLabels(in.Boxes)
 	classRoutes(&in, m)
 	return in, nil
+}
+
+func hasBlankMemberRow(rows [][]string) bool {
+	return slices.Contains(rows[1], "") || slices.Contains(rows[2], "")
 }
 
 func compartmentText(rows [][]string) string {
@@ -75,15 +84,15 @@ func classRows(c model.Class) [][]string {
 	}
 	head := make([]string, 0, len(c.Annotations)+1)
 	for _, a := range c.Annotations {
-		head = append(head, "«"+a+"»")
+		head = append(head, strings.Split("«"+a+"»", "\n")...)
 	}
 	head = append(head, strings.Split(name, "\n")...)
 	rows := [][]string{head, {}, {}}
 	for _, a := range c.Attributes {
-		rows[1] = append(rows[1], a.Text)
+		rows[1] = append(rows[1], strings.Split(a.Text, "\n")...)
 	}
 	for _, m := range c.Methods {
-		rows[2] = append(rows[2], m.Text)
+		rows[2] = append(rows[2], strings.Split(m.Text, "\n")...)
 	}
 	return rows
 }
@@ -182,6 +191,7 @@ func layoutClass(in Input) (scene.Scene, []diag.Diagnostic, error) {
 
 func classFamilyInput(in Input) (layered.Input, [][][]measure.StyledLine, error) {
 	input := familyInput(in)
+	input.RegionSets = nil
 	input.Sizes = make([]geom.Size, len(in.Boxes))
 	measured := make([][][]measure.StyledLine, len(in.ClassRows))
 	for i, rows := range in.ClassRows {

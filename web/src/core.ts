@@ -24,11 +24,6 @@ export interface Operation<T> {
   readonly read: (response: EngineResponse) => T;
 }
 
-/** An engine as the module-level functions use it. */
-export interface Runner {
-  run<T>(operation: Operation<T>, source: string): T | Promise<T>;
-}
-
 const INVALID_OPTION = 'invalid option: ';
 
 function readCheck(response: EngineResponse): CheckResult {

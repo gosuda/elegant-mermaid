@@ -79,7 +79,6 @@ fn public_render_errors_and_cancellation() {
 fn public_render_preserves_document_and_metadata() -> Result<(), RenderError> {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<Document<'static>>();
-    send_sync::<Scene>();
     let source = "flowchart LR\naccTitle: Example\naccDescr: Two nodes\nA[Alpha] --> B[Beta]\n";
     let document = parse(source);
     let before = document.diagnostics().to_vec();

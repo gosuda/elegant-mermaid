@@ -258,15 +258,41 @@ func assertSwimlaneDrawnRoute(t *testing.T, group *scene.Group, route scene.Rout
 	}
 }
 
-func TestSwimlaneIsRegisteredAsOneFamily(t *testing.T) {
-	count := 0
-	for _, family := range Families {
-		if family.Kind == "swimlane" {
-			count++
+func TestSwimlaneVerticalDispatchPreservesLanesAndRoutes(t *testing.T) {
+	s := swimlaneScene(t, swimlaneSource("TB"), scene.ProfileVector)
+	customer := sceneBox(t, s, "Customer")
+	warehouse := sceneBox(t, s, "Warehouse")
+	finance := sceneBox(t, s, "Finance")
+	if warehouse.Rect.X != customer.Rect.X+customer.Rect.W {
+		t.Fatalf("Warehouse lane starts at %d, Customer lane ends at %d", warehouse.Rect.X, customer.Rect.X+customer.Rect.W)
+	}
+	if finance.Rect.X != warehouse.Rect.X+warehouse.Rect.W {
+		t.Fatalf("Finance lane starts at %d, Warehouse lane ends at %d", finance.Rect.X, warehouse.Rect.X+warehouse.Rect.W)
+	}
+	members := []struct {
+		lane   scene.Box
+		member string
+	}{
+		{customer, "Browse"},
+		{customer, "Pay"},
+		{warehouse, "Pick"},
+		{warehouse, "Ship"},
+		{finance, "Invoice"},
+	}
+	for _, m := range members {
+		rect := sceneBox(t, s, m.member).Rect
+		if rect.X < m.lane.Rect.X || rect.X+rect.W > m.lane.Rect.X+m.lane.Rect.W {
+			t.Fatalf("%s X span [%d,%d] leaves lane %s X span [%d,%d]", m.member, rect.X, rect.X+rect.W, m.lane.ID, m.lane.Rect.X, m.lane.Rect.X+m.lane.Rect.W)
 		}
 	}
-	if count != 1 {
-		t.Fatalf("swimlane registered %d times", count)
+	pairs := make(map[[2]string]bool, len(s.Routes))
+	for _, route := range s.Routes {
+		pairs[[2]string{route.From, route.To}] = true
+	}
+	for _, want := range [][2]string{{"Browse", "Pay"}, {"Pay", "Pick"}, {"Pick", "Ship"}, {"Pay", "Invoice"}} {
+		if !pairs[want] {
+			t.Fatalf("missing route %s -> %s", want[0], want[1])
+		}
 	}
 }
 

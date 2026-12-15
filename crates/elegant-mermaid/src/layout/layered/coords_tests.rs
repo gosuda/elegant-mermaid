@@ -5,7 +5,7 @@ use super::super::{
     route::{route, route_points},
 };
 use super::*;
-#[path = "coords/oracle.rs"]
+#[path = "coords_oracle.rs"]
 mod oracle;
 use oracle::oracle;
 use std::collections::BTreeMap;

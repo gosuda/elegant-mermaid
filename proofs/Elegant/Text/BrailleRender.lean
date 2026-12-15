@@ -127,7 +127,8 @@ namespace Elegant.Text.BrailleScene
 strokes only. -/
 def parts (p : Paint) : Bool × Bool :=
   match styles.find? fun s => s.name == p.style with
-  | some s => (decide (s.cell = 2) && s.fill != "none", decide (s.cell ≠ 0) && s.stroke != "none")
+  | some s => (decide (s.cell = 2) && s.fill != "none",
+      decide (s.cell ≠ 0) && (s.stroke != "none" || p.style == "series-flow"))
   | none => (false, true)
 
 /-- The ring of the dots of a polygon, closed by the first vertex. -/
@@ -220,9 +221,19 @@ def Walk.step (w : Walk) : PathCommand → Except LayoutError Walk
     | some pts => .ok { w with done := w.done ++ [⟨pts, true⟩], cur := none, current := w.start }
     | none => .ok { w with current := w.start }
 
+private def walkPath (cmds : List PathCommand) (p : Paint) : Except LayoutError Walk :=
+  if p.style != "series-flow" then cmds.foldlM Walk.step ({} : Walk)
+  else
+    match cmds, p.width with
+    | [.M a, .C c1 c2 b, .L _, .C _ _ _, .Z], .units width =>
+      let center := fun (point : Point) => { point with y := point.y + Int.fdiv width 2 }
+      let line : List PathCommand := [.M (center a), .C (center c1) (center c2) (center b)]
+      line.foldlM Walk.step ({} : Walk)
+    | _, _ => .error .domain
+
 /-- A path: fill all subpaths together, then stroke each. -/
 def pathOn (g : Canvas) (cmds : List PathCommand) (p : Paint) : Except LayoutError Canvas :=
-  match cmds.foldlM Walk.step ({} : Walk) with
+  match walkPath cmds p with
   | .error e => .error e
   | .ok w =>
     let subs := w.flush.done

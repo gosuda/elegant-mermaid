@@ -9,7 +9,7 @@ use crate::{
     measure,
     scene::{
         EllipseItem, Item, MarkerAxis, MarkerRefItem, PathCommand, PathItem, Profile, Scene, Shape,
-        ShapeStyle, TextItem, TextRole,
+        ShapeStyle, TextItem, TextRole, Width,
     },
     theme::{self, Theme},
 };
@@ -271,7 +271,42 @@ impl Canvas {
         )?;
         self.raster_polygons(&[ring.as_slice()], ink_of(ellipse.shape, theme))
     }
+    fn raster_flow_ribbon(&mut self, path: &PathItem, theme: &Theme) -> Result<(), GeomError> {
+        let Width::Units(width) = path.shape.width else {
+            return Err(GeomError::Domain);
+        };
+        let [
+            PathCommand::Move(start),
+            PathCommand::Curve { c1, c2, to },
+            PathCommand::Line(_),
+            PathCommand::Curve { .. },
+            PathCommand::Close,
+        ] = path.commands.as_slice()
+        else {
+            return Err(GeomError::Domain);
+        };
+        let half = i64::from(width).div_euclid(2);
+        let shifted = |p: &Point| -> Result<Point, GeomError> {
+            let y = i64::from(p.y)
+                .checked_add(half)
+                .ok_or(GeomError::Overflow)?;
+            point(i64::from(p.x), y)
+        };
+        let centre = [shifted(start)?, shifted(c1)?, shifted(c2)?, shifted(to)?];
+        let points = braille::cubic(centre)?;
+        let stroke = theme.stroke(named_token("series", path.shape.series));
+        let ink = Ink {
+            fill: stroke,
+            stroke,
+            filled: false,
+            stroked: true,
+        };
+        self.raster_open(&points, ink)
+    }
     fn raster_path(&mut self, path: &PathItem, theme: &Theme) -> Result<(), GeomError> {
+        if path.shape.style == ShapeStyle::SeriesFlow {
+            return self.raster_flow_ribbon(path, theme);
+        }
         let mut walk = PathWalk::new();
         path.commands
             .iter()

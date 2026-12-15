@@ -134,3 +134,44 @@ fn layout_satisfies_the_hard_constraints() -> Check {
     }
     Ok(())
 }
+
+fn rendered(source: &str) -> Result<crate::cells::render::RenderResult, String> {
+    let input = input_of(source, Profile::Vector)?;
+    let (scene, _) = layout(&input).map_err(|e| e.to_string())?;
+    crate::cells::render::render(&scene, &crate::cells::render::Options::default())
+        .map_err(|e| e.to_string())
+}
+
+fn assert_captions_visible(source: &str, labels: &[&str]) -> Check {
+    let rendered = rendered(source)?;
+    assert_eq!(rendered.refused_clusters, 0, "{source:?}");
+    for label in labels {
+        assert!(
+            rendered.text.contains(label),
+            "{label:?} missing from the terminal render of {source:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn terminal_render_keeps_every_radar_caption() -> Check {
+    assert_captions_visible(
+        "radar-beta\n  axis Security, Reliability, Cost, Velocity\n  curve Platform {4,5,3,4}\n  curve Legacy {2,3,4,2}\n",
+        &["Security", "Reliability", "Cost", "Velocity"],
+    )?;
+    assert_captions_visible(
+        "radar-beta\naxis Agility, Speed, Strength, Stamina, Intelligence\ncurve c{2, 2, 3, 5, 4}\nshowLegend false\n",
+        &["Agility", "Speed", "Strength", "Stamina", "Intelligence"],
+    )?;
+    assert_captions_visible(
+        "radar-beta\naxis a, b[\"iiiiiiiiiiiiiiiiiiii\\r\\nZ\"], c, d\ncurve x{1,2,3,4}\nshowLegend false\n",
+        &["iiiiiiiiiiiiiiiiiiii\u{fffd}\u{fffd}Z"],
+    )?;
+    let centre_label = "centralised service reliability readiness ".repeat(3);
+    let centre = centre_label.trim_end();
+    let source = format!(
+        "radar-beta\naxis a[\"{centre}\"], b, c, d\ncurve c{{1, 2, 3, 4}}\nshowLegend false\n"
+    );
+    assert_captions_visible(&source, &[centre])
+}

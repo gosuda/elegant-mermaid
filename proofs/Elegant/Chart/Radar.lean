@@ -1,5 +1,6 @@
 import Elegant.Kinds.Common
 import Elegant.Chart.Scale
+import Elegant.Text.Place
 import ElegantGeometry.Trig
 
 set_option autoImplicit false
@@ -152,6 +153,26 @@ def seriesPaint (style : String) (index : Nat) : Paint :=
 def checkRange (values : List Int) : Except LayoutError Unit :=
   if values.all (fun v => decide (-I32_MAX ≤ v ∧ v ≤ I32_MAX)) then pure () else .error .overflow
 
+def captionCellWidth (lines : List Measure.Line) : Int :=
+  lines.foldl (fun (acc : Int) line =>
+    let text := if line.text.any (fun c => Elegant.Text.Place.terminalChar c != c) then
+      line.text.map Elegant.Text.Place.terminalChar else line.text
+    max acc (Int.ofNat (Measure.cellWidth text))) 0
+
+def captionMissingColumns (base area : Rect) (lines : List Measure.Line) (align : Align)
+    (missing : Int × Int) : Int × Int :=
+  let cells := captionCellWidth lines
+  let total := Int.fdiv (base.w + 511) 512
+  let x := area.x - base.x
+  let a := Int.fdiv x 512
+  let b := Int.fdiv (x + area.w + 511) 512
+  let start := Elegant.Text.Place.lineStart align a (b - a) cells
+  (max missing.1 (-start), max missing.2 (start + cells - total))
+
+def captionEdges (base : Rect) (missing : Int × Int) : List Point :=
+  [⟨base.x - missing.1 * 512, base.y⟩,
+   ⟨base.x + base.w + missing.2 * 512, base.y + base.h⟩]
+
 structure Plan where
   c : Constants
   inp : Input
@@ -181,11 +202,15 @@ def plan (c : Constants) (inp : Input) (hi : Int) (texts : List Caption) : Plan 
     inp.curves.zipIdx.map fun (_, i) =>
       let p := legendRow c i
       (i, (⟨p.x, p.y, c.marker, c.marker⟩ : Rect)) else []
-  let allPoints := [⟨0, 0⟩] ++ corners frame ++ corners plot ++
+  let groupedPoints := [⟨0, 0⟩] ++ corners frame ++ corners plot ++
     (texts.filter (·.shown)).flatMap (fun t => corners t.rect) ++
     curves.flatMap (fun (_, ps) => ps ++ if inp.circle then
       (smooth c.tension ps).flatMap (fun b => [b.1, b.2.1]) else []) ++
     markers.flatMap (fun (_, r) => corners r)
+  let base := bounds groupedPoints
+  let missing := texts.foldl (fun acc t =>
+    if t.shown then captionMissingColumns base t.rect t.lines t.align acc else acc) (0, 0)
+  let allPoints := groupedPoints ++ captionEdges base missing
   {
     c, inp, radius, hi, extent, plot, texts, curves, markers, allPoints
     enclosing := bounds allPoints }

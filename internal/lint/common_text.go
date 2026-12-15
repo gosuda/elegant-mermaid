@@ -285,9 +285,19 @@ func htmlEntityRule(b *Block, row Row) []diag.Diagnostic {
 	return out
 }
 
-var backslashEntities = map[byte]string{
-	'"': "#quot;", '\'': "#39;", '(': "#40;", ')': "#41;", '[': "#91;",
-	'{': "#123;", '}': "#125;", '|': "#124;", '#': "#35;", ';': "#59;", '<': "#lt;", '>': "#gt;",
+func backslashEntity(c byte) string {
+	switch c {
+	case '"':
+		return "#quot;"
+	case '<':
+		return "#lt;"
+	case '>':
+		return "#gt;"
+	case '\'', '(', ')', '[', '{', '}', '|', '#', ';':
+		return fmt.Sprintf("#%d;", c)
+	default:
+		return ""
+	}
 }
 
 func entityFixKind(kind string) bool {
@@ -321,11 +331,11 @@ func backslashEscape(b *Block, row Row) []diag.Diagnostic {
 			return at
 		}
 		c := b.Source[at+1]
-		code, ok := backslashEntities[c]
+		code := backslashEntity(c)
 		switch {
 		case c == '\\', c == '<' && breakTagAt(b.Source, at+1, ln.end):
 			return at + 2
-		case !ok, c == '"' && quoteEscapeOwned(b.Kind), shapeOrArrowBackslash(b.Source, at, ln.end):
+		case code == "", c == '"' && quoteEscapeOwned(b.Kind), shapeOrArrowBackslash(b.Source, at, ln.end):
 			return at
 		}
 		d := diagnostic(row, withValue(row, charPlaceholder, string(c)), spanAt(at, at+2))

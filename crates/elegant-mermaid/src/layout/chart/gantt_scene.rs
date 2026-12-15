@@ -2,7 +2,7 @@
 //! milestones, vertical markers, and texts.
 
 use crate::civil;
-use crate::geom::{GeomError, Point, Rect, floor_div};
+use crate::geom::{Axis, GeomError, Point, Rect, floor_div};
 use crate::measure::Role;
 use crate::model::chart::GanttTask;
 use crate::scene::{
@@ -11,6 +11,7 @@ use crate::scene::{
 };
 
 use super::gantt::{BoxKind, GanttBox, GanttPlan, LabelKind, Placed};
+use super::tick_labels::TickSelection;
 use super::{Area, LayoutError, to_i32};
 
 const SERIES_COUNT: usize = 12;
@@ -103,8 +104,25 @@ impl GanttPlan<'_> {
         }))
     }
 
-    pub(crate) fn groups(&self) -> Result<Vec<Group>, LayoutError> {
+    pub(crate) fn groups(&mut self) -> Result<Vec<Group>, LayoutError> {
         let mut groups = Vec::new();
+        if !self.cell {
+            let placed = self.placed.as_mut().ok_or(GeomError::Domain)?;
+            let mut ticks = TickSelection {
+                rects: &placed.label_rects,
+                shown: &mut placed.shown,
+                blockers: &[],
+            };
+            for kind in [LabelKind::Tick, LabelKind::TopTick] {
+                let indices = self
+                    .labels
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, label)| (label.kind == kind).then_some(i))
+                    .collect();
+                ticks.select(Axis::X, indices)?;
+            }
+        }
         let under = self.under_items()?;
         if !under.is_empty() {
             groups.push(Group::new(GroupRole::Decor, "").with_items(under));

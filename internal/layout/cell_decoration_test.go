@@ -102,22 +102,19 @@ func renderDecoration(t *testing.T, source string) cells.Result {
 	}
 	in, err := d.Input(scene.ProfileCell, scene.Options{})
 	require.NoError(t, err)
-	for _, family := range Families {
-		if family.Kind != in.Kind {
-			continue
-		}
-		s, _, err := family.Layout(in)
-		require.NoError(t, err)
-		valid, err := s.Check()
-		require.NoError(t, err)
-		require.True(t, valid)
-		scene.ProjectCellAttachments(&s)
-		rendered, err := cells.Render(s, cells.Options{})
-		require.NoError(t, err)
-		return rendered
+	binding, ok := kindBindings[in.Kind]
+	if !ok {
+		t.Fatalf("missing family %s", in.Kind)
 	}
-	t.Fatalf("missing family %s", in.Kind)
-	return cells.Result{}
+	s, _, err := binding.layout(in)
+	require.NoError(t, err)
+	valid, err := s.Check()
+	require.NoError(t, err)
+	require.True(t, valid)
+	scene.ProjectCellAttachments(&s)
+	rendered, err := cells.Render(s, cells.Options{})
+	require.NoError(t, err)
+	return rendered
 }
 
 func TestStateSeparatorStopsAtChildEnvelope(t *testing.T) {

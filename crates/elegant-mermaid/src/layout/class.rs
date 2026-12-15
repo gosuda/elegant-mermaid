@@ -1,4 +1,4 @@
-use super::input::{Box, Group, Input, Label, Route, SizeRule};
+use super::input::{Box, Group, Input, Label, RegionSet, Route, SizeRule};
 use crate::{
     geom::{GeomError, Size},
     model::class::Model,
@@ -46,15 +46,10 @@ fn append_classes(input: &mut Input, model: &Model, profile: Profile) -> Result<
     let font_family = crate::scene::has_font_family(&input.options.config);
     for class in &model.classes {
         let rows = class.rows();
+        let parent = input.boxes.len();
         let text = rows
             .iter()
-            .map(|rows| {
-                if rows.is_empty() {
-                    String::new()
-                } else {
-                    rows.join("\n")
-                }
-            })
+            .map(|rows| rows.join("\n"))
             .collect::<Vec<_>>()
             .join("\n\n");
         input
@@ -74,6 +69,12 @@ fn append_classes(input: &mut Input, model: &Model, profile: Profile) -> Result<
             text,
             direction: String::new(),
         });
+        if rows[1].iter().any(|row| row.is_empty()) || rows[2].iter().any(|row| row.is_empty()) {
+            input.region_sets.push(RegionSet {
+                parent,
+                regions: vec![rows[0].len(), rows[1].len(), rows[2].len()],
+            });
+        }
     }
     Ok(())
 }
@@ -323,7 +324,14 @@ pub fn layout(input: &Input) -> Result<(crate::scene::Scene, bool), super::layer
             min_length: 1,
         })
         .collect::<Vec<_>>();
-    let (scene, budget) = super::layered::pipeline::layout_family(input, &edges)?;
+    let stripped = if input.region_sets.is_empty() {
+        std::borrow::Cow::Borrowed(input)
+    } else {
+        let mut owned = input.clone();
+        owned.region_sets.clear();
+        std::borrow::Cow::Owned(owned)
+    };
+    let (scene, budget) = super::layered::pipeline::layout_family(&stripped, &edges)?;
     Ok((table_scene(input, scene)?, budget))
 }
 
@@ -340,7 +348,12 @@ fn table_scene(
 ) -> Result<crate::scene::Scene, super::layered::LayoutError> {
     let mut groups = scene.items().to_vec();
     for group in &mut groups {
-        let Some(node) = input.boxes.iter().find(|node| node.id == group.owner) else {
+        let Some((parent, node)) = input
+            .boxes
+            .iter()
+            .enumerate()
+            .find(|(_, node)| node.id == group.owner)
+        else {
             continue;
         };
         if node.shape == "note" {
@@ -356,8 +369,13 @@ fn table_scene(
         let Some(bounds) = scene.boxes().iter().find(|bounds| bounds.id == group.owner) else {
             continue;
         };
+        let regions = input
+            .region_sets
+            .iter()
+            .find(|set| set.parent == parent)
+            .map(|set| set.regions.as_slice());
         group.items = table_items(
-            &node.text,
+            class_compartments(&node.text, regions),
             bounds.rect,
             input.profile,
             crate::scene::has_font_family(&input.options.config),
@@ -370,8 +388,57 @@ fn table_scene(
     ))
 }
 
+fn counted_compartments<'a>(text: &'a str, regions: &[usize]) -> [Option<&'a str>; 3] {
+    let mut compartments = [None, None, None];
+    let mut rest = text;
+    for (index, (compartment, &count)) in compartments.iter_mut().zip(regions.iter()).enumerate() {
+        if index > 0 {
+            rest = rest.strip_prefix('\n').unwrap_or(rest);
+        }
+        let end = rest
+            .match_indices('\n')
+            .nth(count.saturating_sub(1))
+            .map(|(position, _)| position)
+            .unwrap_or(rest.len());
+        if count > 0 {
+            *compartment = Some(&rest[..end]);
+        }
+        rest = if end < rest.len() {
+            &rest[end + 1..]
+        } else {
+            ""
+        };
+    }
+    compartments
+}
+
+fn uncounted_compartments(text: &str) -> [Option<&str>; 3] {
+    let Some((head, third)) = text.rsplit_once("\n\n") else {
+        return [segment_or_none(text), None, None];
+    };
+    let Some((first, second)) = head.rsplit_once("\n\n") else {
+        return [segment_or_none(head), segment_or_none(third), None];
+    };
+    [
+        segment_or_none(first),
+        segment_or_none(second),
+        segment_or_none(third),
+    ]
+}
+
+fn segment_or_none(segment: &str) -> Option<&str> {
+    (!segment.is_empty()).then_some(segment)
+}
+
+fn class_compartments<'a>(text: &'a str, regions: Option<&[usize]>) -> [Option<&'a str>; 3] {
+    if let Some(regions) = regions.filter(|regions| regions.len() == 3) {
+        return counted_compartments(text, regions);
+    }
+    uncounted_compartments(text)
+}
+
 fn table_items(
-    text: &str,
+    compartments: [Option<&str>; 3],
     rect: crate::geom::Rect,
     profile: Profile,
     font_family: bool,
@@ -392,7 +459,7 @@ fn table_items(
         fn append(
             &mut self,
             index: usize,
-            compartment: &str,
+            compartment: Option<&str>,
             rect: crate::geom::Rect,
         ) -> Result<(), super::layered::LayoutError> {
             if index > 0 {
@@ -420,18 +487,15 @@ fn table_items(
                     .ok_or(super::layered::LayoutError::Overflow)?;
             }
             let role = compartment_role(index);
-            let lines = if compartment.is_empty() {
-                Vec::new()
-            } else {
-                let mut lines = Vec::new();
+            let mut lines = Vec::new();
+            if let Some(compartment) = compartment {
                 for piece in compartment.split('\n') {
                     lines.extend(
                         run_lines(piece, self.profile, role, self.font_family)
                             .map_err(layout_error)?,
                     );
                 }
-                lines
-            };
+            }
             let height = i32::try_from(lines.len().max(1))
                 .ok()
                 .and_then(|n| n.checked_mul(self.line_height))
@@ -494,7 +558,7 @@ fn table_items(
         padding,
         y,
     };
-    for (index, compartment) in text.split("\n\n").enumerate() {
+    for (index, compartment) in compartments.into_iter().enumerate() {
         table.append(index, compartment, rect)?;
     }
     table.items.extend(table.texts);
@@ -566,7 +630,7 @@ mod tests {
             }
         );
         let items = table_items(
-            "a<br>b",
+            [Some("a<br>b"), None, None],
             crate::geom::Rect {
                 x: 0,
                 y: 0,
@@ -602,7 +666,7 @@ mod tests {
             h: 8000,
         };
         let first_text = |text: &str| {
-            table_items(text, rect, Profile::Vector, false)
+            table_items([Some(text), None, None], rect, Profile::Vector, false)
                 .unwrap()
                 .iter()
                 .filter_map(|item| match item {
@@ -704,7 +768,7 @@ mod tests {
             4
         );
         let items = table_items(
-            "**ab**",
+            [Some("**ab**"), None, None],
             crate::geom::Rect {
                 x: 0,
                 y: 0,
@@ -843,6 +907,78 @@ mod tests {
                         }
                 );
                 assert_eq!(member_text.lines, vec![expected_runs.clone()]);
+            }
+        }
+    }
+    #[test]
+    fn class_blank_heading_lines_preserve_compartments() {
+        let sources = [
+            "classDiagram\nclass A[\"A#10;#10;B\"]\n",
+            "classDiagram\nclass A[\"A#10;#10;B\"]\nclass A {\n+attr\n}\n",
+            "classDiagram\nclass A[\"A#10;#10;B\"]\nclass A {\n+method()\n}\n",
+            "classDiagram\nclass A[\"A#10;#10;B\"]\nclass A {\n+attr\n+method()\n}\n",
+        ];
+        for source in sources {
+            let parsed = crate::syntax::class::parse(source, &[]);
+            assert!(
+                parsed.diagnostics.is_empty(),
+                "class_blank_heading_lines_preserve_compartments: source {source:?} violates parsed.diagnostics.is_empty(); observed {:?}",
+                parsed.diagnostics
+            );
+            let (model, diagnostics) = crate::model::class::resolve(source, &parsed.document);
+            assert!(
+                diagnostics.is_empty(),
+                "class_blank_heading_lines_preserve_compartments: source {source:?} violates diagnostics.is_empty(); observed {:?}",
+                diagnostics
+            );
+            for profile in [Profile::Vector, Profile::Cell] {
+                let input = from_class(&model, profile, DumpOptions::default()).unwrap();
+                let (scene, _) = layout(&input).unwrap();
+                let group = scene
+                    .items()
+                    .iter()
+                    .find(|group| group.owner == "A")
+                    .unwrap();
+                let dividers = group
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        crate::scene::Item::Polyline(line) => Some(line),
+                        _ => None,
+                    })
+                    .filter(|line| line.shape.style == crate::scene::ShapeStyle::Rule)
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    dividers.len(),
+                    2,
+                    "class_blank_heading_lines_preserve_compartments: source {source:?} profile {profile:?} must keep exactly two compartment dividers"
+                );
+                let header = group
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        crate::scene::Item::Text(text) => Some(text),
+                        _ => None,
+                    })
+                    .find(|text| text.role == crate::scene::TextRole::Label)
+                    .unwrap();
+                let header_lines = header
+                    .lines
+                    .iter()
+                    .map(|line| line.iter().map(|run| run.text.as_str()).collect())
+                    .collect::<Vec<String>>();
+                assert_eq!(
+                    header_lines,
+                    ["A", "", "B"],
+                    "class_blank_heading_lines_preserve_compartments: source {source:?} profile {profile:?} must preserve A, the blank line, and B in the header"
+                );
+                assert!(
+                    header.rect.y + header.rect.h <= dividers[0].points[0].y,
+                    "class_blank_heading_lines_preserve_compartments: source {source:?} profile {profile:?} header must end above the first divider; observed header y {} h {} first divider y {}",
+                    header.rect.y,
+                    header.rect.h,
+                    dividers[0].points[0].y
+                );
             }
         }
     }
