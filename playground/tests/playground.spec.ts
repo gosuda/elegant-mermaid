@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 import { encodeShare } from '../src/lib/share';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -6,6 +6,7 @@ declare const process: { env: Record<string, string | undefined> };
 const basePath = process.env.BASE_PATH ?? '';
 
 const DEFAULT_FIRST_LINE = 'flowchart LR';
+const SAMPLE_OUTPUT = 'Sample output while the engines load';
 const EMPTY_MESSAGE = 'Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes';
 const IDENTICAL = 'Layout: identical · Text: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
@@ -48,6 +49,24 @@ async function openPlayground(page: Page): Promise<void> {
   await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
   await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
   await expect(comparison(page)).toHaveText(IDENTICAL);
+}
+
+async function interceptWasm<T>(page: Page, url: RegExp, start: () => Promise<T>): Promise<Route> {
+  const { promise, resolve } = Promise.withResolvers<Route>();
+  await page.route(url, resolve, { times: 1 });
+  await Promise.all([page.waitForRequest(url, { timeout: 5_000 }), start()]);
+  return promise;
+}
+
+async function retryRustWithKeyboard(page: Page, tab: Locator): Promise<void> {
+  await page.unroute(RUST_WASM);
+  const retry = page.getByRole('button', { name: 'Retry Rust engine' });
+  const download = await interceptWasm(page, RUST_WASM, () => retry.press('Enter'));
+  try {
+    await expect(tab).toBeFocused();
+  } finally {
+    await download.continue();
+  }
 }
 
 async function setSource(page: Page, text: string): Promise<void> {
@@ -235,6 +254,7 @@ test.describe('engines and output', () => {
       }),
     ).toBeVisible();
     await expect(comparison(page)).toHaveText('Comparison unavailable: current source has errors');
+    await expect(page.getByLabel('Playground status')).not.toContainText(/render pending/i);
   });
 
   test('a failing engine does not block the other and can be retried', async ({ page }) => {
@@ -249,11 +269,12 @@ test.describe('engines and output', () => {
     await expect(page.getByRole('radio', { name: 'Rust' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Go', exact: true })).toBeEnabled();
-    await page.unroute(RUST_WASM);
-    await page.getByRole('button', { name: 'Retry Rust engine' }).click();
+    const tab = page.getByRole('tab', { name: 'SVG', selected: true });
+    await retryRustWithKeyboard(page, tab);
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
     await expect(comparison(page)).toHaveText(IDENTICAL);
     await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
+    await expect(tab).toBeFocused();
   });
 
   test('a failed engine remains recoverable after selecting the healthy engine', async ({ page }) => {
@@ -263,8 +284,12 @@ test.describe('engines and output', () => {
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
     await page.getByRole('radio', { name: 'Go', exact: true }).check();
     await expect(pane(page, 'rust')).toHaveCount(0);
-    await page.unroute(RUST_WASM);
-    await page.getByRole('button', { name: 'Retry Rust engine' }).click();
+    await page.getByRole('tab', { name: 'Text' }).press('Enter');
+    const tab = page.getByRole('tab', { name: 'Text', selected: true });
+    await retryRustWithKeyboard(page, tab);
+    const status = page.getByRole('contentinfo', { name: 'Playground status' });
+    await expect(status.getByText(/^Rust\s+ready$/i)).toBeVisible();
+    await expect(tab).toBeFocused();
     await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
     await page.getByRole('radio', { name: 'Both' }).check();
     await expect(comparison(page)).toHaveText(IDENTICAL);
@@ -303,6 +328,80 @@ test.describe('engines and output', () => {
     await page.goto('./');
     await expect(page.getByRole('progressbar', { name: 'Go engine download' })).toBeVisible();
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+  });
+});
+
+test.describe('preview recovery', () => {
+  test('invalid source on the first shared visit cannot show the default diagram', async ({ page }) => {
+    const encoded = await encodeShare({
+      src: BROKEN_SOURCE,
+      opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
+    });
+    await page.goto(`./#s=${encoded}`);
+    await expect(page.getByRole('button', { name: /^Go and Rust error / })).toBeVisible();
+    await expect(page.getByLabel(SAMPLE_OUTPUT)).toBeHidden();
+    await expect(page.getByRole('tabpanel').getByRole('img')).toHaveCount(0);
+  });
+
+  test('two failed downloads leave neither a sample nor a pending render', async ({ page }) => {
+    await page.route(GO_WASM, (route) => route.abort());
+    await page.route(RUST_WASM, (route) => route.abort());
+    await page.goto('./');
+    for (const name of ['Go', 'Rust']) {
+      await expect(page.getByRole('button', { name: `Retry ${name} engine` })).toBeVisible();
+    }
+    await expect.soft(page.getByLabel(SAMPLE_OUTPUT)).toBeHidden();
+    await expect(page.getByLabel('Playground status')).not.toContainText(/render pending/i);
+  });
+
+  for (const [outcome, action] of [
+    ['succeeds', 'continue'],
+    ['fails', 'abort'],
+  ] as const) {
+    test(`the live status keeps Rust retry guidance when Go ${outcome} later`, async ({ page }) => {
+      await page.route(RUST_WASM, (route) => route.abort());
+      const go = await interceptWasm(page, GO_WASM, () => page.goto('./', { waitUntil: 'domcontentloaded' }));
+      const status = page.getByRole('status');
+      try {
+        await expect(page.getByRole('button', { name: 'Retry Rust engine' })).toBeVisible();
+        await expectStatus(status, 'Rust', 'Retry');
+      } finally {
+        await go[action]();
+      }
+      if (outcome === 'fails') {
+        await expect(page.getByRole('button', { name: 'Retry Go engine' })).toBeVisible();
+        await expectStatus(status, 'Go', 'Rust', 'Retry');
+      } else {
+        await expect(pane(page, 'go').locator('img')).toBeVisible();
+        await expectStatus(status, 'Rust', 'Retry');
+      }
+    });
+  }
+
+  test('a new source leaves no render pending for the unselected engine', async ({ page }) => {
+    await openPlayground(page);
+    await page.getByRole('tab', { name: 'Text' }).click();
+    for (const engine of ['Go', 'Rust']) {
+      await page.getByRole('radio', { name: engine, exact: true }).check();
+      await setSource(page, `flowchart LR\n  ${engine}Only --> Done`);
+      await expect(page.getByRole('tabpanel')).toContainText(`${engine}Only`);
+      await expect(page.getByLabel('Playground status')).not.toContainText(/render pending/i);
+    }
+  });
+
+  test('the empty-source diagnostic suggests a header that renders without a direction warning', async ({ page }) => {
+    await openPlayground(page);
+    await setSource(page, '');
+    const problems = page.getByRole('region', { name: 'Problems' });
+    const help = problems.getByRole('list').getByText(/\bflowchart\b/i);
+    await expect(help).toBeVisible();
+    const header = (await help.innerText()).match(/\bflowchart\b(?:\s+\w+)?/i)?.[0];
+    expect(header).toBeDefined();
+    await setSource(page, `${header}\n  First --> Second`);
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(problems.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(problems.getByRole('alert')).toHaveCount(0);
+    await expect(problems.getByRole('button', { name: /\bwarning\b/i })).toHaveCount(0);
   });
 });
 
@@ -1215,7 +1314,7 @@ test.describe('first paint without scripts', () => {
     await expect(page.getByLabel('Mermaid source')).toContainText(DEFAULT_FIRST_LINE);
     await expect(page.getByRole('radio', { name: 'Both' })).toBeChecked();
     await expect(page.getByRole('tab', { name: 'SVG' })).toHaveAttribute('aria-selected', 'true');
-    const sample = page.getByLabel('Sample output while the engines load');
+    const sample = page.getByLabel(SAMPLE_OUTPUT);
     await expect(sample).toBeVisible();
     for (const rendered of ['┌', 'Start', 'Choice', 'Done']) {
       await expect(sample).toContainText(rendered);

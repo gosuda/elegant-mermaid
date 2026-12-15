@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -61,6 +62,29 @@ func TestLayoutPublic(t *testing.T) {
 		err := Run(context.Background(), Config{Args: []string{"layout", "--profile", profile}, Stdin: strings.NewReader("flowchart LR\n A[Start] --> B{Choice}\n B -->|yes| C[Done]\n B -->|no| A\n"), Stdout: &out, Stderr: &stderr})
 		if layoutExitCode(t, err) != 0 || !strings.Contains(out.String(), `"stage":"layout"`) {
 			t.Fatalf("%v %s %s", err, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestParallelReturnsStayNestedAcrossDirections(t *testing.T) {
+	for _, dir := range []string{"TB", "BT", "LR", "RL"} {
+		source := "flowchart " + dir + "\nA --> B\nB --> C\nC -->|again1| A\nC -->|again2| A\n"
+		for _, suffix := range []string{"", "C -->|again3| A\n"} {
+			var out, stderr bytes.Buffer
+			err := Run(t.Context(), Config{Args: []string{"layout", "--metrics", "-"}, Stdin: strings.NewReader(source + suffix), Stdout: &out, Stderr: &stderr})
+			if err != nil {
+				t.Fatalf("%s: %v: %s", dir, err, stderr.String())
+			}
+			var metrics struct {
+				Crossings int  `json:"crossings"`
+				Valid     bool `json:"hard_ok"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &metrics); err != nil {
+				t.Fatal(err)
+			}
+			if !metrics.Valid || metrics.Crossings != 0 {
+				t.Errorf("%s: nested return lanes should not cross: %s", dir, out.String())
+			}
 		}
 	}
 }

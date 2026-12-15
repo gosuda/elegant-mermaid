@@ -33,8 +33,14 @@ func labelChain(t *testing.T, label bool) routedCase {
 }
 
 func TestLabelRankHalvesRankGap(t *testing.T) {
-	if got := labelChain(t, true).top; !reflect.DeepEqual(got, []int32{0, 3584, 7168}) {
-		t.Fatal("each gap is 1280 + half of rank_gap 3072 + one slot of 768", got)
+	c := labelChain(t, true)
+	if got := c.top; !reflect.DeepEqual(got, []int32{0, 2816, 5632}) {
+		t.Fatal("an aligned label uses half the rank gap without routing slots", got)
+	}
+	for _, point := range c.routes[0].Points {
+		if point.X != c.x[2]-c.p.Nodes[2].W/2 {
+			t.Fatalf("edge bends away from the label gutter: %v", c.routes[0].Points)
+		}
 	}
 	if got := labelChain(t, false).top; !reflect.DeepEqual(got, []int32{0, 4352, 7424}) {
 		t.Fatal("a dummy-only rank keeps the full rank_gap", got)
@@ -49,8 +55,32 @@ func TestRealNodeKeepsFullRankGap(t *testing.T) {
 			p.Nodes[v].W, p.Nodes[v].H = 1024, 1280
 		}
 	}
-	if got := routeCase(t, p, layers).top; got[1] != 5120 {
+	if got := routeCase(t, p, layers).top; got[1] != p.Nodes[0].H+p.RankGap {
 		t.Fatal("a rank that holds a real node is not a label rank", got)
+	}
+}
+
+func TestRankGapSharesSpaceWithSlots(t *testing.T) {
+	for _, profile := range []scene.Profile{scene.ProfileCell, scene.ProfileVector} {
+		params, err := DefaultParams(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		half := (params.RankGap + 1) / 2
+		p, layers := handProper(t, 2, [][2]int32{{0, 1}})
+		p.Params = params
+		for slots := int32(0); slots <= 5; slots++ {
+			r := &Routing{Gaps: []RoutingGap{{Slots: slots}}}
+			_, top, err := RankCoords(p, layers, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gap := top[1] - p.Nodes[0].H
+			residual := gap - slots*params.Slot
+			if gap < params.RankGap || residual < half || (gap > params.RankGap && residual > half) {
+				t.Fatalf("%s: %d slots leave gap %d, residual %d", profile, slots, gap, residual)
+			}
+		}
 	}
 }
 

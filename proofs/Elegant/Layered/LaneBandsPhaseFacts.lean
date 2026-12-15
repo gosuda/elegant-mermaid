@@ -93,6 +93,7 @@ theorem rerouteBands_frame {axis : Axis} {sp : Spacing} {bend : Int}
     {s s' : Scene} (h : rerouteBands axis sp bend bands pin original s = .ok s') :
     s'.boxes = s.boxes ∧ s'.labels = s.labels ∧ s'.canvas = s.canvas := by
   unfold rerouteBands at h
+  obtain ⟨_planned, _, h⟩ := bind_ok h
   obtain ⟨_routes, _, h⟩ := bind_ok h
   simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
   subst h

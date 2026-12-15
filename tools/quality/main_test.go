@@ -1,8 +1,10 @@
 package main
 
 import (
-	"encoding/json"
+	"io"
 	"math"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,18 +49,90 @@ func TestBestBaseline(t *testing.T) {
 	}
 }
 
-func TestExceptionJSON(t *testing.T) {
+func TestQualityRejectsMalformedBaselines(t *testing.T) {
+	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
+	if err := os.WriteFile("corpus/quality-corpus.txt", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const baseline = `{"schema":2,"fixtures":0,"crossings":0,"soft_cost":0,"exceptions":[]}`
+	for _, tc := range []struct {
+		name, input string
+		want        int
+	}{
+		{"empty corpus", baseline + "\n", 0},
+		{"impossible totals", `{"schema":2,"fixtures":0,"crossings":1,"soft_cost":1,"exceptions":[]}` + "\n", 2},
+		{"second record", baseline + "\n" + baseline + "\n", 2},
+		{"trailing garbage", baseline + "!\n", 2},
+		{"missing line feed", baseline, 2},
+		{"blank line", baseline + "\n\n", 2},
+		{"extra space", " " + baseline + "\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile("corpus/quality-exceptions.json", []byte(tc.input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var diagnostics strings.Builder
+			if got := execute(nil, io.Discard, &diagnostics); got != tc.want {
+				t.Errorf("quality exited %d, want %d: %s", got, tc.want, diagnostics.String())
+			}
+		})
+	}
+}
+
+func TestQualityAcceptsOnlyConsistentImprovements(t *testing.T) {
+	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
+	computed, data, err := measureRecord([]fixture{{Path: "a"}, {Path: "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := exception{Path: "a", Best: "dagre", BestCost: 100, Ours: score{2, 121}, Dagre: score{1, 100}, ELK: score{2, 100}}
+	for _, tc := range []struct {
+		name string
+		edit func(*record)
+	}{
+		{"valid", nil},
+		{"wrong tie winner", func(b *record) { b.Exceptions[0].Best = "elk" }},
+		{"wrong best cost", func(b *record) { b.Exceptions[0].BestCost++ }},
+		{"negative crossings", func(b *record) { b.Exceptions[0].ELK.Crossings = -1 }},
+		{"not an exception", func(b *record) { b.Exceptions[0].Ours.Cost = 120 }},
+		{"empty path", func(b *record) { b.Exceptions[0].Path = "" }},
+		{"duplicate path", func(b *record) { b.Exceptions = append(b.Exceptions, entry) }},
+		{"excess cost", func(b *record) { b.Cost = 120 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := record{Schema: 2, Fixtures: 2, Crossings: 4, Cost: 242, Exceptions: []exception{entry}}
+			if tc.edit != nil {
+				tc.edit(&b)
+			}
+			old, err := encodeRecord(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(recordPath, old, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ok, err := checkRecord(false, computed, data, io.Discard)
+			want := tc.edit == nil
+			if ok != want || (err == nil) != want {
+				t.Fatalf("quality record accepted=%t, error=%v, want accepted=%t", ok, err, want)
+			}
+		})
+	}
+}
+
+func TestRecordJSON(t *testing.T) {
 	f := fixture{Path: "corpus/a&b.mmd", Ours: metric{Crossings: 2, Cost: 121}, Dagre: metric{Crossings: 1, Cost: 100}, ELK: metric{Crossings: 3, Cost: 110}}
+	g := fixture{Path: "corpus/c.mmd", Ours: metric{Crossings: 1, Cost: 100}, Dagre: metric{Cost: 100}, ELK: metric{Cost: 100}}
 	for _, tc := range []struct {
 		name     string
 		fixtures []fixture
 		want     string
 	}{
-		{"empty", nil, "{\"schema\":1,\"fixtures\":0,\"exceptions\":[]}\n"},
-		{"one", []fixture{f}, "{\"schema\":1,\"fixtures\":1,\"exceptions\":[{\"path\":\"corpus/a&b.mmd\",\"best\":\"dagre\",\"best_soft_cost\":100,\"ours\":{\"crossings\":2,\"soft_cost\":121},\"dagre\":{\"crossings\":1,\"soft_cost\":100},\"elk\":{\"crossings\":3,\"soft_cost\":110}}]}\n"},
+		{"empty", nil, "{\"schema\":2,\"fixtures\":0,\"crossings\":0,\"soft_cost\":0,\"exceptions\":[]}\n"},
+		{"totals over every fixture", []fixture{f, g}, "{\"schema\":2,\"fixtures\":2,\"crossings\":3,\"soft_cost\":221,\"exceptions\":[{\"path\":\"corpus/a&b.mmd\",\"best\":\"dagre\",\"best_soft_cost\":100,\"ours\":{\"crossings\":2,\"soft_cost\":121},\"dagre\":{\"crossings\":1,\"soft_cost\":100},\"elk\":{\"crossings\":3,\"soft_cost\":110}}]}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := exceptionBytes(tc.fixtures)
+			_, got, err := measureRecord(tc.fixtures)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -69,18 +143,38 @@ func TestExceptionJSON(t *testing.T) {
 	}
 }
 
-func TestExceptionSort(t *testing.T) {
-	fixtures := []fixture{{Path: "z", Ours: metric{Cost: 1}}, {Path: "a", Ours: metric{Cost: 1}}}
-	data, err := exceptionBytes(fixtures)
+func TestRecordSort(t *testing.T) {
+	b, _, err := measureRecord([]fixture{{Path: "z", Ours: metric{Cost: 1}}, {Path: "a", Ours: metric{Cost: 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var r report
-	if err := json.Unmarshal(data, &r); err != nil {
-		t.Fatal(err)
+	if b.Exceptions[0].Path != "a" || b.Exceptions[1].Path != "z" {
+		t.Fatalf("unsorted: %+v", b.Exceptions)
 	}
-	if r.Exceptions[0].Path != "a" || r.Exceptions[1].Path != "z" {
-		t.Fatalf("unsorted: %s", data)
+}
+
+func TestRegressions(t *testing.T) {
+	committed := record{Schema: 2, Fixtures: 2, Crossings: 5, Cost: 100, Exceptions: []exception{{Path: "a"}}}
+	for _, tc := range []struct {
+		name     string
+		edit     func(*record)
+		problems int
+	}{
+		{"unchanged", func(*record) {}, 0},
+		{"improved", func(b *record) { b.Crossings, b.Cost, b.Exceptions = 4, 90, nil }, 0},
+		{"more crossings", func(b *record) { b.Crossings = 6 }, 1},
+		{"higher soft cost", func(b *record) { b.Cost = 101 }, 1},
+		{"new exception", func(b *record) { b.Exceptions = []exception{{Path: "a"}, {Path: "b"}} }, 1},
+		{"fixture set changed", func(b *record) { b.Fixtures = 3 }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			computed := committed
+			computed.Exceptions = slices.Clone(committed.Exceptions)
+			tc.edit(&computed)
+			if got := regressions(committed, computed); len(got) != tc.problems {
+				t.Errorf("problems = %q, want %d", got, tc.problems)
+			}
+		})
 	}
 }
 

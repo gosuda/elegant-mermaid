@@ -35,20 +35,10 @@ private theorem endpoints_length {pts : List Point} {start finish : Point}
   | nil => exact (hne (congrArg Point.y (Option.some.inj hf))).elim
   | cons next rest => simp
 
-private theorem rank_gap_positive {P : Params} (hP : P.Valid)
-    (p : Proper) (layers : List (List Nat)) (k : Nat) :
-    0 < CoordsImpl.rankGapAt P.rankGap p layers k := by
-  have hpos := hP.2.1
-  unfold CoordsImpl.rankGapAt
-  split
-  · rw [Int.fdiv_eq_ediv_of_nonneg _ (by decide : (0 : Int) ≤ 2)]
-    omega
-  · omega
-
 private theorem separated_rank_bands {P : Params} (hP : P.Valid)
     {p : Proper} {layers : List (List Nat)} {x y top : List Int} {r : Routing}
     (hcoords : RouteImpl.CoordFacts p layers x y top r
-      (min P.nodeGap P.clusterPad) (CoordsImpl.rankGapAt P.rankGap p layers) P.slot)
+      (min P.nodeGap P.clusterPad) (routedRankGap P p layers r) P.slot)
     (hslots : ∀ k, k + 1 < layers.length → 0 ≤ (r.gaps.getD k default).slots)
     {i j : Nat} {li lj : List Nat} (hi : layers[i]? = some li)
     (hj : layers[j]? = some lj) (hij : i < j) :
@@ -57,7 +47,8 @@ private theorem separated_rank_bands {P : Params} (hP : P.Valid)
   have histep := hcoords.band_step i li hi (by omega)
   have hmul := Int.mul_nonneg (show 0 ≤ P.slot by have := hP.2.2.1; omega)
     (hslots i (by omega))
-  have hstrict := rank_gap_positive hP p layers i
+  have hstrict : 0 < routedRankGap P p layers r i :=
+    CoordsImpl.rankGapAt_pos hP.2.1 p layers i _
   by_cases heq : i + 1 = j
   · rw [← heq]
     omega

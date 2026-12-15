@@ -58,6 +58,13 @@ describe('compare', () => {
     expect(compare(done('l', 't'), failed, 4, false).text).toBe('Comparison unavailable: Rust engine failed');
   });
 
+  it('reports both failed engines instead of hiding the second one', () => {
+    const result = compare(failed, failed, 4, false);
+    expect(result.kind).toBe('unavailable');
+    expect(result.text).toContain('Go');
+    expect(result.text).toContain('Rust');
+  });
+
   it('reports a source with errors', () => {
     expect(compare(done('', '', false), done('', '', false), 2, false).text).toBe(
       'Comparison unavailable: current source has errors',

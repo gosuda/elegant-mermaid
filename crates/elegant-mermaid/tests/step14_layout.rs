@@ -123,6 +123,24 @@ fn step14_loop_and_reversed_cell_labels_fit() -> TestResult {
 }
 
 #[test]
+fn parallel_returns_stay_nested_across_directions() -> TestResult {
+    for direction in [Direction::Tb, Direction::Bt, Direction::Lr, Direction::Rl] {
+        let mut graph = input(
+            "flowchart TB\nA --> B\nB --> C\nC -->|again1| A\nC -->|again2| A\n",
+            Profile::Vector,
+        );
+        graph.direction = direction;
+        let scene = layout::families::layout(&graph)?.0;
+        let metrics = scene::metrics::measure(&scene, 0)?;
+        assert!(metrics.hard_ok, "{direction:?}");
+        assert_eq!(scene.labels().len(), 2);
+        assert_eq!(scene.routes().len(), 4);
+        assert_eq!(metrics.crossings, 0, "{direction:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn step14_loops_and_reversed_lanes_satisfy_geometry() -> TestResult {
     let source = LOOPS_AND_REVERSED_SOURCE;
     for profile in [Profile::Vector, Profile::Cell] {
@@ -512,5 +530,18 @@ fn step14_all_five_portfolio_candidates_are_deterministic() -> TestResult {
             a.dump()
         );
     }
+    Ok(())
+}
+
+#[test]
+fn crossing_routes_that_swap_columns_share_no_cells() -> TestResult {
+    let model = input(
+        "flowchart TB\nA --> C\nA --> D\nB --> C\nB --> D\n",
+        Profile::Cell,
+    );
+    let scene = layout::families::layout(&model)?.0;
+    let rendered =
+        elegant_mermaid::cells::render(&scene, &elegant_mermaid::cells::Options::default())?;
+    assert_eq!(rendered.route_conflicts, 0, "{}", rendered.text);
     Ok(())
 }

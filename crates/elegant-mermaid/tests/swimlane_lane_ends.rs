@@ -375,21 +375,58 @@ fn lane_self_loop_geometry() -> TestResult {
     Ok(())
 }
 #[test]
+fn lane_member_routes_fit_one_rank_gap() -> TestResult {
+    for (profile, pad, title_width, title_height, gap, slot) in [
+        (Profile::Cell, 1, 1, 1, 3, 1),
+        (Profile::Vector, 1024, 652, 1280, 3072, 768),
+    ] {
+        for id in ["a1", "b1"] {
+            let src = source("LR", &format!("  A --> {id}\n"));
+            let scene = swimlane_scene(&src, profile)?;
+            let find = |name: &str| scene.boxes().iter().find(|b| b.id == name).map(|b| b.rect);
+            let lane = find("A").ok_or("missing lane A")?;
+            let member = find(id).ok_or("missing lane member")?;
+            let [edge] = scene.routes() else {
+                return Err("expected one lane-to-member route".into());
+            };
+            assert_eq!((edge.from.as_str(), edge.to.as_str()), ("A", id));
+            let start_y = lane.y + (lane.h + title_height) / 2;
+            let end_y = member.y + member.h / 2;
+            let from = if id == "a1" {
+                lane.x + pad + title_width
+            } else {
+                lane.x + lane.w
+            };
+            assert_eq!(member.x, from + gap, "{profile:?}: A to {id}");
+            let expected = if id == "a1" {
+                let run = from + slot + slot / 2;
+                let gutter = lane.y + title_height + pad + slot;
+                pts(&[
+                    (lane.x, start_y),
+                    (lane.x, gutter),
+                    (run, gutter),
+                    (run, end_y),
+                    (member.x, end_y),
+                ])
+            } else {
+                let run = member.x - slot;
+                pts(&[
+                    (from, start_y),
+                    (run, start_y),
+                    (run, end_y),
+                    (member.x, end_y),
+                ])
+            };
+            assert_eq!(edge.points, expected, "{profile:?}: A to {id}");
+        }
+    }
+    Ok(())
+}
+#[test]
 fn lane_end_attachment_keeps_other_routes() -> TestResult {
     let nested_tb = "swimlane-beta TB\n  subgraph A\n    subgraph G\n      g1[x]\n    end\n  end\n  subgraph B\n    b1[y]\n  end\n";
     let nested_lr = "swimlane-beta LR\n  subgraph A\n    subgraph G\n      g1[x]\n    end\n  end\n  subgraph B\n    b1[y]\n  end\n";
     let cases: Vec<(String, Vec<Point>, Vec<Point>)> = vec![
-        (
-            source("LR", "  A --> a1\n"),
-            pts(&[
-                (1024, 6848),
-                (1024, 4096),
-                (3852, 4096),
-                (3852, 6784),
-                (6540, 6784),
-            ]),
-            pts(&[(1, 6), (1, 4), (4, 4), (4, 6), (7, 6)]),
-        ),
         (
             source("TB", "  a1 --> A\n"),
             pts(&[(6656, 8704), (6656, 11776)]),
@@ -404,11 +441,6 @@ fn lane_end_attachment_keeps_other_routes() -> TestResult {
             nested_tb.to_owned() + "  G --> A\n",
             pts(&[(8192, 17152), (8192, 20224)]),
             pts(&[(8, 17), (8, 20)]),
-        ),
-        (
-            source("LR", "  A --> b1\n"),
-            pts(&[(12507, 6784), (15579, 6784), (15579, 17024), (16347, 17024)]),
-            pts(&[(16, 6), (19, 6), (19, 16), (20, 16)]),
         ),
         (
             source("LR", "  A --> B\n"),

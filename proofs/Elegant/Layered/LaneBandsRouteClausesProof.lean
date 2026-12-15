@@ -327,41 +327,6 @@ private theorem c4c5_replaceFrame_kept {axis : Axis} {band : Band} {s s' : Scene
           exact List.mem_iff_getElem?.mpr ⟨k, hkept⟩
         exact ⟨b, hmem, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem c4c5_mapM_zip_mem {α β γ : Type} (f : α × β → Except LayoutError γ)
-    (l₁ : List α) (l₂ : List β) (out : List γ)
-    (h : (l₁.zip l₂).mapM f = .ok out) (x : γ) (hx : x ∈ out) :
-    ∃ a ∈ l₁, ∃ b ∈ l₂, (a, b) ∈ l₁.zip l₂ ∧ f (a, b) = .ok x := by
-  induction l₁ generalizing l₂ out with
-  | nil =>
-    have hzip : ([] : List α).zip l₂ = [] := rfl
-    rw [hzip] at h
-    simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp at hx
-  | cons a as ih =>
-    cases l₂ with
-    | nil =>
-      have hzip : (a :: as).zip ([] : List β) = [] := rfl
-      rw [hzip] at h
-      simp only [List.mapM_nil, Pure.pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      simp at hx
-    | cons b bs =>
-      simp only [List.zip_cons_cons] at h
-      rw [List.mapM_cons] at h
-      obtain ⟨y, hfy, hrest⟩ := c4c5_bind h
-      obtain ⟨tl, htl, hpure⟩ := c4c5_bind hrest
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hpure
-      subst hpure
-      rw [List.mem_cons] at hx
-      rcases hx with rfl | hx
-      · simp only [List.zip_cons_cons]
-        exact ⟨a, List.mem_cons_self, b, List.mem_cons_self, List.mem_cons_self, hfy⟩
-      · obtain ⟨a', ha', b', hb', hpair, hf⟩ := ih _ _ htl hx
-        refine ⟨a', List.mem_cons_of_mem a ha', b', List.mem_cons_of_mem b hb', ?_, hf⟩
-        simp only [List.zip_cons_cons]
-        exact List.mem_cons_of_mem _ hpair
-
 private theorem c4c5_foldKeptBox (bands : List Band) (axis : Axis) (s : Scene) :
     ∀ (s' : Scene),
     bands.foldlM (fun scene band => replaceFrame axis band scene) s = .ok s' →
@@ -481,7 +446,7 @@ def FindRouteOrthoPin : Prop :=
     (original : List Point) (ends : RouteEnds)
     (obs : List Obstacle) (bend : Int) (pts : List Point),
     routeEnds axis sp pin fb tb original = .ok ends →
-    findRoute axis ends obs bend [sp.slot, 0] = .ok pts →
+    BandRoute axis sp ends obs bend pts →
     Polyline.isOrthogonal pts = true
 
 /-- Residual for C5: a polyline returned by the grid search keeps the
@@ -491,7 +456,7 @@ def FindRouteEndsPin : Prop :=
     (original : List Point) (ends : RouteEnds)
     (obs : List Obstacle) (bend : Int) (pts : List Point),
     routeEnds axis sp pin fb tb original = .ok ends →
-    findRoute axis ends obs bend [sp.slot, 0] = .ok pts →
+    BandRoute axis sp ends obs bend pts →
     pts.head? = some ends.source ∧ pts.getLast? = some ends.target
 
 /-! ## `buildPin` entry consequences. -/
@@ -857,73 +822,25 @@ theorem c4c5_reroute_mem (axis : Axis) (sp : Spacing) (bend : Int)
         obs = ((s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
           b.id != r.toId)).map (fun b => obstacleOf axis b.rect) ++
           textObstacles axis s) ∧
-        findRoute axis ends obs bend [sp.slot, 0] = .ok pts ∧ r'.points = pts)) := by
-  unfold rerouteBands at h
-  obtain ⟨routes, hmap, h⟩ := c4c5_bind h
-  dsimp only at h
-  simp only [Pure.pure, Except.pure, Except.ok.injEq] at h
-  subst h
+        BandRoute axis sp ends obs bend pts ∧ r'.points = pts)) := by
   intro r' hr'
-  have hr'' : r' ∈ routes := hr'
-  obtain ⟨r, hrmem, old, holdmem, hpair, hfy⟩ := c4c5_mapM_zip_mem _ _ _ _ hmap r' hr''
-  change (match bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId), bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId), s.boxes.find? (fun b => b.id == r.fromId), s.boxes.find? (fun b => b.id == r.toId) with | some fi, some ti, some fb, some tb => if fi == ti || old.points.length < 2 then pure r else (do let ends ← routeEnds axis sp pin fb tb old.points; let boxes := (s.boxes.filter (fun (b : Box) => b.exclusive && b.id != r.fromId && b.id != r.toId)).map (fun (b : Box) => obstacleOf axis b.rect); let obs := boxes ++ textObstacles axis s; pure { r with points := ← findRoute axis ends obs bend [sp.slot, 0] } : Except LayoutError Route) | _, _, _, _ => pure r) = .ok r' at hfy
-  cases hfi : bands.findIdx? (fun b => b.id == r.fromId || b.members.contains r.fromId) with
-  | none =>
-    rw [hfi] at hfy
-    simp only at hfy
-    simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-    subst hfy
-    exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-      Or.inl ⟨rfl, Or.inr (Or.inl hfi)⟩⟩
-  | some fi =>
-    cases hti : bands.findIdx? (fun b => b.id == r.toId || b.members.contains r.toId) with
-    | none =>
-      rw [hfi, hti] at hfy
-      simp only at hfy
-      simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-      subst hfy
+  obtain ⟨r, old, hpair, plan, hplan, hcase⟩ := rerouteBands_routes h r' hr'
+  have hrmem : r ∈ s.routes := (List.of_mem_zip hpair).1
+  have holdmem : old ∈ original := (List.of_mem_zip hpair).2
+  rcases hcase with ⟨hnone, heq⟩ | ⟨ends, pts, hsome, hband, heq⟩
+  · subst heq
+    rcases routePlan_spec hplan with ⟨_, hreason⟩ | ⟨_, _, _, _, _, hsome, _⟩
+    · exact ⟨r', hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl, Or.inl ⟨rfl, hreason⟩⟩
+    · rw [hnone] at hsome
+      cases hsome
+  · subst heq
+    rcases routePlan_spec hplan with ⟨hnone, _⟩ | ⟨fi, ti, fb, tb, ends', hsome', hfi, hti, hfb, htb, hends⟩
+    · rw [hsome] at hnone
+      cases hnone
+    · rw [hsome] at hsome'
+      cases hsome'
       exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-        Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hti))⟩⟩
-    | some ti =>
-      cases hfb : s.boxes.find? (fun b => b.id == r.fromId) with
-      | none =>
-        rw [hfi, hti, hfb] at hfy
-        simp only at hfy
-        simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-        subst hfy
-        exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-          Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl hfb)))⟩⟩
-      | some fb =>
-        cases htb : s.boxes.find? (fun b => b.id == r.toId) with
-        | none =>
-          rw [hfi, hti, hfb, htb] at hfy
-          simp only at hfy
-          simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-          subst hfy
-          exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-            Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr htb)))⟩⟩
-        | some tb =>
-          rw [hfi, hti, hfb, htb] at hfy
-          simp only at hfy
-          by_cases hcond : (fi == ti || old.points.length < 2) = true
-          · rw [hcond] at hfy
-            simp only [↓reduceIte] at hfy
-            simp only [Pure.pure, Except.pure, Except.ok.injEq] at hfy
-            subst hfy
-            have hcondP : fi = ti ∨ old.points.length < 2 := by
-              rw [Bool.or_eq_true] at hcond
-              rcases hcond with h | h
-              · exact Or.inl (beq_iff_eq.mp h)
-              · exact Or.inr (of_decide_eq_true h)
-            exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-              Or.inl ⟨rfl, Or.inl ⟨fi, ti, hfi, hti, hcondP⟩⟩⟩
-          · rw [ite_eq_right hcond] at hfy
-            obtain ⟨ends, hends, hrest⟩ := c4c5_bind hfy
-            obtain ⟨pts, hfind, hpure⟩ := c4c5_bind hrest
-            simp only [Pure.pure, Except.pure, Except.ok.injEq] at hpure
-            subst hpure
-            exact ⟨r, hrmem, old, holdmem, hpair, rfl, rfl, rfl, rfl,
-              Or.inr ⟨fi, ti, fb, tb, ends, _, pts, hfi, hti, hfb, htb, hends, rfl, hfind, rfl⟩⟩
+        Or.inr ⟨fi, ti, fb, tb, ends, _, pts, hfi, hti, hfb, htb, hends, rfl, hband, rfl⟩⟩
 /-! ## Phase `rerouteBands` keeps C4. -/
 
 /-- `rerouteBands` keeps orthogonality: kept same-band routes move rigidly,

@@ -514,12 +514,14 @@ func labelRanks(p *Proper, layers [][]int32) []bool {
 
 func rankBandTops(h []int32, r *Routing, params Params, labelRank []bool) ([]int32, error) {
 	top := make([]int32, len(h))
+	half := (int64(params.RankGap) + 1) / 2
 	for i := 1; i < len(top); i++ {
-		gap := int64(params.RankGap)
+		base := int64(params.RankGap)
 		if labelRank[i-1] || labelRank[i] {
-			gap = (gap + 1) / 2
+			base = half
 		}
-		n := int64(top[i-1]) + int64(h[i-1]) + gap + int64(params.Slot)*int64(r.Gaps[i-1].Slots)
+		channel := int64(params.Slot) * int64(r.Gaps[i-1].Slots)
+		n := int64(top[i-1]) + int64(h[i-1]) + max(base, half+channel)
 		if n > math.MaxInt32 {
 			return nil, geom.ErrOverflow
 		}

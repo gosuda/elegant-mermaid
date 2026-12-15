@@ -33,6 +33,7 @@ fn context_with(nodes: Vec<ProperNode>, border: Vec<bool>) -> StraightenContext 
             source_x: Vec::new(),
             target_x: Vec::new(),
             segment: Vec::new(),
+            source_run: Vec::new(),
         },
         cluster_tops: Vec::new(),
         border,

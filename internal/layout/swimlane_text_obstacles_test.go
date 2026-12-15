@@ -62,7 +62,9 @@ func TestSwimlaneRejectsTextCrossingEndpointStubs(t *testing.T) {
 				Points: []geom.Point{{X: 29, Y: 5}, {X: 40, Y: 5}},
 			}}
 			router := bandRouter{scene: &s, axis: laneAxisY, slot: 2, bend: 4}
-			err := router.route(&s.Routes[0], s.Routes[0].Points, 0, 0)
+			ends, err := router.ends(s.Boxes[0].Rect, s.Boxes[1].Rect, s.Routes[0].Points, 0, 0)
+			require.NoError(t, err)
+			err = router.route(&s.Routes[0], ends, nil)
 			if tc.profile == scene.ProfileCell {
 				require.ErrorIs(t, err, geom.ErrDomain, "occupied cell at x=%d lies on an endpoint stub", tc.x)
 			} else {

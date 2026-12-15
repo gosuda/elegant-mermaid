@@ -70,10 +70,40 @@ func portNeighbours(p *Proper, v int32, edges []int32, x []int32) []int32 {
 	return ns
 }
 
+func singlePort(p *Proper, x []int32, v, neighbour int32) int64 {
+	node, next := &p.Nodes[v], &p.Nodes[neighbour]
+	center := int64(x[v])
+	if node.Dummy || node.Border != BorderNone || node.H <= 0 || next.Label == nil {
+		return center
+	}
+	width := int64(node.W)
+	left := center - width/2
+	inset := max(int64(1), width/8)
+	anchor := int64(x[neighbour]) - int64(next.W)/2
+	if anchor < left+inset || anchor > left+width-inset {
+		return center
+	}
+	return anchor
+}
+
 func assignPorts(p *Proper, v int32, edges []int32, x, out []int32) error {
 	ns := portNeighbours(p, v, edges, x)
 	w := int64(p.Nodes[v].W)
 	left := int64(x[v]) - w/2
+	if len(ns) == 1 || p.Nodes[v].Label != nil {
+		column := left
+		if p.Nodes[v].Label == nil {
+			column = singlePort(p, x, v, ns[0])
+		}
+		port, err := coordinate(column)
+		if err != nil {
+			return err
+		}
+		for _, i := range edges {
+			out[i] = port
+		}
+		return nil
+	}
 	for _, i := range edges {
 		e := p.Edges[i]
 		other := e.Tail
@@ -82,13 +112,11 @@ func assignPorts(p *Proper, v int32, edges []int32, x, out []int32) error {
 		}
 		j := slices.Index(ns, other)
 		a := left + int64(j+1)*w/int64(len(ns)+1)
-		if p.Nodes[v].Label != nil {
-			a = left
+		port, err := coordinate(a)
+		if err != nil {
+			return err
 		}
-		if a < math.MinInt32 || a > math.MaxInt32 {
-			return geom.ErrOverflow
-		}
-		out[i] = int32(a)
+		out[i] = port
 	}
 	return nil
 }
@@ -155,48 +183,202 @@ func segmentOrder(a, b RoutingSegment) int {
 	return cmp.Or(source, cmp.Compare(a.Decl, b.Decl), cmp.Compare(a.Order, b.Order))
 }
 
-func numberRoutingGap(gap *RoutingGap) {
-	n := len(gap.Segments)
-	incoming := make([]int, n)
-	out := make([][]int, n)
-	done := make([]bool, n)
-	for i, a := range gap.Segments {
-		for j, b := range gap.Segments {
-			if segmentOrder(a, b) < 0 && routingConflict(a, b) {
-				out[i] = append(out[i], j)
-				incoming[j]++
-			}
-		}
+func (s RoutingSegment) returnsFromLane() bool { return len(s.Edges) == 0 && s.Order == 0 }
+
+func upColumn(s RoutingSegment) int32 {
+	if s.returnsFromLane() {
+		return s.TargetX
 	}
-	for range n {
-		v := readySegment(gap, incoming, done)
-		if v < 0 {
-			return
-		}
-		done[v] = true
-		s := &gap.Segments[v]
-		if s.SourceX != s.TargetX {
-			s.Slot = max(s.Slot, 0)
-			gap.Slots = max(gap.Slots, s.Slot+1)
-		}
-		for _, w := range out[v] {
-			incoming[w]--
-			gap.Segments[w].Slot = max(gap.Segments[w].Slot, s.Slot+1)
-		}
-	}
+	return s.SourceX
 }
 
-func readySegment(gap *RoutingGap, incoming []int, done []bool) int {
-	v := -1
-	for i, s := range gap.Segments {
-		if done[i] || incoming[i] != 0 {
+func downColumn(s RoutingSegment) int32 {
+	if s.returnsFromLane() {
+		return s.SourceX
+	}
+	return s.TargetX
+}
+
+func slotAbove(b, a RoutingSegment) bool {
+	if b.SourceX == b.TargetX || a.SourceX == a.TargetX {
+		return false
+	}
+	if len(b.Edges) == 0 && len(a.Edges) == 0 && b.TargetX == a.TargetX {
+		return b.Order > a.Order
+	}
+	return upColumn(b) == downColumn(a)
+}
+
+func slotPriority(segments []RoutingSegment) func(RoutingSegment, RoutingSegment) int {
+	left, right := int64(math.MaxInt64), int64(math.MinInt64)
+	returns := 0
+	for _, s := range segments {
+		if s.SourceX == s.TargetX {
 			continue
 		}
-		if v < 0 || s.Decl < gap.Segments[v].Decl {
+		if s.returnsFromLane() {
+			left = min(left, int64(min(s.SourceX, s.TargetX)))
+			returns++
+		} else {
+			right = max(right, int64(max(s.SourceX, s.TargetX)))
+		}
+	}
+	if returns >= 2 && left > right {
+		return downwardOrder
+	}
+	return segmentOrder
+}
+func downwardOrder(a, b RoutingSegment) int {
+	a.SourceX, a.TargetX = upColumn(a), downColumn(a)
+	b.SourceX, b.TargetX = upColumn(b), downColumn(b)
+	return segmentOrder(a, b)
+}
+
+func lastSegment(segments []RoutingSegment, priority func(RoutingSegment, RoutingSegment) int, eligible func(int) bool) int {
+	v := -1
+	for i := range segments {
+		if eligible(i) && (v < 0 || priority(segments[i], segments[v]) >= 0) {
 			v = i
 		}
 	}
 	return v
+}
+
+func slotOrder(segments []RoutingSegment) []int {
+	priority := slotPriority(segments)
+	below := make([]int, len(segments))
+	for i, a := range segments {
+		for _, b := range segments {
+			if slotAbove(a, b) {
+				below[i]++
+			}
+		}
+	}
+	order := make([]int, len(segments))
+	placed := make([]bool, len(segments))
+	for k := len(segments) - 1; k >= 0; k-- {
+		v := lastSegment(segments, priority, func(i int) bool { return !placed[i] && below[i] == 0 })
+		if v < 0 {
+			v = lastSegment(segments, priority, func(i int) bool { return !placed[i] })
+		}
+		placed[v] = true
+		order[k] = v
+		for i, a := range segments {
+			if slotAbove(a, segments[v]) {
+				below[i]--
+			}
+		}
+	}
+	return order
+}
+
+func numberRoutingGap(gap *RoutingGap) {
+	order := slotOrder(gap.Segments)
+	gap.Slots = 0
+	for k, v := range order {
+		s := &gap.Segments[v]
+		s.Slot = -1
+		if s.SourceX == s.TargetX {
+			continue
+		}
+		s.Slot = 0
+		for _, u := range order[:k] {
+			if routingConflict(gap.Segments[u], *s) {
+				s.Slot = max(s.Slot, gap.Segments[u].Slot+1)
+			}
+		}
+		gap.Slots = max(gap.Slots, s.Slot+1)
+	}
+}
+
+func columnCycle(segments []RoutingSegment, k int) bool {
+	for j := range segments {
+		if j != k && slotAbove(segments[k], segments[j]) && slotAbove(segments[j], segments[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+func freeColumn(segments []RoutingSegment, c int32) bool {
+	for _, s := range segments {
+		if s.SourceX == c || s.TargetX == c {
+			return false
+		}
+	}
+	return true
+}
+
+func tailNeighbours(sources []int32, segments []RoutingSegment, k int) (left, right int32) {
+	own, tail := sources[k], segments[k].Tail
+	left, right = own, own
+	for i, s := range segments {
+		if len(s.Edges) == 0 || s.Tail != tail {
+			continue
+		}
+		if x := sources[i]; x < own && (left == own || x > left) {
+			left = x
+		} else if x > own && (right == own || x < right) {
+			right = x
+		}
+	}
+	return left, right
+}
+
+func jogColumn(sources []int32, segments []RoutingSegment, k int) (int32, bool) {
+	own := sources[k]
+	left, right := tailNeighbours(sources, segments, k)
+	sides := [2]int32{left, right}
+	if segments[k].TargetX > own {
+		sides = [2]int32{right, left}
+	}
+	for _, n := range sides {
+		c := int32(geom.FloorDiv(int64(own)+int64(n), 2))
+		if c != own && c != n && freeColumn(segments, c) {
+			return c, true
+		}
+	}
+	return 0, false
+}
+
+func anyColumnCycle(segments []RoutingSegment) bool {
+	for k := range segments {
+		if len(segments[k].Edges) > 0 && columnCycle(segments, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func jogRoutingGap(r *Routing, gap *RoutingGap) {
+	segments := gap.Segments
+	if !anyColumnCycle(segments) {
+		return
+	}
+	sources := make([]int32, len(segments))
+	order := make([]int, 0, len(segments))
+	for k, s := range segments {
+		sources[k] = s.SourceX
+		if len(s.Edges) > 0 {
+			order = append(order, k)
+		}
+	}
+	slices.SortFunc(order, func(a, b int) int {
+		return cmp.Or(segmentOrder(segments[b], segments[a]), cmp.Compare(b, a))
+	})
+	for _, k := range order {
+		if !columnCycle(segments, k) {
+			continue
+		}
+		c, ok := jogColumn(sources, segments, k)
+		if !ok {
+			continue
+		}
+		segments[k].SourceX = c
+		for _, e := range segments[k].Edges {
+			setSourceRun(r, int(e), c)
+		}
+	}
 }
 
 func Route(p *Proper, layers [][]int32, x []int32) (*Routing, error) {
@@ -226,6 +408,7 @@ func Route(p *Proper, layers [][]int32, x []int32) (*Routing, error) {
 		return nil, err
 	}
 	for i := range r.Gaps {
+		jogRoutingGap(r, &r.Gaps[i])
 		numberRoutingGap(&r.Gaps[i])
 	}
 	return r, nil

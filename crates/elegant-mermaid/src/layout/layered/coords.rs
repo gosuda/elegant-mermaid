@@ -402,20 +402,20 @@ pub fn rank_coords(
     }
     let h = heights(p, layers);
     let label_rank = label_ranks(p, layers);
+    let half = half_gap(d.rank_gap);
     let mut top = vec![0; layers.len()];
     for i in 1..top.len() {
-        let gap = if label_rank[i - 1] || label_rank[i] {
-            half_gap(d.rank_gap)
+        let base = if label_rank[i - 1] || label_rank[i] {
+            half
         } else {
             i64::from(d.rank_gap)
         };
         let slots = i64::from(d.slot)
             .checked_mul(i64::from(r.gaps[i - 1].slots))
             .ok_or(LayoutError::Overflow)?;
-        top[i] = narrow(add(
-            add(add(i64::from(top[i - 1]), i64::from(h[i - 1]))?, gap)?,
-            slots,
-        )?)?;
+        let gap = base.max(add(half, slots)?);
+        let bottom = add(i64::from(top[i - 1]), i64::from(h[i - 1]))?;
+        top[i] = narrow(add(bottom, gap)?)?;
     }
     let y = p
         .nodes

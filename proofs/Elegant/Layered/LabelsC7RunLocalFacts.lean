@@ -54,7 +54,7 @@ theorem componentRun_labelFacts {P : Params} (hP : P.Valid) {cg : Graph} {run : 
     (h : componentRun P cg labels orderOptions = .ok run) :
     LabelCoordFacts run.proper run.layers run.xs run.ys run.top run.lanes.routing
       (min P.nodeGap P.clusterPad)
-      (CoordsImpl.rankGapAt P.rankGap run.proper run.layers) P.slot := by
+      (routedRankGap P run.proper run.layers run.lanes.routing) P.slot := by
   obtain ⟨_, _, labeled, q0, hn, hl, hc, hord, hxs, hprox, hdrop, hr, hroute, hy,
     hys, _⟩ := componentRun_spec h
   obtain ⟨he, _, _, hdummy⟩ := Labels.addLabelNodes_metadata hl
@@ -254,9 +254,7 @@ theorem componentRun_labelFacts {P : Params} (hP : P.Valid) {cg : Graph} {run : 
     rw [rankSteps_topsFrom_step P.rankGap P.slot run.coordinateProper run.layers
       (run.lanes.routing.gaps.map (·.slots)) 0 k (by simp; omega) (by simpa using hk), hh', hs',
       hLH l]
-    rw [show CoordsImpl.rankGapAt P.rankGap run.proper run.layers k =
-      CoordsImpl.rankGapAt P.rankGap run.coordinateProper run.layers k by
-        rw [← hq]; exact rankGapAt_proxy hprox _ _ _]
+    rw [routedRankGap, ← hq, rankGapAt_proxy hprox]
 
 /-! ## Structural facts of the executed pipeline -/
 

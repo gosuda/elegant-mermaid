@@ -148,8 +148,8 @@ theorem componentRunX_nonloop_attached_frame_miss
       cg labels orderOptions = .ok run := by
     rw [← componentRunX_eq_gen]
     exact hrun
-  obtain ⟨_, hgap, hslot, hhalf⟩ := hP
-  have hhalfGap := CoordsImpl.half_slot_le_rankGapAt hgap hhalf run.proper run.layers
+  have hslot := hP.2.2.1
+  have hhalfGap := half_slot_le_routedRankGap hP run.proper run.layers run.lanes.routing
   have hstep := fun k hk =>
     componentRunGen_rank_step_lower (runHooksShift_exact P exactIds inp cg labels) hgen (k := k) hk
   obtain ⟨base, _, _, hlas⟩ := routeWithLanes_spec hroute

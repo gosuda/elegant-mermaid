@@ -68,7 +68,7 @@ fn assembled_routes_reject_text_in_either_port_stub() -> Result<(), GeomError> {
             "A",
         )];
         let text = text_obstacles(router.axis, &groups)?;
-        assert_eq!(router.points(&[], &text, &ends), Err(GeomError::Domain));
+        assert_eq!(router.points(&text, &[], &ends), Err(GeomError::Domain));
     }
     assert_eq!(router.points(&[], &[], &ends)?, [ends.source, ends.target]);
     Ok(())

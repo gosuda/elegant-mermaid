@@ -31,6 +31,9 @@ Elegant.Layered.simplex_cost_le_init
 Elegant.Layered.normalize_proper
 Elegant.Layered.coords_order_preserved
 Elegant.Layered.coords_separated
+Elegant.Layered.CoordsImpl.half_le_rankGapAt
+Elegant.Layered.CoordsImpl.rankSteps_ge_base
+Elegant.Layered.CoordsImpl.rankGapAt_pos
 Elegant.Layered.balance_separated
 Elegant.Layered.rankAxis_bands_disjoint
 Elegant.Layered.order_perm
@@ -62,6 +65,9 @@ Elegant.Layered.onBoundary_shift_orient
 Elegant.Layered.slots_separate_overlapping_segments
 Elegant.Layered.slots_separate_trunk_coordinates
 Elegant.Layered.slots_separate_trunk_coordinates_of_indices
+Elegant.Layered.RouteImpl.slotPriority_source_before
+Elegant.Layered.RouteImpl.numberGap_separates
+Elegant.Layered.RouteImpl.portCoord_aligns_sole_label
 Elegant.Layered.reverseRunMid_ne_of_slot_ne
 Elegant.Layered.midOf_eq_reverseRunMid
 Elegant.Text.Place.lineStart_inside_rect
@@ -82,6 +88,7 @@ Elegant.Layered.layoutFamily_component_facts
 Elegant.Layered.layoutFamily_ids
 Elegant.Scene.primitiveBounds_item
 Elegant.Scene.projectCellAttachments_primitiveBounds_of_c1
+Elegant.Layered.PipelineImpl.half_slot_le_routedRankGap
 Elegant.Layered.PipelineImpl.boundsOf_contains_rect
 Elegant.Layered.PipelineImpl.boundsOf_contains_point
 Elegant.Layered.PipelineImpl.boundsOf_width_nonneg
@@ -95,6 +102,8 @@ Elegant.Layered.Labels.stackEnvelope_contained
 Elegant.Layered.componentRun_labels_disjoint
 Elegant.Layered.Loops.loops_result_outside_node
 Elegant.Layered.RouteImpl.label_junction_misses_label
+Elegant.Layered.RouteImpl.clearLabelTop_nearest
+Elegant.Layered.RouteImpl.reversedLabelRect_clear
 Elegant.Layered.layoutFamily_geometry_ok
 Elegant.Layered.Loops.outer_label_extent
 Elegant.Layered.breakCyclesGreedy_acyclic

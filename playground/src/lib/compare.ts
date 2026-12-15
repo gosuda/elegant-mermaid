@@ -44,6 +44,12 @@ export function excerpt(text: string | null, line: number): string {
 }
 
 export function compare(go: EngineAnswers, rust: EngineAnswers, revision: number, sourceEmpty: boolean): Comparison {
+  if (go.failed && rust.failed) {
+    return {
+      kind: 'unavailable',
+      text: `Comparison unavailable: ${ENGINE_NAME.go} and ${ENGINE_NAME.rust} engines failed`,
+    };
+  }
   if (go.failed) {
     return { kind: 'unavailable', text: `Comparison unavailable: ${ENGINE_NAME.go} engine failed` };
   }

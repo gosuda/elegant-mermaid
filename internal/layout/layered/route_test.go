@@ -159,6 +159,38 @@ func TestStraightRoute(t *testing.T) {
 	}
 }
 
+func TestSinglePortKeepsLabelGutterClearOfCorners(t *testing.T) {
+	p, layers := handProper(t, 3, [][2]int32{{0, 1}, {1, 2}})
+	p.Nodes[1].Dummy = true
+	p.Nodes[1].Label = &EdgeLabel{W: 101, H: 1280}
+	p.Nodes[1].W = 101
+	for _, tc := range []struct{ anchor, want int32 }{
+		{-769, 0}, {-768, -768}, {-1, -1}, {768, 768}, {769, 0},
+	} {
+		r, err := Route(p, layers, []int32{0, tc.anchor + 50, 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.SourceX[0] != tc.want || r.TargetX[1] != tc.want || r.TargetX[0] != tc.anchor || r.SourceX[1] != tc.anchor {
+			t.Fatalf("gutter %d: source %v target %v, want endpoint column %d", tc.anchor, r.SourceX, r.TargetX, tc.want)
+		}
+	}
+}
+
+func TestTitledGroupAnchorsKeepTheirOwnPort(t *testing.T) {
+	p, layers := handProper(t, 3, [][2]int32{{0, 1}, {1, 2}})
+	p.Nodes[0].Border, p.Nodes[2].Border = BorderTop, BorderBottom
+	p.Nodes[1].Dummy = true
+	p.Nodes[1].Label = &EdgeLabel{W: 2048, H: 1280}
+	r, err := Route(p, layers, []int32{1024, 1536, 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SourceX[0] != 1024 || r.TargetX[1] != 1024 {
+		t.Fatalf("positive-height proxies inherited the label gutter: %v %v", r.SourceX, r.TargetX)
+	}
+}
+
 func TestDiamondPorts(t *testing.T) {
 	p, l := handProper(t, 4, [][2]int32{{0, 1}, {0, 2}, {1, 3}, {2, 3}})
 	c := routeCase(t, p, l)
@@ -177,10 +209,10 @@ func TestDiamondPorts(t *testing.T) {
 		}
 	}
 	wantPoints := [][]geom.Point{
-		{{X: 1450, Y: 1280}, {X: 1450, Y: 2432}, {X: 0, Y: 2432}, {X: 0, Y: 5120}},
-		{{X: 2133, Y: 1280}, {X: 2133, Y: 2432}, {X: 3584, Y: 2432}, {X: 3584, Y: 5120}},
-		{{X: 0, Y: 6400}, {X: 0, Y: 7552}, {X: 1450, Y: 7552}, {X: 1450, Y: 10240}},
-		{{X: 3584, Y: 6400}, {X: 3584, Y: 7552}, {X: 2133, Y: 7552}, {X: 2133, Y: 10240}},
+		{{X: 1450, Y: 1280}, {X: 1450, Y: 2432}, {X: 0, Y: 2432}, {X: 0, Y: 4352}},
+		{{X: 2133, Y: 1280}, {X: 2133, Y: 2432}, {X: 3584, Y: 2432}, {X: 3584, Y: 4352}},
+		{{X: 0, Y: 5632}, {X: 0, Y: 6784}, {X: 1450, Y: 6784}, {X: 1450, Y: 8704}},
+		{{X: 3584, Y: 5632}, {X: 3584, Y: 6784}, {X: 2133, Y: 6784}, {X: 2133, Y: 8704}},
 	}
 	for i, points := range wantPoints {
 		if !reflect.DeepEqual(c.routes[i].Points, points) {
@@ -202,7 +234,11 @@ func TestThreePorts(t *testing.T) {
 }
 
 func slotSegment(source, target, decl, order int32) RoutingSegment {
-	return RoutingSegment{Tail: -1, Head: -1, Decl: decl, Slot: -1, SourceX: source, TargetX: target, Order: order}
+	return RoutingSegment{Tail: -1, Head: -1, Decl: decl, Slot: -1, SourceX: source, TargetX: target, Order: order, Edges: []int32{decl}}
+}
+
+func laneSegment(source, lane, decl, order int32) RoutingSegment {
+	return RoutingSegment{Tail: -1, Head: -1, Decl: decl, Slot: -1, SourceX: source, TargetX: lane, Order: order}
 }
 
 func TestSegmentOrderKey(t *testing.T) {
@@ -241,6 +277,24 @@ func TestNumberRoutingGapDirection(t *testing.T) {
 	}
 	if !reflect.DeepEqual(slots, []int32{1, 2, 0, -1}) || gap.Slots != 3 {
 		t.Fatalf("slots %v count %d", slots, gap.Slots)
+	}
+}
+
+func TestNumberRoutingGapSharedColumn(t *testing.T) {
+	cases := []struct {
+		name         string
+		segments     []RoutingSegment
+		above, below int
+	}{
+		{"a run leaving the column that a left-going segment enters", []RoutingSegment{slotSegment(21, 15, 0, 0), slotSegment(15, 20, 1, 0)}, 1, 0},
+		{"a reversed edge meets its head lane end above its tail lane end", []RoutingSegment{laneSegment(70, 87, 2, 0), laneSegment(65, 87, 2, 1)}, 1, 0},
+	}
+	for _, c := range cases {
+		gap := RoutingGap{Segments: c.segments}
+		numberRoutingGap(&gap)
+		if gap.Segments[c.above].Slot >= gap.Segments[c.below].Slot {
+			t.Errorf("%s: slot %d is not above slot %d", c.name, gap.Segments[c.above].Slot, gap.Segments[c.below].Slot)
+		}
 	}
 }
 
@@ -322,5 +376,43 @@ func TestFanSlotOrder(t *testing.T) {
 			}
 			checkFan(t, routeWith(t, p, l, tc.x, numberByOldKey), tc.old, 2)
 		})
+	}
+}
+
+func openOverlap(a1, a2, b1, b2 int32) bool {
+	return max(min(a1, a2), min(b1, b2)) < min(max(a1, a2), max(b1, b2))
+}
+
+func collinearStretch(a, b, c, d geom.Point) bool {
+	if a.X == b.X && c.X == d.X && a.X == c.X {
+		return openOverlap(a.Y, b.Y, c.Y, d.Y)
+	}
+	return a.Y == b.Y && c.Y == d.Y && a.Y == c.Y && openOverlap(a.X, b.X, c.X, d.X)
+}
+
+func sharedStretch(p, q []geom.Point) bool {
+	for i := 1; i < len(p); i++ {
+		for j := 1; j < len(q); j++ {
+			if collinearStretch(p[i-1], p[i], q[j-1], q[j]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestRouteBreaksColumnCycle(t *testing.T) {
+	p, l := handProper(t, 4, [][2]int32{{0, 2}, {0, 3}, {1, 2}, {1, 3}})
+	c := routeWith(t, p, l, []int32{0, 4000, 0, 4000}, nil)
+	for _, route := range c.routes {
+		checkRoute(t, c, route)
+		tail := c.p.Chains[route.Original][0]
+		left := c.x[tail] - c.p.Nodes[tail].W/2
+		if run := route.Points[1]; run.Y == route.Points[0].Y && (run.X < left || run.X > left+c.p.Nodes[tail].W) {
+			t.Fatalf("route %v leaves its tail's bottom edge", route)
+		}
+	}
+	if sharedStretch(c.routes[1].Points, c.routes[2].Points) {
+		t.Fatalf("crossing routes %v and %v share a stretch", c.routes[1].Points, c.routes[2].Points)
 	}
 }

@@ -59,18 +59,21 @@ func labelledGoldenArithmetic(t *testing.T) goldenExpectations {
 	wa, wb := a+padding, b+padding
 	lh := goldenConstant(t, "line_h")
 	h := lh + 2*goldenConstant(t, "node_pad_y") + 2*goldenConstant(t, "node_border")
-	slot, labelGap, margin := goldenConstant(t, "slot"), (goldenConstant(t, "rank_gap")+1)/2, goldenConstant(t, "canvas_margin")
+	labelGap, margin := (goldenConstant(t, "rank_gap")+1)/2, goldenConstant(t, "canvas_margin")
 	center := max(wa/2, wb/2, label/2) + margin
-	labelTop := h + labelGap + slot
-	targetTop := labelTop + lh + labelGap + slot
+	labelTop := h + labelGap
+	targetTop := labelTop + lh + labelGap
 	left := center - label/2
-	firstChannel := h + slot + slot/2 + margin
-	secondChannel := labelTop + lh + slot + slot/2 + margin
+	for _, w := range []int32{wa, wb} {
+		if left < center-w/2+w/8 || left > center-w/2+w-w/8 {
+			t.Fatal("label gutter outside the usable port span", left, w)
+		}
+	}
 	return goldenExpectations{
 		canvas: geom.Size{W: wa + 2*margin, H: targetTop + h + 2*margin},
 		boxes:  [][4]int32{{center - wa/2, margin, wa, h}, {center - wb/2, targetTop + margin, wb, h}},
 		label:  [4]int32{left, labelTop + margin, label, lh},
-		route:  [][2]int32{{center, h + margin}, {center, firstChannel}, {left, firstChannel}, {left, labelTop + margin}, {left, labelTop + lh + margin}, {left, secondChannel}, {center, secondChannel}, {center, targetTop + margin}},
+		route:  [][2]int32{{left, h + margin}, {left, labelTop + margin}, {left, labelTop + lh + margin}, {left, targetTop + margin}},
 	}
 }
 

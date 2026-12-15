@@ -22,6 +22,46 @@ func TestLabelNodes(t *testing.T) {
 	}
 }
 
+func TestReversedLabelTakesNearestClearRow(t *testing.T) {
+	for _, tc := range []struct {
+		height, clearance int64
+		lines             []int64
+	}{
+		{1, 0, nil},
+		{1, 0, []int64{6}},
+		{1, 1, []int64{-7, -4, -1, 3}},
+		{1, 1, []int64{3, -4, -7, -1, -4}},
+		{2, 1, []int64{10, 4, 8, 8}},
+		{5, 3, []int64{-2, 0, 1, 4, 6}},
+	} {
+		for center := int64(-4); center <= 12; center++ {
+			want := nearestClearRow(center, tc.height, tc.clearance, tc.lines)
+			if got := clearLabelTop(center, tc.height, tc.clearance, tc.lines); got != want {
+				t.Fatalf("midpoint top %d, %+v: got %d, want %d", center, tc, got, want)
+			}
+		}
+	}
+}
+
+func nearestClearRow(center, height, clearance int64, lines []int64) int64 {
+	blocked := func(top int64) bool {
+		for _, y := range lines {
+			if y >= top-clearance && y < top+height+clearance {
+				return true
+			}
+		}
+		return false
+	}
+	for distance := int64(0); ; distance++ {
+		if !blocked(center - distance) {
+			return center - distance
+		}
+		if !blocked(center + distance) {
+			return center + distance
+		}
+	}
+}
+
 func TestCellLabelReservationArea(t *testing.T) {
 	params, err := DefaultParams(scene.ProfileCell)
 	if err != nil {

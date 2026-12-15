@@ -57,7 +57,7 @@ def lepeRerouteFreshEndsExec (boxes : List ModelBox) (o : Options) (s : Scene) :
     {ends : RouteEnds} {obs : List Obstacle} {pts : List Point}
     (_hends : routeEnds (Axis.ofDirection o.direction) sp (buildPin (Axis.ofDirection o.direction) (layBands boxes s (Axis.ofDirection o.direction) sp (lanesOf boxes)) s) fb tb old.points = .ok ends)
     (_hobs : obs = ((pinned.boxes.filter (fun b => b.exclusive && b.id != r.fromId && b.id != r.toId)).map (fun b => obstacleOf (Axis.ofDirection o.direction) b.rect) ++ textObstacles (Axis.ofDirection o.direction) pinned))
-    (_hfind : findRoute (Axis.ofDirection o.direction) ends obs (LayoutConst.rank_gap.get o.profile) [sp.slot, 0] = .ok pts),
+    (_hfind : BandRoute (Axis.ofDirection o.direction) sp ends obs (LayoutConst.rank_gap.get o.profile) pts),
   ∃ p q : Point, ∃ fbp tbp : Box,
     pts.head? = some p ∧ pts.getLast? = some q ∧
     pinned.layoutDump.box? r.fromId = some fbp ∧ pinned.layoutDump.box? r.toId = some tbp ∧

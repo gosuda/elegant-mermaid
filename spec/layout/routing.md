@@ -6,9 +6,9 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 
 - routing-01: Ports MUST belong to the triple (node, side, neighbour). [just lean-parity]
     A node has top ports for its distinct upper neighbours and bottom ports for its distinct lower neighbours.
-- routing-02: Each chain edge MUST leave its source through a bottom port and enter its target through a top port. [just lean-parity]
-- routing-03: Port `i` of `k` on a side (0-indexed in port order) MUST sit at `x = L + floor_div((i + 1) * w, k + 1)`. [just lean-parity]
-    `L` is the left border and `w` the width of the node.
+- routing-02: Except at the group proxies of routing-05, each chain edge MUST leave its source through a bottom port and enter its target through a top port. [just lean-parity]
+- routing-03: A side with one distinct neighbour MUST align its port with that neighbour's label gutter when the node is a real, positive-height node and the gutter is inside the usable span. Otherwise, port `i` of `k` on the side (0-indexed) MUST sit at `L + floor_div((i + 1) * w, k + 1)`, except for label nodes (routing-06). [just lean-parity]
+    `L` is the left border and `w` is the node width. Only a label node offers a gutter, at its left border. The usable span is `[L + inset, L + w - inset]`, where `inset = max(1, floor_div(w, 8))`. This leaves room at both corners. Parallel edges to one neighbour use one port. Group proxies keep the spacing of routing-05.
 - routing-04: The port count `k` MUST be known after the ordering phase, so the size phase can size the node, and port positions MUST be set after the cross-axis coordinate phase. [just lean-parity]
 - routing-05: Port order on a side MUST be the neighbour's `x`, then the neighbour's `decl`. [just lean-parity]
     Group proxy ports MUST use the horizontal span of the proxy's own cluster's ordering borders at the proxy's own rank and the same distinct-neighbour spacing rule. Let `lo_k` be the left edge of the left border at that rank and `hi_k` the right edge of the right border at that rank. The route-input proxy MUST have `w = hi_k - lo_k` and `x = lo_k + floor_div(w, 2)`. If that rank has no left border or no right border for the cluster, the phase MUST fail with a graph error and MUST NOT use the global frame bounds. The bounds over all ranks of the cluster MUST stay the source of the frame rectangle. The phase MUST set these boundary ports before slot assignment, and MUST NOT clip completed routes to a frame afterward. Equal proxy keys MUST sort by cluster declaration index, top before bottom, route declaration index, then source before target. A group self-loop MUST use the loop-band rule on the final frame. Proxy routing MUST NOT change authored endpoint IDs, ancestry, or clearance exemptions.
@@ -16,8 +16,8 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 - routing-37: The target-end run of a reversed edge whose original target is a group top proxy MUST be one routing segment with `x_src = frame_left` and `x_tgt` at its lane. [just lean-parity]
     `frame_left` is the minimum, over every left-border node of the cluster at every rank of the cluster, of `x - floor_div(w, 2)`. It is the leading frame boundary of routing-05, and it is the `x` where the drawn run meets the gutter. The `key` of routing-15 MUST use this `x_src`. The run then ties on `c` and `k` with every segment that leaves the same top proxy through the `frame_left` gutter, and the lower `decl` takes the lower slot line. The phase MUST NOT use the centre of a border node, and MUST NOT use the borders of one rank only.
 - routing-06: A label node MUST have one top port and one bottom port, both at its left border `x - floor_div(w, 2)`. [just lean-parity]
-- routing-07: Edges that share a triple MUST share a trunk: they use one segment in the routing phase. [just lean-parity]
-- routing-08: A layered kind MUST use top and bottom ports only. [just lean-parity]
+- routing-07: Forward chain edges that share both endpoint triples MUST share a trunk: they use one segment in the routing phase. [just lean-parity]
+- routing-08: A chain MUST use top and bottom ports. Self-loops use the side ports in routing-32. [just lean-parity]
     Grid kinds place side ports by the Architecture rules of spec/layout/grid.md.
 
 ## Label chains
@@ -26,44 +26,48 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 
 ## Orthogonal routing
 
-- routing-10: In a layered kind, between rank `r` and rank `r + 1`, each chain edge MUST be one route: a stub from its source bottom port down to the slot line of its segment, one horizontal run on that line, and a stub from the line down to its target top port. [just lean-parity]
+- routing-10: Except at the group proxies of routing-05, a chain edge between consecutive ranks MUST leave the source bottom port, reach the source-run column of routing-13, and descend to the target top port. If the columns differ, the route MUST turn at its slot line and run horizontally to the target column. [just lean-parity]
 - routing-11: The slot line of slot index `s` in `0 .. S_r - 1` MUST be `ys(s) = rank_top[r] + H_r + slot * (s + 1) + floor_div(slot, 2)`. [just lean-parity]
     Every slot line lies above `rank_top[r + 1]`. The distance `rank_top[r + 1] - (rank_top[r] + H_r)` is `g_r + slot * S_r` with `g_r >= ceil_div(rank_gap, 2)` (layered-51), and `floor_div(slot, 2) < ceil_div(rank_gap, 2)` in both profiles.
 - routing-12: The stub length MUST be the distance from the port to its slot line, and it MUST be at least `slot`. [just lean-parity]
     `ys(0) - (rank_top[r] + H_r)` is at least `slot`.
-- routing-13: A segment MUST be a horizontal run from `x_src` (source port) to `x_tgt` (target port), with the interval `[min(x_src, x_tgt), max(x_src, x_tgt)]`. [just lean-parity]
-    A segment with `x_src = x_tgt` is straight. A straight segment takes no slot and conflicts with nothing.
+- routing-13: A segment MUST be a horizontal run from `x_src` to `x_tgt`, with the interval `[min(x_src, x_tgt), max(x_src, x_tgt)]`. [just lean-parity]
+    `x_tgt` is the target port column. `x_src` is the segment's drawn source-run column: the source port column ordinarily, the `frame_left` gutter column of routing-05 for a top-proxy segment, or the jog column of routing-16 for a jogged segment. A segment with `x_src = x_tgt` is straight, takes no slot, and conflicts with nothing. When a jogged segment takes a slot, its route MUST leave the source port along the tail's outgoing edge to `x_src`, drop at `x_src` to its slot line, run horizontally to `x_tgt`, and drop at `x_tgt` to the target port.
 - routing-14: Two non-straight segments in one channel MUST count as conflicting exactly when their closed intervals intersect and they do not share a trunk (same source triple and same target triple). [just lean-parity]
-- routing-15: A conflict arc MUST point from `a` to `b` when `key(a)` is lexicographically lower than `key(b)`, and the arc means `slot(a) < slot(b)`. [just lean-parity]
-    The key of a segment `s` is `key(s) = (c, k, decl, run)`. `c` is 1 for a right-going segment (`x_tgt > x_src`) and 0 for any other segment. `k` is `-x_src` when `c` is 1 and `x_src` when `c` is 0. `decl` is the lowest `decl` of the edges of `s`. `run` is 0 for a chain segment and for the source-end run of a reversed edge, and 1 for the target-end run.
-    A left-going segment takes a lower slot than every right-going segment that conflicts with it. Left-going segments take slots in ascending `x_src`. Right-going segments take slots in descending `x_src`.
-    The key MUST apply to every segment of a channel, including the two runs of a reversed edge. Both runs reach a lane on the trailing side, so both are right-going.
-    A straight segment has no arc, because it conflicts with nothing (routing-13). It takes `c = 0`, and its key has no effect.
-    Two different segments of one channel never have equal keys. Different edges have different `decl`. The two runs of one reversed edge differ in `run`. No cycle guard runs, because the arcs follow the total order `key`, so they form no cycle.
-    The source-end run MUST precede the target-end run when both reversed-edge runs have the same `c`, `k`, and `decl` in one channel. This final tie MUST also apply to the ready queue.
-- routing-16: Slot numbering MUST use Kahn's algorithm, taking the ready segment with the lowest `decl` first. [just lean-parity]
-    A segment with no predecessor gets slot 0. Any other segment gets `1 + max slot(predecessor)`.
+- routing-15: The router MUST give shared columns priority over the direction key. A straight segment has no precedence constraint. [just lean-parity]
+    For a non-straight segment, the upper column is `x_src` and the lower column is `x_tgt`. Swap these columns for the source-end run of a reversed edge: the upper column is the lane and the lower column is the port.
+    For two non-straight segments, `slotAbove(a, b)` means that `a` should precede `b`. It holds when the upper column of `a` equals the lower column of `b`. For two runs of the same reversed lane in one gap, use only this rule instead: the target end precedes the source end. The cycle fallback in routing-16 resolves incompatible constraints.
+    The tie key is `(c, k, decl, run, index)`. For a right-going segment (`x_tgt > x_src`), use `(c, k) = (1, -x_src)`. Otherwise use `(0, x_src)`. Use the lowest declaration index on a trunk and the edge declaration index on a lane. Set `run = 1` for the target end of a reversed edge and 0 otherwise. `index` is the segment index in the gap.
+    For slot assignment only, use the upper and lower columns in place of `x_src` and `x_tgt` in the tie key when an outer bundle is separate. An outer bundle is separate when it has at least two non-straight source-end runs of reversed edges and every other non-straight segment ends strictly to the left of the bundle. Compare the rightmost endpoint of each other segment with the leftmost endpoint of all source-end runs. Ignore straight segments in this test. This orders the return runs by lane, so nested runs need not cross. Do not change the columns used for jogs, precedence, or drawing.
+- routing-16: Before numbering a gap, the phase MUST jog segments caught in a shared-column cycle, then MUST build the slot order, then MUST number slots front to back along that order. [just lean-parity]
+    Two segments form a column swap when each must precede the other. Visit chain segments in descending pre-jog key order. Skip reversed runs and any segment that no longer participates in a swap.
+    For a segment in a swap, find the nearest distinct source column on each side among chain segments with the same tail. Use the original columns for this search. Try the side toward the target first, then the other side. The jog column is the floor of the mean of the source and its neighbour. It MUST lie strictly between them and be absent from all current source and target columns in the gap. Use the first such column. If neither side works, keep the source column.
+    Build the order from last to first. At each step, choose the greatest post-jog key among unplaced segments that need not precede another unplaced segment. If none qualify, choose the greatest remaining key to break the cycle. Then walk the order from first to last. Skip straight segments. Assign slot 0 if no earlier segment conflicts, or one plus the largest slot of an earlier conflicting segment otherwise.
 - routing-17: `S_r` MUST be `max slot + 1` over the non-straight segments of the channel, or 0 when there are none. [just lean-parity]
-- routing-18: Edges that share a trunk MUST use one segment, one slot, and one drawn line. [just lean-parity]
+- routing-18: Edges on a shared trunk MUST use one segment and one drawn line. They share one slot if the segment is not straight and take none if it is straight. [just lean-parity]
 - routing-19: In the vector profile, a corner between segments of lengths `l1` and `l2` MUST have the radius `min(corner_radius, floor_div(min(l1, l2), 2))`. [just go-check]
 - routing-20: In the cell profile, corners MUST be square and drawn with box-drawing glyphs. [just lean-parity]
     Every slot is one cell wide.
 
 ## Reversed-edge lanes
 
-- routing-21: A reversed edge of a layered kind MUST be drawn from its original source `s` to its original target `t` as one route of six points: `(px_s, s.y)`, `(px_s, cs)`, `(lane, cs)`, `(lane, ct)`, `(px_t, ct)`, `(px_t, t.y + t.h)`. [just lean-parity]
-    `px_s` is the top port of `s` and `px_t` the bottom port of `t` on this edge's chain. The forward chain runs from `t` to `s`, so `rank[s] - rank[t] >= 1`, or `>= 2` when the edge is labelled (the rank phase). Hence `s` is never in rank 0, `t` is never in the last rank, and `s` and `t` never share a rank.
+- routing-21: A reversed edge of a layered kind MUST be drawn from its original source `s` to its original target `t` as one route through `(px_s, s.y)`, `(px_s, cs)`, `(lane, cs)`, `(lane, ct)`, `(rt, ct)`, `(rt, t.y + t.h)`, `(px_t, t.y + t.h)`, with consecutive duplicates omitted. [just lean-parity]
+    `px_s` is the top port of `s` and `px_t` the bottom port of `t` on this edge's chain. `rt` is the target-run column, the source-run column of the first chain edge: ordinarily `px_t`, but the `frame_left` gutter column of routing-05 and routing-37 when that edge leaves a top proxy at `t` through the gutter. The route therefore has six points when `rt = px_t`. The forward chain runs from `t` to `s`, so `rank[s] - rank[t] >= 1`, or `>= 2` when the edge is labelled (the rank phase). Hence `s` is never in rank 0, `t` is never in the last rank, and `s` and `t` never share a rank.
 - routing-22: `cs` MUST be a slot line of gap `rank[s] - 1`, the gap below rank `rank[s] - 1` and above the rank of `s`, and `ct` MUST be a slot line of gap `rank[t]`, the gap below the rank of `t`. [just lean-parity]
-    The run from `px_s` to the lane is one routing segment of gap `rank[s] - 1`. The run from `px_t` to the lane is one routing segment of gap `rank[t]`. Each segment has `x_src` at its port and `x_tgt` at the lane.
-- routing-23: When `rank[s] = rank[t] + 1`, both runs MUST lie in one gap, and they MUST conflict there, because both reach the lane, so `cs` and `ct` MUST differ. [just lean-parity]
-- routing-24: Lanes MUST lie on the trailing side (internal right), beyond every node. [just lean-parity]
+    The source-end run from `px_s` to the lane is one routing segment of gap `rank[s] - 1` with `x_src = px_s`, `x_tgt = lane`, and `run = 0`. The target-end run from `rt` to the lane is one routing segment of gap `rank[t]` with `x_src = rt`, `x_tgt = lane`, and `run = 1`.
+- routing-23: When `rank[s] = rank[t] + 1`, both runs MUST lie in one gap and MUST conflict there, because both reach the lane on the trailing side beyond their port columns (routing-24), so `cs` and `ct` MUST differ. Their order MUST be target-end above source-end (routing-15): `ct` MUST be the slot line of the lower slot index in that gap. [just lean-parity]
+- routing-24: A reversed edge MUST use its owning region's trailing lane reservation when one exists. Otherwise the lane MUST lie on the trailing side (internal right), beyond the component's nodes. [just lean-parity]
     They do not lie beyond the top or bottom rank, because a route there would cross the interior ranks.
 - routing-25: `R` MUST be `max over every node v of the component's proper graph (real, dummy, label, and border nodes) of (xr_v + E_v)`, where `E_v` is the loop extent (0 for a node without loops). [just lean-parity]
     No loop of `v` reaches past `xr_v + E_v`. Here `xr_v = x_v - floor_div(w_v, 2) + w_v` is the right border of node `v`, where `x_v` is its centre.
-- routing-26: `max_lw` MUST be the widest label among the reversed edges of the component, or 0 when none is labelled, and the lane of the `i`-th reversed edge of the component in declaration order (0-based) MUST be `lane_i = R + slot + i * (2 * slot + max_lw)`. [just lean-parity]
+- routing-26: `max_lw` MUST be the widest label among the reversed edges of the component, or 0 when none is labelled, and the lane of the `i`-th unreserved reversed edge in declaration order (0-based) MUST be `lane_i = R + slot + i * (2 * slot + max_lw)`. [just lean-parity]
     A label box of width `max_lw`, with one `slot` of clearance on each side, fits between lane `i` and lane `i + 1`.
-- routing-27: A labelled reversed edge MUST have its label box centred at `(lane_i + slot + floor_div(lw_i, 2), floor_div(ct + cs, 2))`, right of its lane, so the lane line does not cross the text. [just lean-parity]
-    The box ends one `slot` before lane `i + 1`, and `lw_i` is the label width of the size phase. Its label node stays in its chain for ordering and separation, and the chain nodes of a reversed edge are not drawn.
+- routing-27: A reversed label MUST start at `left = lane_i + slot`. Its preferred top is `top0 = floor_div(cs + ct, 2) - floor_div(lh_i, 2)`. Use this top if it clears all crossing lines. Otherwise use the nearest clear top, breaking ties upward. [just lean-parity]
+    For each end of each reversed edge `j`, let `x` be that end's port column and `y` its slot line. Include `y` when `min(x, lane_j) < left + lw_i` and `left <= max(x, lane_j)`.
+    Let `c = floor_div(slot, 2)`. A line `y` blocks exactly the integer tops in `[y - lh_i - c + 1, y + c + 1)`.
+    If `top0` is blocked, sort the `m` included lines by `y` and start `up` and `down` at `top0`. In descending order, whenever `y` blocks `up`, set `up = y - lh_i - c`. In ascending order, whenever `y` blocks `down`, set `down = y + c + 1`. Choose `up` if `top0 - up <= down - top0`, otherwise `down`. Apply layered-01 to the intermediates and the chosen rectangle.
+    Each move skips only blocked tops. Both interval bounds follow `y`, so each sweep leaves all visited lines clear. After collecting the lines, the search takes `O(m log m)` time and `O(m)` space. The two sweeps make at most `2 * m` clearance checks in total. Lean also reverses the sorted list once.
+    Use the measured width `lw_i` and height `lh_i` of the label stack. Its right edge stays at least one slot before the next lane. Keep the label node for ordering and separation, but do not draw the reversed chain.
 - routing-28: A reversed run MUST share no trunk, because its far end is its own lane. [just lean-parity]
 - routing-29: The routing phase MUST route no chain edge of a reversed edge, and its two runs MUST take part in the slot numbering in their place. [just lean-parity]
 - routing-30: The component bounding box MUST include every lane and every reversed label box, so the last lane's label lies inside the canvas. [just lean-parity]
@@ -84,7 +88,8 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
     |Phase|Deterministic rule|
     |---|---|
     |Port order|neighbour `x`, then neighbour declaration index|
-    |Slot assignment|number slots in topological order of the conflict arcs, lowest declaration index first; the arcs form no cycle, so no cycle removal runs|
-    |Slot arc|a conflict arc points from `a` to `b` when `(c, k, decl, run)` of `a` is lower than that of `b`, with `c = 1` for a right-going segment and 0 otherwise, `k = x_src` for a left-going segment and `-x_src` for a right-going one, and `run` 0 for a source-end run and every chain segment, 1 for a target-end run; the arc means `slot(a) < slot(b)`|
-    |Reversed lanes|lane index follows declaration order of the reversed edges|
+    |Slot assignment|greatest ready key first, placing from the end; if blocked, greatest remaining key (routing-15 and routing-16)|
+    |Cycle jog|descending pre-jog key, side toward the target first (routing-16)|
+    |Reversed label|nearest clear top, then smaller top (routing-27)|
+    |Reversed lanes|unreserved lane indices follow declaration order; region reservations use routing-24|
     |Self-loops|loop index follows declaration order at the node|

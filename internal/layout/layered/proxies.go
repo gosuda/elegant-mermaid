@@ -231,17 +231,17 @@ func (g proxyGeometry) installGutters(ports []proxyPort) {
 	for i, cluster := range g.proper.Clusters {
 		for _, port := range ports {
 			if port.anchor == cluster.Top && port.end == proxySource {
-				setTopGutter(g.routing, int(port.edge), g.routing.ClusterBounds[i].Lo)
+				setSourceRun(g.routing, int(port.edge), g.routing.ClusterBounds[i].Lo)
 			}
 		}
 	}
 }
 
-func setTopGutter(r *Routing, index int, left int32) {
+func setSourceRun(r *Routing, index int, run int32) {
 	if len(r.SourceRunX) == 0 {
 		r.SourceRunX = slices.Clone(r.SourceX)
 	}
-	r.SourceRunX[index] = left
+	r.SourceRunX[index] = run
 }
 
 func clusterBounds(p *Proper, x []int32) ([]horizontalSpan, error) {

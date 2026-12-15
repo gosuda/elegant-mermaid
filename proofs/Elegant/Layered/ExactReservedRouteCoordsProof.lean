@@ -106,7 +106,7 @@ private theorem componentRunX_bottom_source
     for the router's slots. Outside the executing steps it remains at least
     the original rank gap. -/
 def reservedRouteRankGap (P : Params) (run : Run) (k : Nat) : Int :=
-  max (CoordsImpl.rankGapAt P.rankGap run.proper run.layers k)
+  max (routedRankGap P run.proper run.layers run.routing k)
     (run.top.getD (k + 1) 0 - run.top.getD k 0 -
       (run.layers.map (RouteImpl.layerHeight run.proper)).getD k 0 -
       P.slot * (run.routing.gaps.getD k default).slots)
@@ -345,12 +345,12 @@ theorem componentRunX_reserved_coordFacts
     run.coordinateProper run.layers preYs preTop run.ys run.top hreserve
   obtain ⟨hcyLen, htopLen⟩ := CoordsImpl.rankCoordsWith_length hry
   have hyLen : preYs.length = cy.length := by rw [← hysp]; simp [proxyYs]
-  obtain ⟨_, hrg, hslot, hhalf⟩ := hP
-  have hgap (k : Nat) : CoordsImpl.rankGapAt P.rankGap run.proper run.layers k ≤
+  have hrg := hP.2.1
+  have hgap (k : Nat) : routedRankGap P run.proper run.layers run.routing k ≤
       reservedRouteRankGap P run k := Int.le_max_left _ _
   refine ⟨Int.le_min.mpr ⟨hng, hcp⟩,
-    fun k => Int.le_trans (CoordsImpl.rankGapAt_nonneg (by omega) _ _ k) (hgap k),
-    hslot, fun k => Int.le_trans (CoordsImpl.half_slot_le_rankGapAt hrg hhalf _ _ k) (hgap k),
+    fun k => Int.le_trans (CoordsImpl.rankGapAt_nonneg (by omega) _ _ k _) (hgap k),
+    hP.2.2.1, fun k => Int.le_trans (half_slot_le_routedRankGap hP _ _ _ k) (hgap k),
     ?_, hflat, ?_, ?_, ?_, ?_, ?_⟩
   · intro layer hl i j a b hij ha hb hna hnb _
     obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hl

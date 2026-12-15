@@ -9,6 +9,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 	"github.com/gosuda/elegant-mermaid/internal/syntax"
 	parser "github.com/gosuda/elegant-mermaid/internal/syntax/flowchart"
+	"github.com/stretchr/testify/require"
 )
 
 const nestedDirectionSource = "flowchart TB\n" +
@@ -75,17 +76,35 @@ func TestNestedDirectionSubgraphIsRankedMemberOfParentCluster(t *testing.T) {
 		if a1 := nestedSceneRect(t, s, "a1"); inner.Y >= a1.Y+a1.H || a1.Y >= inner.Y+inner.H {
 			t.Fatalf("profile %v: fixed inner node %+v shares no rank with its peer %+v", profile, inner, a1)
 		}
-	}
-	s := nestedDirectionScene(t, scene.ProfileCell)
-	want := map[string]geom.Rect{
-		"outer": {X: 1, Y: 1, W: 41, H: 31},
-		"inner": {X: 10, Y: 8, W: 31, H: 5},
-		"b1":    {X: 16, Y: 9, W: 6, H: 3},
-		"a1":    {X: 2, Y: 9, W: 6, H: 3},
-	}
-	for id, rect := range want {
-		if got := nestedSceneRect(t, s, id); got != rect {
-			t.Fatalf("cell %s = %+v, want %+v", id, got, rect)
+		if profile == scene.ProfileCell {
+			checkNestedCellRanks(t, s)
 		}
 	}
+}
+
+func checkNestedCellRanks(t *testing.T, s scene.Scene) {
+	t.Helper()
+	const margin, pad, nodeGap, rankGap = 1, 1, 2, 3
+	const nodeW, nodeH = 2 + 2*(1+1), 1 + 2
+	outer := nestedSceneRect(t, s, "outer")
+	inner := nestedSceneRect(t, s, "inner")
+	peer := nestedSceneRect(t, s, "a1")
+	require.Equal(t, int32(margin), outer.X)
+	require.Equal(t, int32(margin), outer.Y)
+	require.Equal(t, 4*nodeH+inner.H+4*rankGap, outer.H, "five ranks and four clearances")
+	require.Equal(t, geom.Rect{X: outer.X + pad, Y: inner.Y + pad, W: nodeW, H: nodeH}, peer)
+	require.Equal(t, peer.X+nodeW+nodeGap, inner.X)
+	require.Equal(t, outer.X+outer.W, inner.X+inner.W+pad)
+	require.Equal(t, outer.Y+nodeH+rankGap, inner.Y)
+	require.Equal(t, int32(nodeH+2*pad), inner.H)
+	title := nestedSceneRect(t, s, "inner.label")
+	require.Equal(t, inner.X+pad, title.X)
+	require.Equal(t, int32(len("Inner")), title.W)
+	x := title.X + title.W
+	for _, id := range []string{"b1", "b2", "b3"} {
+		want := geom.Rect{X: x, Y: peer.Y, W: nodeW, H: nodeH}
+		require.Equal(t, want, nestedSceneRect(t, s, id), id)
+		x += nodeW + rankGap
+	}
+	require.Equal(t, x-rankGap+pad, inner.X+inner.W)
 }
