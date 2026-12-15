@@ -132,4 +132,12 @@ func (t Theme) Stroke(token Token) Token {
 	}
 	return t.strokes[token]
 }
+
+func (t *Theme) FillToken(row gen.Style, series uint8) string {
+	if row.Name == "series-flow" {
+		return t.Stroke(Series0 + Token(series%12)).String()
+	}
+	return row.Fill
+}
+
 func (t Theme) SeriesText(index uint8) TextChoice { return t.text[index%12] }

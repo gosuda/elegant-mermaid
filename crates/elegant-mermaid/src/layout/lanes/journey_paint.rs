@@ -9,7 +9,7 @@ use crate::scene::{
 
 use super::gitgraph::{Text, half};
 use super::journey::{JourneyResult, Planner};
-use super::journey_result::Shift;
+use super::result::Frame;
 
 const TITLE_SIZE: i32 = 16;
 const TEXT_SIZE: i32 = 14;
@@ -26,11 +26,11 @@ fn series(band: usize) -> Shape {
 }
 
 impl Planner<'_> {
-    pub fn paint(&self, shift: &mut Shift, result: &JourneyResult) -> Vec<Group> {
+    pub fn paint(&self, frame: &mut Frame, result: &JourneyResult) -> Vec<Group> {
         let input = self.input;
         let mut groups = Vec::with_capacity(input.sections.len() + input.tasks.len() + 1);
         for (b, section) in input.sections.iter().enumerate() {
-            let items = self.band_items(shift, result, b);
+            let items = self.band_items(frame, result, b);
             groups.push(Group::new(GroupRole::Group, section.id.clone()).with_items(items));
         }
         if let Some(title) = &input.title {
@@ -38,7 +38,7 @@ impl Planner<'_> {
             groups.push(Group::new(GroupRole::Node, title.id.clone()).with_items(vec![item]));
         }
         for (k, task) in input.tasks.iter().enumerate() {
-            let items = self.task_items(shift, result, k);
+            let items = self.task_items(frame, result, k);
             groups.push(Group::new(GroupRole::Node, task.id.clone()).with_items(items));
         }
         groups
@@ -52,27 +52,27 @@ impl Planner<'_> {
         })
     }
 
-    fn band_items(&self, shift: &mut Shift, result: &JourneyResult, band: usize) -> Vec<Item> {
+    fn band_items(&self, frame: &mut Frame, result: &JourneyResult, band: usize) -> Vec<Item> {
         let shape = series(band).with_width(Width::Emphasis);
         let label = &self.input.sections[band].label;
-        let text = shift.rect(self.sections[band]);
+        let text = frame.rect(self.sections[band]);
         vec![
             self.card(shape, result.bands[band]),
             self.text_item(label, text, TextStyle::Text),
         ]
     }
 
-    fn task_items(&self, shift: &mut Shift, result: &JourneyResult, k: usize) -> Vec<Item> {
+    fn task_items(&self, frame: &mut Frame, result: &JourneyResult, k: usize) -> Vec<Item> {
         let task = &self.input.tasks[k];
         let shape = task
             .band
             .map_or_else(|| Shape::plain(ShapeStyle::Node), series);
         let mut items = vec![self.card(shape, result.tasks[k])];
         items.extend(self.face(result.faces[k], task.score));
-        let name = shift.rect(self.names[k]);
+        let name = frame.rect(self.names[k]);
         items.push(self.text_item(&task.label, name, TextStyle::Text));
         if let Some(people) = &task.people {
-            let rect = shift.rect(self.people[k]);
+            let rect = frame.rect(self.people[k]);
             items.push(self.text_item(people, rect, TextStyle::TextMuted));
         }
         items

@@ -22,11 +22,7 @@ pub use width::{
 };
 pub use wrap::{Line, default_wrap_width, wrap, wrap_target};
 
-use crate::geom::{GeomError, floor_div, floor_mod};
-
-pub(crate) fn narrow_i32(value: i64) -> Result<i32, GeomError> {
-    i32::try_from(value).map_err(|_| GeomError::Overflow)
-}
+use crate::geom::{floor_div, floor_mod};
 
 /// Rounds `a / b` up, for `b > 0`.
 pub fn ceil_div(a: i64, b: i64) -> i64 {

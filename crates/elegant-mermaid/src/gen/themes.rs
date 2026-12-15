@@ -483,7 +483,7 @@ pub(crate) const THEMES: &[Theme] = &[
         tokens: &[
             Token {
                 token: "accent",
-                value: "#0090ff",
+                value: "#3b9eff",
             },
             Token {
                 token: "bg",
@@ -491,7 +491,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "border",
-                value: "#696e77",
+                value: "#777b84",
             },
             Token {
                 token: "error",
@@ -503,7 +503,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "line",
-                value: "#777b84",
+                value: "#70b8ff",
             },
             Token {
                 token: "muted",
@@ -563,7 +563,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "surface",
-                value: "#18191b",
+                value: "#0d2847",
             },
             Token {
                 token: "warning",
@@ -576,7 +576,7 @@ pub(crate) const THEMES: &[Theme] = &[
         tokens: &[
             Token {
                 token: "accent",
-                value: "#0090ff",
+                value: "#0588f0",
             },
             Token {
                 token: "bg",
@@ -584,7 +584,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "border",
-                value: "#8b8d98",
+                value: "#80838d",
             },
             Token {
                 token: "error",
@@ -596,7 +596,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "line",
-                value: "#80838d",
+                value: "#0d74ce",
             },
             Token {
                 token: "muted",
@@ -656,7 +656,7 @@ pub(crate) const THEMES: &[Theme] = &[
             },
             Token {
                 token: "surface",
-                value: "#f9f9fb",
+                value: "#e6f4fe",
             },
             Token {
                 token: "warning",

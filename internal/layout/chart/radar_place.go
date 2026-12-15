@@ -148,6 +148,9 @@ func (p *radarPlan) place() error {
 			extent.addRect(p.markers[i])
 		}
 	}
+	if err := p.expandForTerminal(extent); err != nil {
+		return err
+	}
 	p.dx, p.dy = -extent.minX, -extent.minY
 	return p.finish(extent)
 }
@@ -187,6 +190,21 @@ func (p *radarPlan) finish(e *extent) error {
 		}
 	}
 	p.placed = true
+	return nil
+}
+
+func (p *radarPlan) expandForTerminal(e *extent) error {
+	padding := newTerminalPadding(e.minX, e.maxX)
+	for i := range p.labels {
+		if !p.shown[i] {
+			continue
+		}
+		if err := padding.include(p.rects[i], p.texts[i].lines, p.aligns[i]); err != nil {
+			return err
+		}
+	}
+	e.minX -= padding.left
+	e.maxX += padding.right
 	return nil
 }
 

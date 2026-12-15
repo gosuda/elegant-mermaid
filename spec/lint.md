@@ -8,7 +8,7 @@ This file fixes the lint rule model, the registry and its seeding, the engine pi
 - lint-02: A rule code MUST be `<kind>/<name>` or `common/<name>`. [just gen-check]
 - lint-03: The registry MUST be the directory `spec/data/lint-rules/`, with one file per kind (`<kind>.json`) and `common.json`, whose rows follow spec/diagnostics.md. [just gen-check]
 - lint-04: A rule MUST read only its argument, MUST NOT read the file system or the clock, and MUST NOT read another kind's model. [just go-check]
-- lint-05: A rule MUST emit diagnostics with its own row's code, in a fixed order, and MUST NOT set a severity; the engine sets the effective severity and drops `off` diagnostics. [just go-check]
+- lint-05: A rule MUST emit diagnostics with its own row's code, in a fixed order, and MUST NOT set a severity. [just go-check]
 - lint-06: A kind rule and a common rule MUST have the signatures below in each language, where `M` is the resolved model of that kind (`internal/model/<kind>`; Rust `model::<kind>`); a common rule takes the internal `Block` view of one block (its source bytes, its host offset, its header token, the frontmatter, directive, and comment-line spans that the preprocessor removes, and its syntax diagnostics) and runs for every kind. A kind text rule takes the same `Block` view, reads it through the shared scanner of lint-70, and runs only when the block is of its kind; a kind MAY have both model rules and text rules. [just gen-check]
 
     ```

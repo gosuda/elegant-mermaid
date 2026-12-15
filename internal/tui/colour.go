@@ -37,35 +37,38 @@ func sgrLength(text string) int {
 }
 
 func coloredSlice(text string, offset, width int) string {
+	const fg = "\x1b[39m"
+	source, current := fg, fg
 	var out strings.Builder
-	position := 0
-	current := "\x1b[39m"
-	started := false
-	for len(text) > 0 && position < offset+width {
+	out.Grow(width)
+	for len(text) > 0 && width > 0 {
 		if n := sgrLength(text); n > 0 {
-			current = text[:n]
-			if started {
-				out.WriteString(current)
-			}
+			source = text[:n]
 			text = text[n:]
 			continue
 		}
 		r, n := utf8.DecodeRuneInString(text)
 		text = text[n:]
-		if position >= offset {
-			writeColoredRune(&out, r, current, &started)
+		if offset > 0 {
+			offset--
+			continue
 		}
-		position++
+		writeColoredRune(&out, r, source, &current)
+		width--
 	}
-	out.WriteString("\x1b[39m")
-	out.WriteString(strings.Repeat(" ", max(0, width-max(0, position-offset))))
+	for range width {
+		out.WriteByte(' ')
+	}
+	if current != fg {
+		out.WriteString(fg)
+	}
 	return out.String()
 }
 
-func writeColoredRune(out *strings.Builder, r rune, current string, started *bool) {
-	if !*started {
-		out.WriteString(current)
-		*started = true
+func writeColoredRune(out *strings.Builder, r rune, source string, current *string) {
+	if r != ' ' && source != *current {
+		out.WriteString(source)
+		*current = source
 	}
 	if r < 32 || r == 127 {
 		r = '�'

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/layout/layered"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
@@ -14,8 +15,8 @@ import (
 )
 
 func TestOneFamilyPerKind(t *testing.T) {
-	for _, family := range Families {
-		in := Input{Kind: family.Kind, Options: scene.DefaultOptions(), Boxes: []Box{{ID: "A", Exclusive: true}}}
+	for _, kind := range gen.Kinds {
+		in := Input{Kind: kind.ID, Options: scene.DefaultOptions(), Boxes: []Box{{ID: "A", Exclusive: true}}}
 		vector, _, err := Layout(in)
 		if err != nil {
 			t.Fatal(err)

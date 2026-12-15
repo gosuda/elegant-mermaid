@@ -213,7 +213,7 @@ func TestBraillePathArcSlice(t *testing.T) {
 
 func TestBrailleCubicSegments(t *testing.T) {
 	p := [4]geom.Point{{X: 0, Y: 1500}, {X: 1500, Y: 1500}, {X: 1500, Y: 300}, {X: 3000, Y: 300}}
-	path := &scene.Path{Shape: scene.Shape{Style: "series-flow", Series: 2}, Commands: []scene.Command{&scene.MoveTo{P: p[0]}, &scene.CubicTo{C1: p[1], C2: p[2], P: p[3]}}}
+	path := &scene.Path{Shape: scene.Shape{Style: "series-line", Series: 2}, Commands: []scene.Command{&scene.MoveTo{P: p[0]}, &scene.CubicTo{C1: p[1], C2: p[2], P: p[3]}}}
 	s := vectorScene(6*512, 2*1024, path)
 	got, _ := renderDots(t, s)
 	pts := make([]geom.Point, 17)
@@ -227,6 +227,81 @@ func TestBrailleCubicSegments(t *testing.T) {
 	want := dotSet{}
 	oracleStroke(pts, false, want)
 	sameDots(t, got, want)
+}
+
+func TestBrailleSeriesFlowRibbonCenterline(t *testing.T) {
+	centre := [4]geom.Point{{X: 0, Y: 1500}, {X: 1500, Y: 1500}, {X: 1500, Y: 300}, {X: 3000, Y: 300}}
+	width := int32(1025)
+	half := width / 2
+	top := centre
+	for i := range top {
+		top[i].Y -= half
+	}
+	at := func(p geom.Point, dy int32) geom.Point { return geom.Point{X: p.X, Y: p.Y + dy} }
+	ribbon := &scene.Path{Shape: scene.Shape{Style: "series-flow", Series: 2, Width: scene.Width{Kind: scene.WidthUnits, Units: width}}, Commands: []scene.Command{
+		&scene.MoveTo{P: top[0]},
+		&scene.CubicTo{C1: top[1], C2: top[2], P: top[3]},
+		&scene.LineTo{P: at(top[3], width)},
+		&scene.CubicTo{C1: at(top[2], width), C2: at(top[1], width), P: at(top[0], width)},
+		&scene.ClosePath{},
+	}}
+	s := vectorScene(6*512, 2*1024, ribbon)
+	got, _ := renderDots(t, s)
+	pts := make([]geom.Point, 17)
+	for k := range int64(17) {
+		t3 := 16 - k
+		pts[k] = geom.Point{
+			X: int32(geom.FloorDiv(t3*t3*t3*int64(centre[0].X)+3*k*t3*t3*int64(centre[1].X)+3*k*k*t3*int64(centre[2].X)+k*k*k*int64(centre[3].X)+2048, 4096)),
+			Y: int32(geom.FloorDiv(t3*t3*t3*int64(centre[0].Y)+3*k*t3*t3*int64(centre[1].Y)+3*k*k*t3*int64(centre[2].Y)+k*k*k*int64(centre[3].Y)+2048, 4096)),
+		}
+	}
+	want := dotSet{}
+	oracleStroke(pts, false, want)
+	sameDots(t, got, want)
+	line := &scene.Path{Shape: scene.Shape{Style: "series-line", Series: 2}, Commands: []scene.Command{&scene.MoveTo{P: centre[0]}, &scene.CubicTo{C1: centre[1], C2: centre[2], P: centre[3]}}}
+	ribbonResult, err := Render(s, Options{Color: ColorTruecolor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lineResult, err := Render(vectorScene(6*512, 2*1024, line), Options{Color: ColorTruecolor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ribbonResult.Text) != string(lineResult.Text) {
+		t.Fatalf("ribbon ink differs from series-line ink:\n%q\n%q", ribbonResult.Text, lineResult.Text)
+	}
+}
+
+func TestBrailleSeriesFlowRejectsNonRibbons(t *testing.T) {
+	ribbon := []scene.Command{
+		&scene.MoveTo{P: geom.Point{X: 0, Y: 1000}},
+		&scene.CubicTo{C1: geom.Point{X: 1500, Y: 1000}, C2: geom.Point{X: 1500, Y: 500}, P: geom.Point{X: 3000, Y: 500}},
+		&scene.LineTo{P: geom.Point{X: 3000, Y: 1524}},
+		&scene.CubicTo{C1: geom.Point{X: 1500, Y: 1524}, C2: geom.Point{X: 1500, Y: 2024}, P: geom.Point{X: 0, Y: 2024}},
+		&scene.ClosePath{},
+	}
+	shape := scene.Shape{Style: "series-flow", Series: 2, Width: scene.Width{Kind: scene.WidthUnits, Units: 1024}}
+	cases := []struct {
+		name string
+		path *scene.Path
+		want error
+	}{
+		{"centreline", &scene.Path{Shape: shape, Commands: ribbon[:2]}, geom.ErrDomain},
+		{"unclosed", &scene.Path{Shape: shape, Commands: ribbon[:4]}, geom.ErrDomain},
+		{"no width", &scene.Path{Shape: scene.Shape{Style: "series-flow", Series: 2}, Commands: ribbon}, geom.ErrDomain},
+		{"overflow", &scene.Path{Shape: shape, Commands: []scene.Command{
+			&scene.MoveTo{P: geom.Point{Y: math.MaxInt32}},
+			&scene.CubicTo{C1: geom.Point{X: 1500, Y: math.MaxInt32}, C2: geom.Point{X: 1500, Y: math.MaxInt32}, P: geom.Point{X: 3000, Y: math.MaxInt32}},
+			&scene.LineTo{P: geom.Point{X: 3000, Y: math.MaxInt32}},
+			&scene.CubicTo{C1: geom.Point{X: 1500, Y: math.MaxInt32}, C2: geom.Point{X: 1500, Y: math.MaxInt32}, P: geom.Point{Y: math.MaxInt32}},
+			&scene.ClosePath{},
+		}}, geom.ErrOverflow},
+	}
+	for _, tc := range cases {
+		if _, err := Render(vectorScene(6*512, 2*1024, tc.path), Options{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: %v, want %v", tc.name, err, tc.want)
+		}
+	}
 }
 
 func TestBrailleCanvasSize(t *testing.T) {

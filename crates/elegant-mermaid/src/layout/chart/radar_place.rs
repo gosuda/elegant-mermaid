@@ -261,6 +261,15 @@ impl RadarPlan<'_> {
         for &marker in &self.markers {
             extent.add_area(marker);
         }
+        let captions =
+            placements
+                .iter()
+                .zip(&self.texts)
+                .filter_map(|(&(area, align, shown), text)| {
+                    shown.then_some((area, text.lines.as_slice(), align))
+                });
+        (extent.min_x, extent.max_x) =
+            super::caption_x_bounds(extent.min_x, extent.max_x, captions)?;
         self.dx = -extent.min_x;
         self.dy = -extent.min_y;
         self.finish(extent)

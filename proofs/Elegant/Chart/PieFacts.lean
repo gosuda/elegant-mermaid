@@ -489,11 +489,7 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
     (captions : List Caption) (inner : Int) (hi : 0 ≤ inner) (hir : inner ≤ 11840) :
     HardConstraints (assemble m inner captions).layoutDump := by
   let vs := values m
-  let swatches := (List.range vs.length).map fun (i : Nat) =>
-    (⟨28224, 14400 - Int.fdiv (1408 * (vs.length : Int)) 2 + (i : Int) * 1408, 1152, 1152⟩ : Rect)
-  let longest := (captions.filter (fun t => t.kind == 2)).foldl (fun n t => max n t.rect.w) 0
-  let extra := captions.flatMap (fun t => Radar.corners t.rect) ++
-    swatches.flatMap Radar.corners ++ if vs.isEmpty then [] else [⟨28800 + 2560 + 1408 + longest, 28800⟩]
+  let extra := canvasEdges 28800 captions (legendSwatches captions) vs.isEmpty
   let extent := Radar.bounds (Radar.corners ⟨0, 0, 28800, 28800⟩ ++ extra)
   let dx := -extent.x
   let dy := -extent.y
@@ -506,8 +502,7 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
     ({ id := b.id, role := b.role.id, parent := b.parent, exclusive := b.exclusive, rect } : Box)
   have hboxes : (assemble m inner captions).boxes = m.boxes.map place := by
     simp only [assemble, constant, LayoutConst.pie_height, LayoutConst.pie_margin,
-      LayoutConst.pie_legend_row, LayoutConst.pie_legend_size, LayoutConst.pie_legend_offset,
-      place, plot, dx, dy, extent, extra, swatches, vs, longest, List.append_assoc]
+      place, plot, dx, dy, extent, extra, vs]
     rfl
   cases hb : m.boxes with
   | nil => simp [modelRelations, hb] at hm
@@ -545,11 +540,8 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
           · exact ⟨by omega, by omega, by omega, by omega⟩
           · exact pie_slice_inside_plot 28800 2560 inner dx dy _ (by decide) (by decide) hi hir
     · rfl
-    · have half : Int.fdiv (28800 : Int) 2 = 14400 := by decide
-      simpa [assemble, Scene.layoutDump, Validator.canvasRect, constant,
-        LayoutConst.pie_height, LayoutConst.pie_margin, LayoutConst.pie_legend_row,
-        LayoutConst.pie_legend_size, LayoutConst.pie_legend_offset,
-        plot, dx, dy, extent, extra, swatches, vs, longest, List.append_assoc, half]
+    · simpa [assemble, Scene.layoutDump, Validator.canvasRect, constant,
+        LayoutConst.pie_height, plot, dx, dy, extent, extra, vs]
         using pie_plot_in_canvas 28800 extra
 
 theorem pie_valid {m : Model} {scene : Scene}
@@ -563,11 +555,12 @@ theorem pie_valid {m : Model} {scene : Scene}
     have hm : modelRelations m = true := by
       cases he : modelRelations m <;> simp_all
     obtain ⟨_, _, h⟩ := Radar.radar_bind_ok h
+    obtain ⟨_, _, h⟩ := Radar.radar_bind_ok h
     obtain ⟨captions, _, h⟩ := Radar.radar_bind_ok h
     obtain ⟨_, _, h⟩ := Radar.radar_bind_ok h
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst scene
     have hi := pie_inner_radius_bounded 11840 (Radar.config m.options "donutHole" 0) (by decide)
-    apply assemble_valid hm captions _ hi.1 hi.2
+    apply assemble_valid hm (arrangeLegend captions) _ hi.1 hi.2
 
 end Elegant.Chart.Pie

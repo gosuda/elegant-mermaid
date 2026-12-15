@@ -7,7 +7,7 @@ import (
 )
 
 func AppendGitHub(dst []byte, files []FileDiagnostics) []byte {
-	ordered := orderedFiles(files)
+	ordered := OrderedFiles(files)
 	for i := range ordered {
 		f := &ordered[i]
 		ix := source.NewIndex(f.Source)

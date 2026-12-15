@@ -287,9 +287,9 @@ theorem plan_plot_in_canvas (c : Constants) (inp : Input) (hi : Int) (texts : Li
     apply bounds_contains_rect
     intro q hq
     change q ∈
-      [⟨0, 0⟩] ++ _ ++ corners p.plot ++ _ ++ _ ++ _
+      ([⟨0, 0⟩] ++ _ ++ corners p.plot ++ _ ++ _ ++ _) ++ _
     simp only [List.mem_append]
-    exact Or.inl (Or.inl (Or.inl (Or.inr hq)))
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hq))))
   have h := shift_containment hc (-p.enclosing.x) (-p.enclosing.y)
   change (shiftRect (-p.enclosing.x) (-p.enclosing.y) p.enclosing).Contained
     (shiftRect (-p.enclosing.x) (-p.enclosing.y) p.plot) at h

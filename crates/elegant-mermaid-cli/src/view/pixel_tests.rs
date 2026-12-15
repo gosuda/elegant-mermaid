@@ -1,4 +1,5 @@
 use super::*;
+use crate::termgfx::Mode;
 
 #[test]
 fn composite_samples_integer_nearest_neighbours() -> Result<(), ViewError> {

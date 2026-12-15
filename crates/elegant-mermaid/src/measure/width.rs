@@ -7,11 +7,10 @@
 
 use crate::r#gen::advances::ADVANCES;
 use crate::r#gen::advancesupem::ADVANCES_UPEM;
-use crate::geom::{GeomError, floor_div};
+use crate::geom::{GeomError, checked_i32, floor_div};
 
 use super::ceil_div;
 use super::cell::{UNICODE_WIDTH_WIDE, cell_width, unicode_width_value};
-use super::narrow_i32;
 use super::segment::Cluster;
 
 const DEFAULT_UPEM: i64 = 2048;
@@ -116,7 +115,7 @@ pub fn advance_sum(text: &str, weight: Weight) -> Result<i64, GeomError> {
 /// The vector width of `text` at `size_px`, in units of 1/64 px.
 pub fn vector_width(text: &str, size_px: i32, weight: Weight) -> Result<i32, GeomError> {
     let units = advance_sum(text, weight)?;
-    narrow_i32(scaled_width(units, size_px, weight)?)
+    checked_i32(scaled_width(units, size_px, weight)?)
 }
 
 pub(crate) fn scaled_width(units: i64, size_px: i32, weight: Weight) -> Result<i64, GeomError> {
@@ -132,7 +131,7 @@ pub(crate) fn scaled_width(units: i64, size_px: i32, weight: Weight) -> Result<i
 
 /// The `fontFamily` factor: `floor_div(width * 108, 100)`.
 pub fn apply_font_family_factor(width: i32) -> Result<i32, GeomError> {
-    narrow_i32(floor_div(
+    checked_i32(floor_div(
         i64::from(width) * FONT_FAMILY_NUMERATOR,
         FONT_FAMILY_DENOMINATOR,
     ))
@@ -207,13 +206,13 @@ impl Metric {
     /// The width in profile units of an accumulated unit count.
     pub(crate) fn width_from_units(self, units: i64) -> Result<i32, GeomError> {
         match self {
-            Metric::Cell => narrow_i32(units),
+            Metric::Cell => checked_i32(units),
             Metric::Vector {
                 size_px,
                 weight,
                 font_family,
             } => {
-                let width = narrow_i32(scaled_width(units, size_px, weight)?)?;
+                let width = checked_i32(scaled_width(units, size_px, weight)?)?;
                 if font_family {
                     apply_font_family_factor(width)
                 } else {

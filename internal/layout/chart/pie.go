@@ -59,6 +59,7 @@ type piePlan struct {
 	textPosition int64
 	total        int64
 	slices       []pieSlice
+	moved        map[int]int64
 }
 
 func newPiePlan(m *chartmodel.Chart) (*piePlan, error) {
@@ -134,10 +135,18 @@ func pieSlices(values []int64, total int64) []pieSlice {
 
 func (p *piePlan) legendText(section int) string {
 	s := p.pie.Sections[section]
+	text := s.Label
 	if p.pie.ShowData {
-		return s.Label + " [" + FormatNumber(int64(s.Value)) + "]"
+		text += " [" + FormatNumber(int64(s.Value)) + "]"
 	}
-	return s.Label
+	if percent, ok := p.moved[section]; ok {
+		text += " (" + piePercentText(percent) + ")"
+	}
+	return text
+}
+
+func piePercentText(percent int64) string {
+	return strconv.FormatInt(percent, 10) + "%"
 }
 
 type pieLabelKind uint8
@@ -178,8 +187,11 @@ func (p *piePlan) labelSpecs() []pieLabel {
 		if s.percent == 0 {
 			continue
 		}
+		if _, ok := p.moved[s.section]; ok {
+			continue
+		}
 		id := pieSliceID(s.section)
-		out = append(out, pieLabel{id: id + ".pct", owner: id, text: strconv.FormatInt(s.percent, 10) + "%", kind: pieLabelPercent, index: i})
+		out = append(out, pieLabel{id: id + ".pct", owner: id, text: piePercentText(s.percent), kind: pieLabelPercent, index: i})
 	}
 	for i := range p.pie.Sections {
 		out = append(out, pieLabel{id: "legend." + strconv.Itoa(i), owner: plotID, text: p.legendText(i), kind: pieLabelLegend, index: i})

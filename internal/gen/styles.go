@@ -25,7 +25,7 @@ var Styles = []Style{
 	{"plate", 0, "bg", "none", 0, 0},
 	{"rule", 0, "none", "border", 0, 1},
 	{"series", 0, "series", "line", 0, 2},
-	{"series-flow", 0, "none", "series", 2, 1},
+	{"series-flow", 0, "series", "none", 1, 1},
 	{"series-line", 0, "none", "series", 0, 1},
 	{"series-tint", 0, "series", "line", 1, 1},
 	{"success", 0, "surface", "success", 0, 1},

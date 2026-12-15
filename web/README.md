@@ -1,13 +1,13 @@
 # elegant-mermaid-web
 
-Render, check, lint, and fix Mermaid diagrams in the browser. The package runs the Rust engine of [elegant-mermaid](https://github.com/gosuda/elegant-mermaid) as WebAssembly, so its output is byte for byte the output of the `emd` command.
+Render, check, lint, and fix Mermaid diagrams in the browser. The package runs the Rust engine of [elegant-mermaid](https://github.com/gosuda/elegant-mermaid) as WebAssembly. For equivalent CLI commands, see the function table below.
 
-The package has two entry points:
+Run `just web-package` from the repository root to build both entry points in `web/dist/`:
 
 - `auto.js` renders the Mermaid blocks of a page. Add it with one script tag.
 - `index.js` is an ES module with `init`, `render`, `check`, `lint`, `fix`, and `version`.
 
-The package is not on npm yet. The GitHub Pages site serves the build of the main branch at `https://gosuda.github.io/elegant-mermaid/web/`, and the [live example](https://gosuda.github.io/elegant-mermaid/live) uses it.
+The package is not on npm yet. The GitHub Pages site serves the current deployment at `https://gosuda.github.io/elegant-mermaid/web/`, and the [live example](https://gosuda.github.io/elegant-mermaid/live) uses it.
 
 ## Render the blocks of a page
 
@@ -21,15 +21,15 @@ The script:
 
 - leaves each block where it is and does not change it: an adopted style sheet hides it, and the output shows in a `div class="emd-diagram"` right after it; for a `code` block that is the only element in a `pre`, the `pre` is hidden and the `div` follows the `pre`;
 - decides which elements match the selector as if those `div` elements were not in the page, so a `data-emd-selector` such as `main > pre:last-child` or `h2 + pre` keeps its blocks; with a selector that has `+`, `~`, or a pseudo-class, the script takes the `div` elements out of the page while it checks the selector after each change, so a diagram then loses its scroll position and focus;
-- renders blocks that the page adds or marks as Mermaid later, and renders a block again when its text or one of its `data-emd-*` attributes changes;
+- renders blocks that the page adds or marks as Mermaid later, and renders a block again when its source text or effective render options change;
 - removes that `div`, which shows the block again, when the block leaves the page or stops matching the selector, for example when the page changes the class of a `code` block to another language;
 - puts the output in an open shadow root, so the styles of one diagram do not change another diagram or the page;
 - shows a summary and the diagnostics of a block that does not render, in place of the diagram;
-- loads the engine and the Inter fonts only when the page has a block.
+- loads the engine at the first matching block and adds Inter unless you set `data-emd-fonts="false"`.
 
 ### Options
 
-Put an option on a block, on the `pre` that holds a `code` block, or on the script tag for every block. The first value in that order applies.
+Set an option on a block to override the script tag. If a `code` block is the only element in its parent `pre`, the script checks `code`, then `pre`, then the script tag. The first value applies.
 
 | Attribute | Values | Default |
 | --- | --- | --- |
@@ -49,14 +49,14 @@ These attributes apply on the script tag only:
 | `data-emd-fonts="false"` | Does not add the Inter font faces. Use it when the page loads Inter itself. |
 | `data-emd-selector` | Replaces the CSS selector of the blocks. |
 
-The theme `auto` follows `prefers-color-scheme` and renders the blocks again when it changes. To follow a theme switch of your own page, set `data-emd-theme` on the script tag; every block then renders again.
+The `auto` theme follows `prefers-color-scheme`. To follow your page’s theme switch, set `data-emd-theme` on the script tag. Only blocks whose effective theme changes render again.
 
 ### State, events, and styles
 
 - The `div` after each block holds the shadow root and has `data-emd-state="pending"`, `"rendered"`, or `"error"`, and `aria-busy="true"` while it renders.
 - After each render the block fires a bubbling `emd-render` event with `detail` `{ ok, diagnostics }`; for a `code` block in a `pre`, the `code` element fires it.
 - Style the output with `::part(diagram)`, `::part(problem)`, `::part(summary)`, `::part(diagnostics)`, `::part(excerpt)`, and `::part(help)`, or set the custom properties `--emd-error`, `--emd-border`, and `--emd-font-mono`.
-- `import { run } from '.../auto.js'` renders the blocks below a root that the document does not observe, such as another shadow root.
+- Importing `auto.js` starts rendering and observing the document. To render blocks inside a separate shadow root, import `{ run }` from the same module and call `run(shadowRoot)`.
 
 ## Call the engine from your code
 
@@ -75,9 +75,9 @@ const { source: fixed, applied } = await fix('flowchart LR\n  A -> B\n', { unsaf
 | --- | --- | --- |
 | `render(source, { theme, background, maxWidth })` | `emd render -e svg` | `{ ok, format: 'svg', svg, diagnostics }` |
 | `render(source, { format: 'text', theme, charset, maxWidth })` | `emd render -e text --color never` | `{ ok, format: 'text', text, diagnostics }` |
-| `check(source)` | `emd check` | `{ ok, diagnostics }` |
-| `lint(source, { select, ignore, severity })` | `emd lint` with that `lint` object in `emd.json` | `{ ok, diagnostics }` |
-| `fix(source, { select, ignore, severity, unsafe })` | `emd lint --fix`, and `--unsafe-fixes` with `unsafe: true` | `{ source, applied, diagnostics }` |
+| `check(source)` | `emd check --output-format json -` | `{ ok, diagnostics }` |
+| `lint(source, { select, ignore, severity })` | `emd lint --output-format json -` with that `lint` object in `emd.json` | `{ ok, diagnostics }` |
+| `fix(source, { select, ignore, severity, unsafe })` | `emd lint --fix -`, and `--unsafe-fixes` with `unsafe: true` | `{ source, applied, diagnostics }` |
 | `version()` | `emd --version` | a string such as `emd 0.1.0` |
 
 An absent option takes the CLI default. `ok` is `false` when a diagnostic has severity `error`; `svg` and `text` are then empty. Each diagnostic has the schema v1 shape of `emd check --output-format json`, with spans in UTF-8 byte offsets. A rejected option, such as a negative `maxWidth`, rejects the call with the error `elegant-mermaid: invalid option: max_width`.

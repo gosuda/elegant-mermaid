@@ -66,7 +66,7 @@ This file fixes the parts of a scene, the closed primitive set, the shape and te
     |`series`|`series[n]`|`line`|`fill`|
     |`series-line`|none|`series[n]`|`line`|
     |`series-tint`|`series[n]` at tint opacity|`line`|`line`|
-    |`series-flow`|none|`series[n]` at tint opacity|`line`|
+    |`series-flow`|`series[n]` at tint opacity, with the `themes-28` contrast rule|none|`line`|
     |`error`|`surface`|`error`|`line`|
     |`warning`|`surface`|`warning`|`line`|
     |`success`|`surface`|`success`|`line`|
@@ -107,7 +107,7 @@ This file fixes the parts of a scene, the closed primitive set, the shape and te
     |An element with a series index (table below): filled shape|`series`|`normal`, `solid`|`text-on-series` for text inside the fill|
     |An element with a series index: open line or outline without fill (xychart line plot, radar curve outline, gitgraph branch line)|`series-line`|`emphasis`; `line` by the `floor_mod(n, 3)` rule||
     |An element with a series index: area that can overlap another (venn set, radar area)|`series-tint`|`normal`, `solid`|`text`|
-    |Sankey link|`series-flow`|`width` = the link width in units, `solid`||
+    |Sankey link|`series-flow`|`width` = the full ribbon thickness in units, `solid`; the `charts-79` path supplies the area||
     |Gantt task tagged `crit`; gantt today line|`error`|`normal`, `solid`|`text`|
     |Gantt task tagged `done`|`success`||`text`|
     |Gantt task tagged `active`|`note`||`text`|

@@ -71,17 +71,6 @@ theorem exclusive_unrelated_disjoint_false :
 
 /-! ### Rectangle monotonicity and dump lookup helpers -/
 
-/-- A rectangle contained in a frame that is disjoint from `other` is itself
-disjoint from `other`. -/
-theorem Disjoint.of_contained_left {outer inner other : Rect}
-    (h : outer.Contained inner) (hd : Disjoint outer other) : Disjoint inner other := by
-  unfold Disjoint Rect.meetsInterior Rect.Contained at *
-  intro hm
-  apply hd
-  obtain ⟨h1, h2⟩ := hm
-  obtain ⟨h3, h4, h5, h6⟩ := h
-  constructor <;> omega
-
 /-- A rectangle whose interior meets `other` still meets it after enlarging to a
 containing frame. -/
 theorem meetsInterior_of_contained {outer inner other : Rect}
@@ -91,6 +80,12 @@ theorem meetsInterior_of_contained {outer inner other : Rect}
   obtain ⟨h1, h2, h3, h4⟩ := h
   obtain ⟨h5, h6⟩ := hm
   constructor <;> omega
+
+/-- A rectangle contained in a frame that is disjoint from `other` is itself
+disjoint from `other`. -/
+theorem Disjoint.of_contained_left {outer inner other : Rect}
+    (h : outer.Contained inner) (hd : Disjoint outer other) : Disjoint inner other :=
+  fun hm => hd (meetsInterior_of_contained h hm)
 
 /-- `find?` over a nodup id list returns the unique box with that id. -/
 theorem findBox_eq_self {boxes : List Box} (hn : (boxes.map (·.id)).Nodup)

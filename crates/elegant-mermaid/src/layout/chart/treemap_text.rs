@@ -5,6 +5,8 @@ use super::{Area, ZERO_RECT, to_i32};
 use crate::geom::{Rect, floor_div};
 use crate::measure::{Metric, Role, segment};
 use crate::scene::{Align, Item, Run, TextItem, TextRole, TextStyle};
+use crate::syntax::{entities::LITERAL_MARK, plain_text};
+use std::borrow::Cow;
 #[derive(Clone, Copy)]
 pub(super) enum LabelKind {
     Title,
@@ -20,15 +22,14 @@ pub(super) struct Label {
     pub size: i32,
     pub align: Align,
     pub role: TextRole,
-    pub style: TextStyle,
     pub italic: bool,
 }
 impl Label {
     pub(super) fn new(id: String, owner: String, text: String, kind: LabelKind) -> Self {
-        let (role, style) = match kind {
-            LabelKind::Title => (TextRole::Title, TextStyle::Text),
-            LabelKind::Name => (TextRole::Label, TextStyle::Text),
-            LabelKind::Value => (TextRole::Body, TextStyle::TextMuted),
+        let role = match kind {
+            LabelKind::Title => TextRole::Title,
+            LabelKind::Name => TextRole::Label,
+            LabelKind::Value => TextRole::Body,
         };
         Self {
             id,
@@ -39,8 +40,14 @@ impl Label {
             size: 0,
             align: Align::Middle,
             role,
-            style,
             italic: false,
+        }
+    }
+    fn display_text(&self) -> Cow<'_, str> {
+        if self.text.contains(LITERAL_MARK) {
+            Cow::Owned(plain_text(&self.text))
+        } else {
+            Cow::Borrowed(&self.text)
         }
     }
     pub(super) fn item(&self) -> Option<Item> {
@@ -50,7 +57,7 @@ impl Label {
                 role: self.role,
                 size: self.size,
                 align: self.align,
-                style: self.style,
+                style: TextStyle::Text,
                 series: 0,
                 lines: vec![vec![Run {
                     text: s.clone(),
@@ -97,18 +104,23 @@ impl Plan {
         };
         Ok(i64::from(metric.width(text)?))
     }
-    fn fit(&self, text: &str, avail: i64, s: Style) -> Result<Option<(String, i64)>, LayoutError> {
+    fn fit(
+        &self,
+        text: Cow<'_, str>,
+        avail: i64,
+        s: Style,
+    ) -> Result<Option<(String, i64)>, LayoutError> {
         if text.is_empty() {
             return Ok(None);
         }
-        let width = self.width_of(text, s)?;
+        let width = self.width_of(&text, s)?;
         if width <= avail {
-            return Ok(Some((text.to_owned(), width)));
+            return Ok(Some((text.into_owned(), width)));
         }
         if self.width_of("...", s)? > avail {
             return Ok(None);
         }
-        let clusters = segment(text);
+        let clusters = segment(&text);
         let mut lo = 0;
         let mut hi = clusters.len().saturating_sub(1);
         let prefix = |k: usize| {
@@ -157,7 +169,7 @@ impl Plan {
             role: Role::Title,
             size: i64::from(Role::Title.size_px()),
         };
-        let Some((shown, w)) = self.fit(&self.labels[0].text, self.width, s)? else {
+        let Some((shown, w)) = self.fit(self.labels[0].display_text(), self.width, s)? else {
             return Ok(());
         };
         let lh = self.line_height(s.role);
@@ -213,7 +225,7 @@ impl Plan {
         let name_k = n.name_label;
         let value_k = n.value_label;
         if let Some(k) = name_k
-            && let Some((shown, w)) = self.fit(&self.labels[k].text, avail, name)?
+            && let Some((shown, w)) = self.fit(self.labels[k].display_text(), avail, name)?
         {
             self.labels[k].align = Align::Start;
             self.put(k, shown, Area::new(r.x + inset, r.y + top, w, lh), name)?;
@@ -298,12 +310,13 @@ impl Plan {
         let Some(b) = self.bounds(i)? else {
             return Ok(());
         };
-        let size = self.leaf_size(&self.labels[k].text, &b)?;
+        let text = self.labels[k].display_text();
+        let size = self.leaf_size(&text, &b)?;
         let name = Style {
             role: Role::Label,
             size,
         };
-        let Some((shown, w)) = self.fit(&self.labels[k].text, b.w, name)? else {
+        let Some((shown, w)) = self.fit(text, b.w, name)? else {
             return Ok(());
         };
         let lh = self.line_height(Role::Label);

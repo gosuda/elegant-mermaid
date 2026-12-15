@@ -17,11 +17,11 @@ Each kind adapter below answers `.error (.geometry .domain)` unless the layered
 nonempty, no box id names a route id, every fixed-size box is exclusive, and every
 fixed size has positive width and height. The guard is parity-neutral on real inputs
 (engine-built models never hit it). `Layered.PipelineImpl.layoutFamily_valid_of_seams`
-proves family validity, and `layoutFamily_check_of_seams`
-is its `Validator.check` form. Each `*_valid_of_seams` theorem below derives the admission
-fact (`layeredAdmissibleB _ = true`) from a successful adapter run via `Layered.admit_ok`,
-derives its input premises with `Layered.layeredAdmissibleB_spec`, and converts the
-`Validator.check` conclusion to `HardConstraints` with `check_iff`. -/
+proves family validity directly; only the C4 adapter goes through
+`layoutFamily_check_of_seams`, its `Validator.check` form. Each `*_valid_of_seams`
+theorem below derives the admission fact (`layeredAdmissibleB _ = true`) from a
+successful adapter run via `Layered.admit_ok`, derives its input premises with
+`Layered.layeredAdmissibleB_spec`. -/
 
 namespace Elegant
 namespace Kinds
@@ -49,8 +49,7 @@ theorem class_valid_of_seams
   obtain ⟨sizes, res, hs, hadm, hf, hd, _⟩ := Class.layout_spec h
   obtain ⟨hids, hdisj, hfix, _⟩ := Layered.layeredAdmissibleB_spec hadm m.options
   rw [hd]
-  exact (Validator.check_iff _).mp
-    (layoutFamily_check_of_seams _ _ _ hids hfix hdisj hf)
+  exact Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj hf
 
 /-- A successful ER layout ran the family on an admissible
 input, so `Layered.layeredAdmissibleB_spec` supplies the family premises and the scene satisfies
@@ -62,8 +61,7 @@ theorem er_valid_of_seams
   obtain ⟨fixed, res, hs, hadm, hf, hd, _⟩ := Er.layout_spec h
   obtain ⟨hids, hdisj, hfix, _⟩ := Layered.layeredAdmissibleB_spec hadm m.options
   rw [hd]
-  exact (Validator.check_iff _).mp
-    (layoutFamily_check_of_seams _ _ _ hids hfix hdisj hf)
+  exact Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj hf
 
 /-- The C4 adapter re-routes the pinned relations only when the
 validator accepts the result, redraws node outlines, and projects cell attachments, and neither
@@ -102,8 +100,7 @@ theorem requirement_valid_of_seams
   obtain ⟨fixed, res, hs, hadm, hf, hd, _⟩ := Requirement.layout_spec h
   obtain ⟨hids, hdisj, hfix, _⟩ := Layered.layeredAdmissibleB_spec hadm m.options
   rw [hd]
-  exact (Validator.check_iff _).mp
-    (layoutFamily_check_of_seams _ _ _ hids hfix hdisj hf)
+  exact Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj hf
 
 /-- The Agentflow adapter fixes sizes, projects cell
 attachments, and redraws node outlines, which keeps the layout dump. A successful layout ran
@@ -131,8 +128,7 @@ theorem agentflow_valid_of_seams
         subst h
         show HardConstraints scene.layoutDump
         rw [Agentflow.shapeScene_layoutDump hd, Scene.projectCellAttachments_layoutDump]
-        exact (Validator.check_iff _).mp (layoutFamily_check_of_seams _ _ _ hids
-          hfix hdisj hf)
+        exact Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj hf
 
 end Kinds
 end Elegant

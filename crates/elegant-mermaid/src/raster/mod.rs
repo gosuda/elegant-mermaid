@@ -112,6 +112,9 @@ fn render_themed(
     let transform = Transform::from_scale(options.scale as f32 / 64.0, options.scale as f32 / 64.0);
     for group in scene.items() {
         for item in &group.items {
+            if let Some(rect) = theme.tint_plate(group, item, bg) {
+                draw(&mut pixmap, &rect, &theme, &outlines, transform)?;
+            }
             draw(&mut pixmap, item, &theme, &outlines, transform)?;
         }
     }
@@ -155,7 +158,12 @@ fn draw_path(
         pix.fill_path(
             path,
             &paint(
-                colour(theme, row.fill, shape.series, false)?,
+                colour(
+                    theme,
+                    theme.fill_token(row, shape.series),
+                    shape.series,
+                    false,
+                )?,
                 if row.tint == 1 {
                     constant("paint.tint_alpha") as u8
                 } else {

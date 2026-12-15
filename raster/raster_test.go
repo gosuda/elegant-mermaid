@@ -115,6 +115,28 @@ func TestPNGKinds(t *testing.T) {
 	}
 }
 
+func TestSankeyRibbonStopsAtNodeFace(t *testing.T) {
+	doc := mermaid.Parse([]byte("sankey\nLeads,Qualified,100\nQualified,Paid,10\n"))
+	s, err := mermaid.Layout(t.Context(), doc, mermaid.LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scale := range []int{1, 2} {
+		data, err := PNG(s, Options{Scale: scale})
+		img := decoded(t, data, err)
+		w, h := img.Bounds().Dx(), img.Bounds().Dy()
+		bg := img.At(9*w/10, 3*h/4)
+		if img.At(w/4, h/4) == bg || img.At(3*w/4, h/20) == bg {
+			t.Errorf("scale %d: a flow is missing from its column", scale)
+		}
+		for x := 3 * w / 5; x < 9*w/10; x++ {
+			if img.At(x, h/4) != bg {
+				t.Fatalf("scale %d: incoming flow extends past the middle node at x=%d", scale, x)
+			}
+		}
+	}
+}
+
 func singleColour(img image.Image) bool {
 	base := img.At(0, 0)
 	br, bg, bb, ba := base.RGBA()

@@ -47,17 +47,13 @@ func headerStart(src []byte, removed []source.Span) (int, bool) {
 			pos = removed[next].End
 			continue
 		}
-		if isSkipByte(src[pos]) {
+		if isWhitespaceByte(src[pos]) {
 			pos++
 			continue
 		}
 		return pos, true
 	}
 	return len(src), false
-}
-
-func isSkipByte(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
 }
 
 func tokenEnd(src []byte, start int) int {

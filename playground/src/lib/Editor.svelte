@@ -1,4 +1,5 @@
 <script lang="ts">
+import { isolateHistory } from '@codemirror/commands';
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from '@codemirror/lint';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -181,7 +182,10 @@ export function getText(): string {
 /** Replaces the document with `text` and returns the document as the editor holds it, with its own line endings. */
 export function setText(text: string): string {
   if (view !== null && view.state.doc.toString() !== text) {
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      annotations: isolateHistory.of('full'),
+    });
   }
   return getText();
 }

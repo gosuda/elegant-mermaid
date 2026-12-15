@@ -202,6 +202,45 @@ func TestSequenceMessageLabelsFollowTheirRoutesAfterAnEmptyMessage(t *testing.T)
 	}
 }
 
+func TestSequenceLifelinesClearMessageLabels(t *testing.T) {
+	const participants = "sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\n"
+	for _, message := range []string{"A->>C: MESSAGE\n", "C->>A: MESSAGE\n"} {
+		for _, profile := range sequenceProfiles {
+			s := sequenceScene(t, participants+message, profile)
+			i := slices.IndexFunc(s.Labels, func(l scene.Label) bool { return l.Owner == "e0" })
+			require.GreaterOrEqual(t, i, 0)
+			box := s.Labels[i].Rect
+			centre := centresByID(s)["B"]
+			require.Positive(t, box.H)
+			require.True(t, box.X <= centre && centre < box.X+box.W, "%s: message must span B", profile)
+			j := slices.IndexFunc(s.Groups, func(g *scene.Group) bool { return g.Role == scene.GroupRoleNode && g.Owner == "B" })
+			require.GreaterOrEqual(t, j, 0)
+			assertLifelineGap(t, s.Groups[j], centre, box)
+		}
+	}
+}
+
+func assertLifelineGap(t *testing.T, group *scene.Group, centre int32, box geom.Rect) {
+	t.Helper()
+	above, below := false, false
+	for _, item := range group.Items {
+		line, ok := item.(*scene.Polyline)
+		if !ok {
+			continue
+		}
+		require.Len(t, line.Points, 2)
+		a, b := line.Points[0], line.Points[1]
+		require.Equal(t, centre, a.X)
+		require.Equal(t, centre, b.X)
+		before := max(a.Y, b.Y) < box.Y
+		after := min(a.Y, b.Y) >= box.Y+box.H
+		require.True(t, before || after, "lifeline %v crosses message %v", line.Points, box)
+		above = above || before
+		below = below || after
+	}
+	require.True(t, above && below, "lifeline must remain visible on both sides of the message")
+}
+
 func sequenceActorWidth(t *testing.T, profile scene.Profile) int32 {
 	t.Helper()
 	width, ok := layoutConstant(profile, "sequence.actor_width")

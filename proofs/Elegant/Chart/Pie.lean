@@ -102,25 +102,57 @@ def constant (name : String) : Int :=
   | "pie.title_pad" => LayoutConst.pie_title_pad.vector
   | _ => 0
 
+private def legendPitch (t : Caption) : Int :=
+  constant "pie.legend_row" + max 0 (t.rect.h - 1280)
+
+def arrangeLegend (captions : List Caption) : List Caption := Id.run do
+  let row := constant "pie.legend_row"
+  let size := constant "pie.legend_size"
+  let height := captions.foldl (fun total t => if t.kind == 2 then total + legendPitch t else total) 0
+  let mut cursor := Int.fdiv (constant "pie.height") 2 - Int.fdiv height 2
+  let mut placed := []
+  for t in captions do
+    if t.kind == 2 then
+      let pitch := legendPitch t
+      let y := cursor + Int.fdiv (pitch - row) 2 + Int.fdiv (size - t.rect.h) 2
+      placed := { t with rect := { t.rect with y } } :: placed
+      cursor := cursor + pitch
+    else
+      placed := t :: placed
+  return placed.reverse
+
+def legendSwatches (captions : List Caption) : List Rect :=
+  let size := constant "pie.legend_size"
+  let x := Int.fdiv (constant "pie.height") 2 + constant "pie.legend_offset"
+  (captions.filter (fun t => t.kind == 2)).map fun t =>
+    ⟨x, t.rect.y - Int.fdiv (size - t.rect.h) 2, size, size⟩
+
+private def Caption.align (t : Caption) : Align :=
+  if t.kind = 2 then .start else .middle
+
+def canvasEdges (height : Int) (captions : List Caption) (swatches : List Rect)
+    (empty : Bool) : List Point :=
+  let legend : List Point := if empty then [] else
+    let longest := captions.foldl (fun n t => if t.kind == 2 then max n t.rect.w else n) 0
+    [⟨height + constant "pie.margin" + constant "pie.legend_row" + longest, height⟩]
+  let points := Radar.corners ⟨0, 0, height, height⟩ ++ captions.flatMap (fun t => Radar.corners t.rect) ++
+    swatches.flatMap Radar.corners ++ legend
+  let base := Radar.bounds points
+  let missing := captions.foldl (fun acc t =>
+    Radar.captionMissingColumns base t.rect t.lines t.align acc) (0, 0)
+  Radar.captionEdges base missing
+
 def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
   let height := constant "pie.height"
   let margin := constant "pie.margin"
-  let row := constant "pie.legend_row"
-  let size := constant "pie.legend_size"
-  let offset := constant "pie.legend_offset"
   let cx := Int.fdiv height 2
   let cy := cx
   let radius := cx - margin
   let vs := values m
   let ss := slices vs
-  let top := cy - Int.fdiv (row * (vs.length : Int)) 2
-  let left := cx + offset
-  let swatches := (List.range vs.length).map fun (i : Nat) =>
-    (⟨left, top + (i : Int) * row, size, size⟩ : Rect)
-  let longest := (captions.filter (fun t => t.kind == 2)).foldl (fun n t => max n t.rect.w) 0
-  let points := Radar.corners ⟨0, 0, height, height⟩ ++ captions.flatMap (fun t => Radar.corners t.rect) ++
-    swatches.flatMap Radar.corners ++ if vs.isEmpty then [] else [⟨height + margin + row + longest, height⟩]
-  let extent := Radar.bounds points
+  let swatches := legendSwatches captions
+  let extent := Radar.bounds (Radar.corners ⟨0, 0, height, height⟩ ++
+    canvasEdges height captions swatches vs.isEmpty)
   let dx := -extent.x
   let dy := -extent.y
   let rectAt := Radar.shiftRect dx dy
@@ -137,7 +169,7 @@ def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
        lines := t.lines.map (fun l => String.ofList l.text) } : SceneLabel)
   let text := fun t => Primitive.text {
     rect := t.rect, role := if t.kind = 0 then .title else .label,
-    size := if t.kind = 0 then 16 else 14, align := if t.kind = 2 then .start else .middle,
+    size := if t.kind = 0 then 16 else 14, align := t.align,
     style := "text", lines := t.lines.map (fun l => [⟨String.ofList l.text, false, false⟩]) }
   let plotItems := swatches.zipIdx.map (fun (r, i) => Primitive.rect (rectAt r) (Radar.seriesPaint "series" i)) ++
     (captionAt.filter (fun t => t.kind != 1)).map text
@@ -155,13 +187,29 @@ def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
     labels
     items := groups }
 
+private def moveCrowdedPercents (captions : List Caption) (fontFamily : Bool) :
+    Except LayoutError (List Caption) := do
+  let percents := captions.filter (fun t => t.kind == 1)
+  let moved := percents.filter fun a =>
+    percents.any fun b => a.index != b.index && decide (a.rect.meetsInterior b.rect)
+  if moved.isEmpty then return captions
+  captions.filterMapM fun t => do
+    if t.kind == 0 then return some t
+    let some percent := moved.find? (fun p => p.index == t.index) | return some t
+    if t.kind == 1 then return none
+    let text := t.source.text ++ " (" ++ percent.source.text ++ ")"
+    let metric ← Measure.Role.label.metric fontFamily
+    let lines ← Kinds.Common.unwrapped metric text
+    let h := (lines.length : Int) * 1280
+    let rect := { t.rect with w := Kinds.Common.widest lines, h }
+    return some { t with source := { t.source with text }, lines, rect }
+
 def layout (m : Model) : Except LayoutError Scene := do
   if !modelRelations m then throw .domain
   let c := constant
   let height := c "pie.height"
   let margin := c "pie.margin"
   let row := c "pie.legend_row"
-  let size := c "pie.legend_size"
   let offset := c "pie.legend_offset"
   let cx := Int.fdiv height 2
   let cy := cx
@@ -174,7 +222,6 @@ def layout (m : Model) : Except LayoutError Scene := do
   let vs := values m
   Radar.checkRange (vs ++ [vs.sum])
   let ss := slices vs
-  let top := cy - Int.fdiv (row * (vs.length : Int)) 2
   let left := cx + offset
   let captions ← m.labels.mapM fun l => do
     let kind := if l.id == "title" then 0 else if l.id.startsWith "legend." then 2 else 1
@@ -190,10 +237,11 @@ def layout (m : Model) : Except LayoutError Scene := do
     let x := cx + Int.fdiv (labelRadius * sinQ15 a) 32768
     let y := cy - Int.fdiv (labelRadius * cosQ15 a) 32768
     let rect := if kind = 0 then ⟨cx - Int.fdiv w 2, c "pie.title_pad", w, h⟩
-      else if kind = 2 then ⟨left + row, top + (index : Int) * row + Int.fdiv (size - h) 2, w, h⟩
+      else if kind = 2 then ⟨left + row, 0, w, h⟩
       else ⟨x - Int.fdiv w 2, y - Int.fdiv h 2, w, h⟩
     pure ({ source := l, lines, rect, kind, index } : Caption)
-  let scene := assemble m inner captions
+  let captions ← moveCrowdedPercents captions m.options.fontFamily
+  let scene := assemble m inner (arrangeLegend captions)
   Radar.checkRange ([scene.canvas.w, scene.canvas.h] ++ scene.boxes.flatMap (fun b =>
     [b.rect.x, b.rect.y, b.rect.w, b.rect.h, b.rect.x + b.rect.w, b.rect.y + b.rect.h]) ++
     scene.labels.flatMap (fun l => [l.rect.x, l.rect.y, l.rect.w, l.rect.h, l.rect.x + l.rect.w, l.rect.y + l.rect.h]))

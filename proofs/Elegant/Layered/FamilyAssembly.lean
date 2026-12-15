@@ -122,13 +122,6 @@ namespace Elegant.Layered.PipelineImpl
    exact framedParents_selectInput_outside_append inp o group hctx.1 hframed
      _ child.scene child.itemArea
 
- /-- Local copy of the private lemma in `ExpandChildC6GeometryExecuted.lean`. -/
- private theorem stepC6_frame_id_eq {group : ModelBox} {parent : FamilyResult}
-     {frame : Box}
-     (hframe : parent.scene.boxes.find? (fun box => box.id == group.id) = some frame) :
-     frame.id = group.id := by
-   simpa using List.find?_some hframe
-
  /-- Local copy of the private lemma in `ExpandChildParentFrameDirect.lean`. -/
  private theorem frame_id_eq {group : ModelBox} {parent : FamilyResult}
      {frame : Box}
@@ -952,7 +945,7 @@ private theorem strictMiss_restricted_closed
      obtain ⟨_, _, _, _, hrole, _, _, hiso⟩ :=
        expandChild_c8a_structure fuel P inp o group titleLines titleHeight parent child res
          hexpand hframed hctx hanc frame titleLines _ _ hframe rfl rfl hparams.2.2
-     have hfid := stepC6_frame_id_eq hframe
+     have hfid := frame_id_eq hframe
      have hframeMem : frame ∈ parent.scene.layoutDump.boxes :=
        List.mem_of_find?_eq_some hframe
      have hpbMem : pb ∈ parent.scene.layoutDump.boxes := hpb

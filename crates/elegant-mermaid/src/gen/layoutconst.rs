@@ -2541,7 +2541,7 @@ pub(crate) const LAYOUT_CONST: &[Const] = &[
     },
     Const {
         name: "vector.treemap.leaf_label_size",
-        value: 2432,
+        value: 1024,
     },
     Const {
         name: "vector.treemap.leaf_label_size_dense",

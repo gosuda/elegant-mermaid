@@ -232,6 +232,84 @@ fn right(r: Rect) -> i64 {
     i64::from(r.x) + i64::from(r.w)
 }
 
+fn displayed_texts(scene: &Scene) -> Vec<(Rect, String)> {
+    scene
+        .items()
+        .iter()
+        .flat_map(|group| &group.items)
+        .filter_map(|item| match item {
+            Item::Text(TextItem { rect, lines, .. }) => {
+                let text: String = lines
+                    .iter()
+                    .flat_map(|line| line.iter().map(|run| run.text.as_str()))
+                    .collect();
+                Some((*rect, text))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn visible_tick(label: &SceneLabel, prefix: &str) -> bool {
+    shown(label)
+        && label
+            .id
+            .strip_prefix(prefix)
+            .is_some_and(|s| s.parse::<usize>().is_ok())
+}
+
+fn displayed_tick_rects(scene: &Scene, prefix: &str) -> Vec<Rect> {
+    let displayed = displayed_texts(scene);
+    scene
+        .labels()
+        .iter()
+        .filter(|label| {
+            visible_tick(label, prefix) && displayed.contains(&(label.rect, label.text.clone()))
+        })
+        .map(|label| label.rect)
+        .collect()
+}
+
+fn strictly_intersects(a: Rect, b: Rect) -> bool {
+    i64::from(a.x) < i64::from(b.x) + i64::from(b.w)
+        && i64::from(b.x) < i64::from(a.x) + i64::from(a.w)
+        && i64::from(a.y) < i64::from(b.y) + i64::from(b.h)
+        && i64::from(b.y) < i64::from(a.y) + i64::from(a.h)
+}
+
+fn assert_horizontal_tick_clearance(rects: &[Rect]) {
+    assert_tick_clearance_along(rects, true);
+}
+fn assert_vertical_tick_clearance(rects: &[Rect]) {
+    assert_tick_clearance_along(rects, false);
+}
+
+fn assert_tick_clearance_along(rects: &[Rect], horizontal: bool) {
+    let clearance = if horizontal { 256 } else { 0 };
+    let start_span = |rect: &Rect| {
+        if horizontal {
+            (i64::from(rect.x), i64::from(rect.w))
+        } else {
+            (i64::from(rect.y), i64::from(rect.h))
+        }
+    };
+    let mut sorted = rects.to_vec();
+    sorted.sort_by_key(|rect| {
+        let (start, span) = start_span(rect);
+        2 * start + span
+    });
+    for pair in sorted.windows(2) {
+        let (prev_start, prev_span) = start_span(&pair[0]);
+        let (next_start, _) = start_span(&pair[1]);
+        assert!(
+            next_start - (prev_start + prev_span) >= clearance,
+            "{:?} then {:?}",
+            pair[0],
+            pair[1]
+        );
+    }
+}
+
 #[test]
 fn bar_width_follows_the_outer_padding_rule() -> Result<(), String> {
     for profile in [Profile::Vector, Profile::Cell] {
@@ -424,6 +502,103 @@ fn tick_labels_of_the_cell_profile_never_overlap() -> Result<(), String> {
         }
     }
     assert!(!rows.is_empty());
+    Ok(())
+}
+
+#[test]
+fn crowded_category_labels_are_thinned_in_the_display_list() -> Result<(), String> {
+    let source = "xychart\ntitle \"Sales\"\nx-axis Months [alpha-long, bravo-long, charlie-long, delta-long, echo-long, foxtrot-long, golf-long, hotel-long, india-long, juliet-long, kilo-long, lima-long]\ny-axis \"Revenue\" 0 --> 10\nbar [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]\n";
+    let scene = scene_of(source, Profile::Vector)?;
+    let dumped: Vec<Rect> = scene
+        .labels()
+        .iter()
+        .filter(|label| visible_tick(label, "x.t"))
+        .map(|label| label.rect)
+        .collect();
+    assert_eq!(dumped.len(), 12);
+    let displayed = displayed_tick_rects(&scene, "x.t");
+    assert!(
+        displayed.len() >= 2 && displayed.len() < dumped.len(),
+        "{} displayed of {} dumped",
+        displayed.len(),
+        dumped.len()
+    );
+    assert!(displayed.contains(&label_of(&scene, "x.t0")?.rect));
+    assert!(displayed.contains(&label_of(&scene, "x.t11")?.rect));
+    assert_horizontal_tick_clearance(&displayed);
+    let texts = displayed_texts(&scene);
+    let is_title = |label: &SceneLabel| {
+        matches!(label.id.as_str(), "title" | "x.title" | "y.title") && shown(label)
+    };
+    let titles: Vec<Rect> = scene
+        .labels()
+        .iter()
+        .filter(|label| is_title(label))
+        .map(|label| label.rect)
+        .collect();
+    for tick in &displayed {
+        assert!(
+            titles
+                .iter()
+                .all(|title| !strictly_intersects(*tick, *title)),
+            "{tick:?} intersects a title"
+        );
+    }
+    for label in scene.labels().iter().filter(|label| is_title(label)) {
+        assert!(
+            texts.contains(&(label.rect, label.text.clone())),
+            "title {} missing",
+            label.id
+        );
+    }
+    assert!(texts.iter().any(|(_, text)| text == "Series 1"));
+    assert!(box_of(&scene, "p0.b11").is_ok());
+    assert!(scene.items().iter().any(|group| {
+        group.owner == "p0.b11" && group.items.iter().any(|item| matches!(item, Item::Rect(_)))
+    }));
+    Ok(())
+}
+
+#[test]
+fn crowded_horizontal_category_labels_are_thinned_by_physical_y() -> Result<(), String> {
+    let source = "---\nconfig:\n  xyChart:\n    height: 160\n---\nxychart horizontal\nx-axis [cat-alpha, cat-bravo, cat-charlie, cat-delta, cat-echo, cat-foxtrot, cat-golf, cat-hotel, cat-india, cat-juliet, cat-kilo, cat-lima]\ny-axis 0 --> 10\nbar [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]\n";
+    let scene = scene_of(source, Profile::Vector)?;
+    let dumped: Vec<Rect> = scene
+        .labels()
+        .iter()
+        .filter(|label| visible_tick(label, "x.t"))
+        .map(|label| label.rect)
+        .collect();
+    assert_eq!(dumped.len(), 12);
+    let displayed = displayed_tick_rects(&scene, "x.t");
+    assert!(
+        displayed.len() >= 2 && displayed.len() < dumped.len(),
+        "{} displayed of {} dumped",
+        displayed.len(),
+        dumped.len()
+    );
+    assert!(displayed.contains(&label_of(&scene, "x.t0")?.rect));
+    assert!(displayed.contains(&label_of(&scene, "x.t11")?.rect));
+    assert_vertical_tick_clearance(&displayed);
+    let dumped_values = scene
+        .labels()
+        .iter()
+        .filter(|label| visible_tick(label, "y.t"))
+        .count();
+    let displayed_values = displayed_tick_rects(&scene, "y.t");
+    assert_eq!(displayed_values.len(), dumped_values);
+    assert_horizontal_tick_clearance(&displayed_values);
+    assert!(box_of(&scene, "p0.b11").is_ok());
+    assert!(scene.items().iter().any(|group| {
+        group.owner == "p0.b11" && group.items.iter().any(|item| matches!(item, Item::Rect(_)))
+    }));
+    Ok(())
+}
+
+#[test]
+fn sparse_category_labels_all_remain_displayed() -> Result<(), String> {
+    let scene = scene_of("xychart\nx-axis [a, b]\nbar [1, 2]\n", Profile::Vector)?;
+    assert_eq!(displayed_tick_rects(&scene, "x.t").len(), 2);
     Ok(())
 }
 

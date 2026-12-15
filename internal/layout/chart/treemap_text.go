@@ -7,6 +7,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/measure"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
+	"github.com/gosuda/elegant-mermaid/internal/syntax"
 )
 
 const treemapEllipsis = "..."
@@ -27,7 +28,6 @@ type treemapLabel struct {
 	size            int32
 	align           scene.Align
 	role            scene.TextRole
-	style           string
 	italic          bool
 	ok              bool
 }
@@ -142,12 +142,12 @@ func (p *treemapPlan) put(l *treemapLabel, shown string, r rect, s treemapStyle)
 func (p *treemapPlan) placeAll() error {
 	for k := range p.labels {
 		l := &p.labels[k]
-		l.align, l.role, l.style = scene.AlignMiddle, scene.TextRoleLabel, "text"
+		l.align, l.role = scene.AlignMiddle, scene.TextRoleLabel
 		switch l.kind {
 		case treemapTitle:
 			l.role = scene.TextRoleTitle
 		case treemapValue:
-			l.role, l.style = scene.TextRoleBody, "text-muted"
+			l.role = scene.TextRoleBody
 		}
 	}
 	if p.title != "" {
@@ -169,7 +169,7 @@ func (p *treemapPlan) placeAll() error {
 
 func (p *treemapPlan) placeTitle(l *treemapLabel) error {
 	s := treemapStyle{measure.RoleTitle, int64(measure.RoleTitle.SizePx())}
-	shown, w, ok, err := p.fit(l.text, p.c.width, s)
+	shown, w, ok, err := p.fit(syntax.PlainText(l.text), p.c.width, s)
 	if err != nil || !ok {
 		return err
 	}
@@ -214,7 +214,7 @@ func (p *treemapPlan) placeHeaderName(n *treemapNode, slot rect, s treemapStyle)
 		return nil
 	}
 	l := &p.labels[n.nameLabel]
-	shown, w, ok, err := p.fit(l.text, slot.w, s)
+	shown, w, ok, err := p.fit(syntax.PlainText(l.text), slot.w, s)
 	if err != nil || !ok {
 		return err
 	}
@@ -284,12 +284,13 @@ func (p *treemapPlan) fitLabelSize(name string, b leafBounds) (int64, error) {
 
 func (p *treemapPlan) placeLeafVector(n *treemapNode, b leafBounds) error {
 	l := &p.labels[n.nameLabel]
-	size, err := p.fitLabelSize(l.text, b)
+	text := syntax.PlainText(l.text)
+	size, err := p.fitLabelSize(text, b)
 	if err != nil {
 		return err
 	}
 	name := treemapStyle{measure.RoleLabel, size}
-	shown, w, ok, err := p.fit(l.text, b.availW, name)
+	shown, w, ok, err := p.fit(text, b.availW, name)
 	lh := p.lineHeight(measure.RoleLabel)
 	if err != nil || !ok || lh > b.r.h {
 		return err
@@ -322,7 +323,7 @@ func (p *treemapPlan) valueFits(n *treemapNode, b leafBounds, s treemapStyle, ro
 func (p *treemapPlan) placeLeafCell(n *treemapNode, b leafBounds) error {
 	name := treemapStyle{role: measure.RoleLabel}
 	l := &p.labels[n.nameLabel]
-	shown, w, ok, err := p.fit(l.text, b.availW, name)
+	shown, w, ok, err := p.fit(syntax.PlainText(l.text), b.availW, name)
 	if err != nil || !ok {
 		return err
 	}

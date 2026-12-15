@@ -138,9 +138,9 @@ func (r *resolver) trailingText(text syn.Text) {
 	}
 }
 
-func (r *resolver) labelText(id source.Span, text syn.Text) {
+func (r *resolver) labelText(id source.Span, text syn.Text, label string) {
 	r.trailingText(text)
-	if len(text.Tokens) > 0 && strings.TrimSpace(resolveLabel(text.String())) == "" {
+	if len(text.Tokens) > 0 && strings.TrimSpace(label) == "" {
 		r.model.EmptyLabels = append(r.model.EmptyLabels, id)
 	}
 }
@@ -187,10 +187,10 @@ func (r *resolver) nodeIndex(id string, at source.Span) int {
 	return len(r.model.Nodes) - 1
 }
 
-func declOf(sv *syn.StyledVertex) Decl {
+func declOf(sv *syn.StyledVertex, label string) Decl {
 	d := Decl{ID: sv.Vertex.ID.Span}
 	if sv.Vertex.Label {
-		d.Label, d.HasLabel = resolveLabel(sv.Vertex.Text.String()), true
+		d.Label, d.HasLabel = label, true
 	}
 	return d
 }
@@ -199,8 +199,10 @@ func (r *resolver) styledVertex(sv *syn.StyledVertex) string {
 	if span, found := unquotedAt(&sv.Vertex); found {
 		r.model.UnquotedAtSpans = append(r.model.UnquotedAtSpans, span)
 	}
+	label := ""
 	if sv.Vertex.Label {
-		r.labelText(sv.Vertex.ID.Span, sv.Vertex.Text)
+		label = resolveLabel(sv.Vertex.Text.String())
+		r.labelText(sv.Vertex.ID.Span, sv.Vertex.Text, label)
 	}
 	id := sv.Vertex.ID.String()
 	if slices.Contains(r.scope, id) {
@@ -211,9 +213,9 @@ func (r *resolver) styledVertex(sv *syn.StyledVertex) string {
 	}
 	node := &r.model.Nodes[r.nodeIndex(id, sv.Vertex.ID.Span)]
 	node.Span = sv.Span
-	node.Decls = append(node.Decls, declOf(sv))
+	node.Decls = append(node.Decls, declOf(sv, label))
 	if sv.Vertex.Label {
-		node.Label = resolveLabel(sv.Vertex.Text.String())
+		node.Label = label
 		node.LabelKind = labelKindOf(sv.Vertex.Text.Kind)
 		node.Shape = sv.Vertex.Shape
 	}

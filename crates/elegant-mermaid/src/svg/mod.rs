@@ -100,9 +100,9 @@ pub fn write(out: &mut String, scene: &Scene, opts: &Options<'_>) -> Result<(), 
         r.theme.colour(Token::Background)
     } else {
         Colour::parse_hex(opts.background)?
-    }
-    .hex();
-    let body = group_body(&mut r, scene, opts)?;
+    };
+    let body = group_body(&mut r, scene, opts, bg)?;
+    let bg = bg.hex();
     let w = geometry::number(i64::from(scene.canvas().w));
     let h = geometry::number(i64::from(scene.canvas().h));
     let mut result = header(opts, &w, &h);
@@ -122,6 +122,7 @@ fn group_body(
     renderer: &mut Renderer,
     scene: &Scene,
     opts: &Options<'_>,
+    bg: Colour,
 ) -> Result<String, ConfigError> {
     let mut body = String::new();
     let mut links = BTreeMap::new();
@@ -144,6 +145,9 @@ fn group_body(
             i
         ));
         for p in &g.items {
+            if let Some(rect) = renderer.theme.tint_plate(g, p, bg) {
+                body.push_str(&renderer.primitive(&rect, index)?);
+            }
             body.push_str(&renderer.primitive(p, index)?);
             index += 1;
         }
@@ -311,7 +315,7 @@ impl Renderer {
                 TextChoice::Plate => return Err(invalid("text-on-series requires plate")),
             }
         } else {
-            r.fill
+            self.theme.fill_token(r, n)
         };
         let mut s = format!(".emd-s-{key}{{fill:{}", self.colour(fill, n, Paint::Fill)?);
         if r.class == 0 {

@@ -97,7 +97,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
 - lean-reference-39: `label(k)` MUST call `draw(0, 15)` to get `w` and MUST return `WORDS[w]` followed by the decimal `k`, with no space, where `k` is the 0-based index of the element in its file, so a label holds only ASCII letters and digits. [just go-check]
 - lean-reference-40: Each file MUST use LF line endings, ASCII only, and one final LF, with no blank line, no tab, and no trailing space, each statement on one line, and at most 30 nodes or items. [just lean-parity]
 - lean-reference-41: A file of the `layered` family MUST draw `n = draw(2, 30)`, then `L_i = label(i)` for `i` from 0 to `n - 1`, then `e = draw(1, n)`, then for `j` from 0 to `e - 1`, `a_j = draw(0, n - 2)` and `b_j = draw(a_j + 1, n - 1)`. Its lines MUST be `flowchart TD`, then `n{i}[{L_i}]` for each `i`, then `n{a_j} --> n{b_j}` for each `j`. Every edge MUST run from a lower index to a higher one, so the graph MUST hold no cycle, self-loop, subgraph, or edge label, and a repeated edge MUST be kept. [just lean-parity]
-- lean-reference-42: The example below MUST show the shape of the `layered` family, not the output of case 0. [just go-check]
+- lean-reference-42: Each example in this section MUST illustrate its diagram family. It does not specify the output of case 0. [just go-check]
 
     ```
     flowchart TD
@@ -109,7 +109,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     ```
 
 - lean-reference-43: A file of the `sequence` family MUST draw `a = draw(2, 8)`, then `m = draw(1, 20)`, then for `k` from 0 to `m - 1`: `f = draw(0, a - 1)`, `d = draw(1, a - 1)`, `t = floor_mod(f + d, a)`, `x = draw(0, 3)`, and `T_k = label(k)`, where the arrow is `->>` for `x` 0, `-->>` for 1, `->` for 2, and `-->` for 3. [just go-check]
-- lean-reference-44: The lines of a `sequence` file MUST be `sequenceDiagram`, then `participant n{i}` for `i` from 0 to `a - 1`, then `n{f}{arrow}n{t}: {T_k}` for each `k`. `t` MUST never equal `f`, because `d` is between 1 and `a - 1`. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-44: The lines of a `sequence` file MUST be `sequenceDiagram`, then `participant n{i}` for `i` from 0 to `a - 1`, then `n{f}{arrow}n{t}: {T_k}` for each `k`. `t` MUST never equal `f`, because `d` is between 1 and `a - 1`. [just lean-parity]
 
     ```
     sequenceDiagram
@@ -121,7 +121,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     ```
 
 - lean-reference-45: A file of the `grid` family MUST draw `c = draw(1, 4)`, then `n = draw(2, 30)`, then for `i` from 0 to `n - 1` the pair `L_i = label(i)` and `s_i = draw(1, 2)`, then `e = draw(0, n - 1)`, then for `j` from 0 to `e - 1`, `a_j = draw(0, n - 1)`, `d_j = draw(1, n - 1)`, and `b_j = floor_mod(a_j + d_j, n)`. [just go-check]
-- lean-reference-46: The lines of a `grid` file MUST be `block-beta`, then `columns {c}`, then `n{i}["{L_i}"]:{s_i}` for each `i`, then `n{a_j} --> n{b_j}` for each `j`. No edge line MUST follow when `e` is 0. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-46: The lines of a `grid` file MUST be `block-beta`, then `columns {c}`, then `n{i}["{L_i}"]:{s_i}` for each `i`, then `n{a_j} --> n{b_j}` for each `j`. No edge line MUST follow when `e` is 0. [just lean-parity]
 
     ```
     block-beta
@@ -132,7 +132,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     ```
 
 - lean-reference-47: A file of the `tree` family MUST draw `n = draw(2, 30)`, then `L_i = label(i)` for `i` from 0 to `n - 1`, then `p_i = draw(0, i - 1)` for `i` from 1 to `n - 1`, where node 0 is the root and `p_i` is the parent of node `i`. [just go-check]
-- lean-reference-48: The lines of a `tree` file MUST be `mindmap`, then every node in depth-first preorder, visiting the children of each node in increasing index. A node at depth `d` MUST be written as `2 + 2 * d` spaces followed by `L_i`, where the root has depth 0. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-48: The lines of a `tree` file MUST be `mindmap`, then every node in depth-first preorder, visiting the children of each node in increasing index. A node at depth `d` MUST be written as `2 + 2 * d` spaces followed by `L_i`, where the root has depth 0. [just lean-parity]
 
     ```
     mindmap
@@ -148,7 +148,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
 - lean-reference-52: For `r` equal to 5, the action MUST be: when the list holds fewer than 4 branches and `head(current)` is set, draw `w = draw(0, 15)`, name the new branch `WORDS[w]` followed by the number of branches in the list, append it with head `head(current)`, make it `current`, and emit `branch {name}`. Otherwise the action MUST be a commit. [just go-check]
 - lean-reference-53: For `r` equal to 6, the action MUST be: let `others` be the branches other than `current` in list order. When `others` is not empty, draw `j = draw(0, len(others) - 1)`, make `others[j]` `current`, and emit `checkout {name}`. Otherwise commit. [just go-check]
 - lean-reference-54: For `r` from 7 to 9, the action MUST be: let `eligible` be the branches `B` other than `current`, in list order, where `head(B)` is set, `head(current)` is set, `head(B)` differs from `head(current)`, and the branch of `head(current)` is not `B`. When `eligible` is not empty, draw `j = draw(0, len(eligible) - 1)`, emit `merge {name}` for `B = eligible[j]`, and add a commit to `current`. Otherwise commit. [just go-check]
-- lean-reference-55: The lines of a `lanes` file MUST be `gitGraph`, then one line per action, in order. Mermaid's `branch` MUST make the new branch current. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-55: The lines of a `lanes` file MUST be `gitGraph`, then one line per action, in order. Mermaid's `branch` MUST make the new branch current. [just lean-parity]
 
     ```
     gitGraph
@@ -160,7 +160,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     ```
 
 - lean-reference-56: A file of the `chart` family MUST draw `n = draw(2, 12)`, then `L_i = label(i)` for `i` from 0 to `n - 1`, then `v_i = draw(0, 100)` for each `i`, then `u_i = draw(0, 100)` for each `i`. [just go-check]
-- lean-reference-57: The lines of a `chart` file MUST be `xychart-beta`, `x-axis [L_0, L_1, ..., L_{n-1}]`, `y-axis 0 --> 100`, `bar [v_0, ..., v_{n-1}]`, and `line [u_0, ..., u_{n-1}]`, with items separated by a comma and one space. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-57: The lines of a `chart` file MUST be `xychart-beta`, `x-axis [L_0, L_1, ..., L_{n-1}]`, `y-axis 0 --> 100`, `bar [v_0, ..., v_{n-1}]`, and `line [u_0, ..., u_{n-1}]`, with items separated by a comma and one space. [just lean-parity]
 
     ```
     xychart-beta
@@ -173,7 +173,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
 - lean-reference-58: A file of the `railroad` family MUST draw `R = draw(1, 3)`, then for `i` from 0 to `R - 1` a value `k = draw(0, 7)` followed by the body that the rules below fix. [just go-check]
 - lean-reference-59: For `k` from 0 to 2 the body MUST be one leaf of kind `k`, for `k` equal to 3 or 4 it MUST be a `sequence` for 3 or a `choice` for 4 with `c = draw(2, 3)` leaf children, and for `k` from 5 to 7 it MUST be `optional` for 5, `oneOrMore` for 6, or `zeroOrMore` for 7 with one leaf child. [just go-check]
 - lean-reference-60: A leaf child MUST first draw its kind `q = draw(0, 2)`, then its payload: `terminal('{WORDS[draw(0, 15)]}')` for kind 0, `nonterminal('r{draw(0, R - 1)}')` for kind 1, and `special('{WORDS[draw(0, 15)]}')` for kind 2, where railroad words carry no index. [just go-check]
-- lean-reference-61: The lines of a `railroad` file MUST be `railroad-beta`, then `r{i} = {body} ;` for each `i`. Each body MUST hold at most 4 nodes, and a file MUST hold at most 12. The example below MUST show the shape of the family, not the output of case 0. [just lean-parity]
+- lean-reference-61: The lines of a `railroad` file MUST be `railroad-beta`, then `r{i} = {body} ;` for each `i`. Each body MUST hold at most 4 nodes, and a file MUST hold at most 12. [just lean-parity]
 
     ```
     railroad-beta

@@ -82,7 +82,7 @@ NUMBER_PIE = FLOAT_PIE | INT_PIE ;
 
 ## Semantic resolution
 
-- pie-18: Resolution MUST initialise `ShowData` to false and MUST set it to true only when the header contains `showData`; this flag MUST request a legend value after each label in the form `LABEL [VALUE]`. [just parity]
+- pie-18: Resolution MUST initialise `ShowData` to false and MUST set it to true only when the header contains `showData`; this flag MUST request a legend value after each label in the form `LABEL [VALUE]`. For a percent label marked by `charts-86` in `spec/layout/charts.md`, the legend text MUST append ` (N%)` after any `[VALUE]` suffix, where N is the half-up rounded percent; zero values and zero rounded percents MUST NOT receive the suffix. [just parity]
 - pie-19: Each quoted label MUST lose only its surrounding quote pair during token conversion; label whitespace MUST NOT be trimmed by the unused `PIE_SECTION_LABEL` converter, because the grammar uses `STRING`. [just oracle]
 - pie-20: Label resolution MUST apply the shared entity rule of `spec/preprocessing.md` without changing source text or spans. [just parity]
 - pie-21: Resolution MUST inspect every section in declaration order and MUST reject a mathematically negative value with `pie/negative-value` before duplicate-label elimination; `-0` and negative decimal zero MUST be accepted as zero. [just oracle]

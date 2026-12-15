@@ -2,10 +2,10 @@
 <title id='title'>Mermaid pie diagram</title>
 <style>
 .emd-bg{fill:#fcfcfd}
-.emd-s-series-0{fill:#a6cee3;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-series-1{fill:#1f78b4;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-series-2{fill:#b2df8a;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
-.emd-s-series-3{fill:#33a02c;stroke:#80838d;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-0{fill:#a6cee3;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-1{fill:#1f78b4;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-2{fill:#b2df8a;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
+.emd-s-series-3{fill:#33a02c;stroke:#0d74ce;stroke-linecap:round;stroke-linejoin:round}
 .emd-s-plate{fill:#fcfcfd;stroke:none}
 .emd-s-text{fill:#1c2024}
 .emd-t-title{font-weight:600}

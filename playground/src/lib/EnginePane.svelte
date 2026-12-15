@@ -1,6 +1,9 @@
 <script lang="ts">
+import DiagramDetail from './DiagramDetail.svelte';
 import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
+import TreemapPreview from './TreemapPreview.svelte';
+import { treemapItems } from './treemap';
 import { type EngineView, failureText, paneContent, progressText, type TabSpec } from './view';
 
 interface Props {
@@ -9,21 +12,53 @@ interface Props {
   snapshot: EngineSnapshot;
   view: EngineView;
   latest: number;
+  currentInput: boolean;
   svgUrl: string | null;
   heading: boolean;
   emptyMessage: string | null;
   onretry: () => void;
 }
 
-let { engine, tab, snapshot, view, latest, svgUrl, heading, emptyMessage, onretry }: Props = $props();
+let { engine, tab, snapshot, view, latest, currentInput, svgUrl, heading, emptyMessage, onretry }: Props = $props();
 
 const name = $derived(ENGINE_NAME[engine]);
 const content = $derived(paneContent(view, tab.op, latest));
+const detailSlot = $derived(
+  currentInput &&
+    tab.id === 'svg' &&
+    snapshot.state === 'ready' &&
+    emptyMessage === null &&
+    !content.stale &&
+    content.slot?.revision === latest &&
+    content.slot.output !== ''
+    ? content.slot
+    : null,
+);
+const items = $derived(detailSlot ? treemapItems(view, latest) : []);
+let controls = $state<HTMLDivElement>();
+
+$effect.pre(() => {
+  if (detailSlot || !controls) return;
+  const reader = controls.querySelector<HTMLDialogElement>('dialog[open]');
+  if (!reader && !controls.contains(document.activeElement)) return;
+  const tabId = controls.closest('[role="tabpanel"]')?.getAttribute('aria-labelledby');
+  reader?.close();
+  if (tabId) document.getElementById(tabId)?.focus();
+});
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
-  {#if heading}
-    <h3>{name}</h3>
+  {#if heading || (detailSlot && svgUrl)}
+    <div class="controls" bind:this={controls}>
+      {#if heading}
+        <h3>{name}</h3>
+      {/if}
+      {#if detailSlot && svgUrl}
+        {#key detailSlot.revision}
+          <DiagramDetail {name} src={svgUrl} revision={detailSlot.revision} />
+        {/key}
+      {/if}
+    </div>
   {/if}
 
   {#if snapshot.state === 'loading'}
@@ -48,15 +83,22 @@ const content = $derived(paneContent(view, tab.op, latest));
     {#if content.stale && content.slot !== null}
       <p class="stale"><strong>Showing the last valid revision</strong> <span>Revision {content.slot.revision} (stale)</span></p>
     {:else if content.invalid}
-      <p class="note">No valid output yet. Fix the diagnostics.</p>
+      <p class="note">No output yet. Fix the errors in the source editor.</p>
     {/if}
 
     {#if content.slot !== null}
       {#if tab.id === 'svg'}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="scroll" role="group" tabindex="0" aria-label="{name} SVG output">
+        <div class="scroll" class:inspectable={items.length > 0} role="group" tabindex="0" aria-label="{name} SVG output">
           {#if svgUrl !== null}
-            <img src={svgUrl} alt="{name} SVG for revision {content.slot.revision}" />
+            {@const alt = `${name} SVG for revision ${content.slot.revision}`}
+            {#if items.length > 0}
+              {#key content.slot.revision}
+                <TreemapPreview src={svgUrl} {alt} {items} />
+              {/key}
+            {:else}
+              <img src={svgUrl} {alt} />
+            {/if}
           {/if}
         </div>
       {:else}
@@ -76,11 +118,16 @@ const content = $derived(paneContent(view, tab.op, latest));
     max-width: 100%;
   }
 
+  .controls,
   .loading {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
+  }
+
+  .loading {
+    font-variant-numeric: tabular-nums;
   }
 
   .failure {
@@ -90,7 +137,7 @@ const content = $derived(paneContent(view, tab.op, latest));
     gap: var(--sp-2);
     padding: var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
-    border-left: var(--sp-1) solid var(--emd-error);
+    border-inline-start: var(--sp-1) solid var(--emd-error);
     border-radius: var(--radius);
     background: var(--emd-surface);
   }
@@ -101,7 +148,7 @@ const content = $derived(paneContent(view, tab.op, latest));
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     border: var(--stroke) solid var(--emd-border);
-    border-left: var(--sp-1) solid var(--emd-warning);
+    border-inline-start: var(--sp-1) solid var(--emd-warning);
     border-radius: var(--radius);
     background: var(--emd-surface);
   }
@@ -113,6 +160,11 @@ const content = $derived(paneContent(view, tab.op, latest));
     background: var(--emd-surface);
   }
 
+  h3, pre {
+    font-size: 0.875rem;
+    line-height: 1.42857;
+  }
+
   .scroll {
     min-width: 0;
     max-width: 100%;
@@ -122,6 +174,10 @@ const content = $derived(paneContent(view, tab.op, latest));
     border: var(--stroke) solid var(--emd-border);
     border-radius: var(--radius);
     background: var(--emd-surface);
+  }
+
+  .inspectable {
+    max-height: none;
   }
 
   img {

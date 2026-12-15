@@ -68,8 +68,42 @@ func (p *sankeyPlan) dumpLinks(d *scene.Dump) error {
 	return nil
 }
 
+func (p *sankeyPlan) labelGuides() ([]scene.Primitive, error) {
+	var guides []scene.Primitive
+	for i, label := range p.places {
+		if p.texts[i] == nil {
+			continue
+		}
+		node := p.nodes[i]
+		face, tip := node.x+node.w, label.x-p.c.labelGap
+		if p.aligns[i] == scene.AlignEnd {
+			face, tip = node.x, label.x+label.w+p.c.labelGap
+		}
+		if face == tip {
+			continue
+		}
+		from, err := pointOf(face, node.y+node.h/2)
+		if err != nil {
+			return nil, err
+		}
+		to, err := pointOf(tip, label.y+label.h/2)
+		if err != nil {
+			return nil, err
+		}
+		guides = append(guides, &scene.Polyline{Shape: scene.Shape{Style: "rule"}, Points: []geom.Point{from, to}})
+	}
+	return guides, nil
+}
+
 func (p *sankeyPlan) groups() ([]*scene.Group, error) {
-	groups := make([]*scene.Group, 0, len(p.flow.links)+len(p.nodes))
+	groups := make([]*scene.Group, 0, len(p.flow.links)+len(p.nodes)+1)
+	guides, err := p.labelGuides()
+	if err != nil {
+		return nil, err
+	}
+	if len(guides) > 0 {
+		groups = append(groups, &scene.Group{Role: scene.GroupRoleDecor, Items: guides})
+	}
 	for i, l := range p.flow.links {
 		path, err := p.linkPath(l)
 		if err != nil {
@@ -104,8 +138,31 @@ func (p *sankeyPlan) linkPath(l flowLink) (*scene.Path, error) {
 	}
 	mid := int32(geom.FloorDiv(int64(from.X)+int64(to.X), 2))
 	shape := scene.Shape{Style: "series-flow", Series: uint8(l.source % seriesCount), Width: scene.Width{Kind: scene.WidthUnits, Units: width}}
-	curve := &scene.CubicTo{C1: geom.Point{X: mid, Y: from.Y}, C2: geom.Point{X: mid, Y: to.Y}, P: to}
-	return &scene.Path{Shape: shape, Commands: []scene.Command{&scene.MoveTo{P: from}, curve}}, nil
+	half := geom.FloorDiv(l.width, 2)
+	start := p.nodes[l.source]
+	topFrom, err := pointOf(start.x+start.w, l.y0-half)
+	if err != nil {
+		return nil, err
+	}
+	bottomFrom, err := pointOf(start.x+start.w, l.y0-half+l.width)
+	if err != nil {
+		return nil, err
+	}
+	topTo, err := pointOf(p.nodes[l.target].x, l.y1-half)
+	if err != nil {
+		return nil, err
+	}
+	bottomTo, err := pointOf(p.nodes[l.target].x, l.y1-half+l.width)
+	if err != nil {
+		return nil, err
+	}
+	return &scene.Path{Shape: shape, Commands: []scene.Command{
+		&scene.MoveTo{P: topFrom},
+		&scene.CubicTo{C1: geom.Point{X: mid, Y: topFrom.Y}, C2: geom.Point{X: mid, Y: topTo.Y}, P: topTo},
+		&scene.LineTo{P: bottomTo},
+		&scene.CubicTo{C1: geom.Point{X: mid, Y: bottomTo.Y}, C2: geom.Point{X: mid, Y: bottomFrom.Y}, P: bottomFrom},
+		&scene.ClosePath{},
+	}}, nil
 }
 
 func (p *sankeyPlan) textItem(i int) (*scene.Text, error) {
