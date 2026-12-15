@@ -16,7 +16,7 @@ type FileDiagnostics struct {
 }
 
 func AppendDocument(dst []byte, files []FileDiagnostics) []byte {
-	ordered := orderedFiles(files)
+	ordered := OrderedFiles(files)
 	var sum summary
 	dst = append(dst, `{"version":1,"files":[`...)
 	for i := range ordered {
@@ -87,7 +87,7 @@ func appendKind(dst []byte, kind string) []byte {
 	return AppendString(dst, kind)
 }
 
-func orderedFiles(files []FileDiagnostics) []FileDiagnostics {
+func OrderedFiles(files []FileDiagnostics) []FileDiagnostics {
 	out := make([]FileDiagnostics, len(files))
 	for i := range files {
 		out[i] = files[i]
