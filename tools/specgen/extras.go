@@ -36,9 +36,7 @@ func buildExtras(in *inputs) ([]outFile, error) {
 	}
 	files := []outFile{tokens, palette, fold}
 	if readme != nil {
-		for _, path := range []string{"README.md", "crates/elegant-mermaid/README.md", "crates/elegant-mermaid-cli/README.md"} {
-			files = append(files, outFile{path: path, content: readme})
-		}
+		files = append(files, outFile{path: "README.md", content: readme})
 	}
 	if samples != nil {
 		files = append(files, outFile{path: "playground/src/lib/samples.json", content: samples})

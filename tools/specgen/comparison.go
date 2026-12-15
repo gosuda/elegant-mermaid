@@ -47,8 +47,8 @@ func replaceComparisonREADME(root string, files []outFile, examples []example) (
 		return files, nil
 	}
 	text := string(files[index].content)
-	_, rest, start := strings.Cut(text, comparisonStartMarker)
-	_, _, end := strings.Cut(rest, comparisonEndMarker)
+	head, rest, start := strings.Cut(text, comparisonStartMarker)
+	_, tail, end := strings.Cut(rest, comparisonEndMarker)
 	if start != end {
 		return nil, errors.New("README.md must contain both comparison markers or neither")
 	}
@@ -64,7 +64,8 @@ func replaceComparisonREADME(root string, files []outFile, examples []example) (
 		return nil, fmt.Errorf("docs/examples/versus/measurements.json: %w", err)
 	}
 	block := comparisonMarkdown(report, examples)
-	return files, replaceREADMESections(files, comparisonStartMarker, comparisonEndMarker, block)
+	files[index].content = []byte(head + block + tail)
+	return files, nil
 }
 
 func comparisonMarkdown(report comparisonReport, examples []example) string {
