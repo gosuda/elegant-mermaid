@@ -1,4 +1,3 @@
-import { checkOperation, fixOperation, lintOperation, type Runner, renderOperation, versionOperation } from './core.js';
 import { MainEngine, WorkerEngine } from './engine.js';
 import type {
   CheckResult,
@@ -60,7 +59,7 @@ function start(options: InitOptions | undefined): Promise<WorkerEngine | MainEng
   return engine;
 }
 
-async function runner(): Promise<Runner> {
+async function sharedEngine(): Promise<MainEngine | WorkerEngine> {
   return start(undefined);
 }
 
@@ -81,25 +80,25 @@ export function render(source: string, options?: SvgRenderOptions): Promise<SvgR
 export function render(source: string, options: TextRenderOptions): Promise<TextResult>;
 export function render(source: string, options?: RenderOptions): Promise<RenderResult>;
 export async function render(source: string, options?: RenderOptions): Promise<RenderResult> {
-  return (await runner()).run(renderOperation(options), source);
+  return (await sharedEngine()).render(source, options);
 }
 
 /** Returns the diagnostics of `emd check`. */
 export async function check(source: string): Promise<CheckResult> {
-  return (await runner()).run(checkOperation, source);
+  return (await sharedEngine()).check(source);
 }
 
 /** Returns the diagnostics of `emd lint` under the `lint` object of an `emd.json` file. */
 export async function lint(source: string, config?: LintConfig): Promise<CheckResult> {
-  return (await runner()).run(lintOperation(config), source);
+  return (await sharedEngine()).lint(source, config);
 }
 
 /** Applies the safe fixes, and the unsafe fixes too with `unsafe: true`, as `emd lint --fix`. */
 export async function fix(source: string, options?: FixOptions): Promise<FixResult> {
-  return (await runner()).run(fixOperation(options), source);
+  return (await sharedEngine()).fix(source, options);
 }
 
 /** Returns the engine version, such as `emd 0.1.0`. */
 export async function version(): Promise<string> {
-  return (await runner()).run(versionOperation, '');
+  return (await sharedEngine()).version();
 }

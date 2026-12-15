@@ -5,7 +5,6 @@ import {
   fixOperation,
   lintOperation,
   type Operation,
-  type Runner,
   renderOperation,
   versionOperation,
 } from './core.js';
@@ -25,7 +24,7 @@ import type {
   TextResult,
 } from './types.js';
 
-export class MainEngine implements SyncEngine, Runner {
+export class MainEngine implements SyncEngine {
   readonly #bindings: Bindings;
 
   private constructor(bindings: Bindings) {
@@ -88,7 +87,7 @@ function spawn(url: URL): Spawned {
   return { worker: new Worker(wrapper, options), wrapper };
 }
 
-export class WorkerEngine implements Engine, Runner {
+export class WorkerEngine implements Engine {
   readonly #worker: Worker;
   readonly #pending = new Map<number, Pending>();
   #next = 1;
