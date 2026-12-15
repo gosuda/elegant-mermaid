@@ -1,5 +1,5 @@
 use crate::error::{ReplayError, UsageError, ViewError};
-use crate::termgfx;
+use crate::termgfx::{self, Mode};
 use crate::tui::{
     frame::frame,
     scheduler::{self, Command, Event, SchedulerState},
@@ -802,12 +802,11 @@ fn probe(viewer: &mut Viewer, requested: &str, environment: &Environment) -> Res
     let capability = replies.capability();
     viewer.state.cell_w = capability.cell_w as usize;
     viewer.state.cell_h = capability.cell_h as usize;
-    let selected = if requested == "auto" {
-        termgfx::probe::choose(&env, &replies).name()
+    viewer.state.mode = if requested == "auto" {
+        termgfx::probe::choose(&env, &replies)
     } else {
-        requested
+        Mode::parse(requested).ok_or(ViewError::GraphicsMode)?
     };
-    viewer.state.mode = Mode::parse(selected).ok_or(ViewError::GraphicsMode)?;
     viewer.state.fit = viewer.state.mode.is_pixel();
     Ok(())
 }

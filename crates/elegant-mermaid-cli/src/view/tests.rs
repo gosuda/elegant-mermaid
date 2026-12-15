@@ -1,4 +1,5 @@
 use super::*;
+use crate::termgfx::Mode;
 
 #[test]
 fn replay_revisions_continue_past_model_bound() {

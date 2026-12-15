@@ -10,8 +10,9 @@ pub const ESC: u8 = 0x1B;
 pub const BEL: u8 = 0x07;
 pub const ST: [u8; 2] = [ESC, b'\\'];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    #[default]
     Cells,
     Kitty,
     Iterm,
@@ -25,6 +26,29 @@ impl Mode {
             Self::Kitty => "kitty",
             Self::Iterm => "iterm",
             Self::Sixel => "sixel",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "cells" => Some(Self::Cells),
+            "kitty" => Some(Self::Kitty),
+            "iterm" => Some(Self::Iterm),
+            "sixel" => Some(Self::Sixel),
+            _ => None,
+        }
+    }
+
+    pub fn is_pixel(self) -> bool {
+        !matches!(self, Self::Cells)
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Cells => Self::Kitty,
+            Self::Kitty => Self::Iterm,
+            Self::Iterm => Self::Sixel,
+            Self::Sixel => Self::Cells,
         }
     }
 }

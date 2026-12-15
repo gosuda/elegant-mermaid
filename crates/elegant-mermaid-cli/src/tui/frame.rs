@@ -1,4 +1,5 @@
-use crate::tui::state::{EMPTY_MESSAGE, Mode, Panel, ViewState};
+use crate::termgfx::Mode;
+use crate::tui::state::{EMPTY_MESSAGE, Panel, ViewState};
 
 pub const KEY_ROW: &str = "? help  q quit  d diagnostics  arrows/hjkl pan  0 fit";
 
@@ -216,7 +217,8 @@ fn shortened_path(state: &ViewState, rest: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{frame, scalar_len, wrap_words};
-    use crate::tui::state::{EMPTY_MESSAGE, Mode, Panel, ViewState};
+    use crate::termgfx::Mode;
+    use crate::tui::state::{EMPTY_MESSAGE, Panel, ViewState};
 
     const EMPTY_ROWS: [&str; 6] = [
         "Empty diagram: add a Mermaid header such",

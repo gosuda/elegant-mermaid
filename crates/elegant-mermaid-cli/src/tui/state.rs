@@ -1,3 +1,5 @@
+use crate::termgfx::Mode;
+
 pub const DEFAULT_THEME: &str = "elegant-light";
 pub const BUILTIN_THEMES: [&str; 9] = [
     "elegant-light",
@@ -20,49 +22,6 @@ pub const EMPTY_MESSAGE: &str =
     "Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes";
 pub const UNKNOWN_KIND_CODE: &str = "common/unknown-diagram-kind";
 pub const EMPTY_SOURCE_CODE: &str = "common/empty-source";
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mode {
-    #[default]
-    Cells,
-    Kitty,
-    Iterm,
-    Sixel,
-}
-
-impl Mode {
-    pub fn name(self) -> &'static str {
-        match self {
-            Mode::Cells => "cells",
-            Mode::Kitty => "kitty",
-            Mode::Iterm => "iterm",
-            Mode::Sixel => "sixel",
-        }
-    }
-
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "cells" => Some(Mode::Cells),
-            "kitty" => Some(Mode::Kitty),
-            "iterm" => Some(Mode::Iterm),
-            "sixel" => Some(Mode::Sixel),
-            _ => None,
-        }
-    }
-
-    pub fn is_pixel(self) -> bool {
-        !matches!(self, Mode::Cells)
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Mode::Cells => Mode::Kitty,
-            Mode::Kitty => Mode::Iterm,
-            Mode::Iterm => Mode::Sixel,
-            Mode::Sixel => Mode::Cells,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Charset {

@@ -1,8 +1,9 @@
 use super::{
-    Charset, DEFAULT_THEME, EMPTY_SOURCE_CODE, FrameData, Key, KeyEffect, Mode, Options, PanDir,
-    Panel, RevisionResult, UNKNOWN_KIND_CODE, ViewState, clamp_zoom, fit_zoom, next_theme,
-    origin_offset, scaled_size,
+    Charset, DEFAULT_THEME, EMPTY_SOURCE_CODE, FrameData, Key, KeyEffect, Options, PanDir, Panel,
+    RevisionResult, UNKNOWN_KIND_CODE, ViewState, clamp_zoom, fit_zoom, next_theme, origin_offset,
+    scaled_size,
 };
+use crate::termgfx::Mode;
 
 fn pixel_state() -> ViewState {
     ViewState {
