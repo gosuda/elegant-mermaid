@@ -68,8 +68,42 @@ func (p *sankeyPlan) dumpLinks(d *scene.Dump) error {
 	return nil
 }
 
+func (p *sankeyPlan) labelGuides() ([]scene.Primitive, error) {
+	var guides []scene.Primitive
+	for i, label := range p.places {
+		if p.texts[i] == nil {
+			continue
+		}
+		node := p.nodes[i]
+		face, tip := node.x+node.w, label.x-p.c.labelGap
+		if p.aligns[i] == scene.AlignEnd {
+			face, tip = node.x, label.x+label.w+p.c.labelGap
+		}
+		if face == tip {
+			continue
+		}
+		from, err := pointOf(face, node.y+node.h/2)
+		if err != nil {
+			return nil, err
+		}
+		to, err := pointOf(tip, label.y+label.h/2)
+		if err != nil {
+			return nil, err
+		}
+		guides = append(guides, &scene.Polyline{Shape: scene.Shape{Style: "rule"}, Points: []geom.Point{from, to}})
+	}
+	return guides, nil
+}
+
 func (p *sankeyPlan) groups() ([]*scene.Group, error) {
-	groups := make([]*scene.Group, 0, len(p.flow.links)+len(p.nodes))
+	groups := make([]*scene.Group, 0, len(p.flow.links)+len(p.nodes)+1)
+	guides, err := p.labelGuides()
+	if err != nil {
+		return nil, err
+	}
+	if len(guides) > 0 {
+		groups = append(groups, &scene.Group{Role: scene.GroupRoleDecor, Items: guides})
+	}
 	for i, l := range p.flow.links {
 		path, err := p.linkPath(l)
 		if err != nil {

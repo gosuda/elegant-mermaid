@@ -168,7 +168,91 @@ func TestSankeyCorpusInvariants(t *testing.T) {
 		assertNonNegative(t, path, s)
 		assertColumnsSeparated(t, path, s)
 		assertLinkWidthsFit(t, path, s)
+		assertSankeyLabelsClear(t, path, s)
 		assertSankeyRibbons(t, s)
+	}
+}
+
+func TestSankeyCrowdedLabelsClearNodesAndKeepContent(t *testing.T) {
+	for _, tc := range []struct {
+		name, config, stage, amount, want string
+	}{
+		{"soft wrap", "width: 300", "Regional distribution network", "42", "Regional distribution network<br>42"},
+		{"hidden values", "width: 240\n    showValues: false", "Primary electricity supply", "42", "Primary electricity supply"},
+		{"reversed columns", "width: 1", "International transit", "42", "International transit<br>42"},
+		{"wide amount", "width: 114", "Escrow", "98765.43", "Escrow<br>98765.43"},
+		{"mixed scripts", "width: 172", "Tokyo &#26481;&#20140; transit", "42", "Tokyo 東京 transit<br>42"},
+		{"space with accent", "width: 134", "Cloud &#769;offset", "42", "Cloud \u0301offset<br>42"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "---\nconfig:\n  sankey:\n    " + tc.config + "\n---\nsankey\n" +
+				"Incoming," + tc.stage + "," + tc.amount + "\n" + tc.stage + ",Delivered," + tc.amount + "\n"
+			s := sankeyScene(t, source)
+			require.Len(t, s.Labels, 3)
+			assertNonNegative(t, tc.name, s)
+			assertSankeyLabelsClear(t, tc.name, s)
+			label := s.Labels[1]
+			require.Equal(t, tc.want, label.Text)
+			if _, value, shown := strings.Cut(tc.want, "<br>"); shown {
+				require.Equal(t, value, label.Lines[len(label.Lines)-1])
+			}
+			result, err := cells.Render(s, cells.Options{})
+			require.NoError(t, err)
+			require.Zero(t, result.RefusedClusters)
+		})
+	}
+}
+
+func TestSankeyNarrowLettersDoNotEraseABar(t *testing.T) {
+	s := sankeyScene(t, "---\nconfig:\n  sankey:\n    width: 610\n---\nsankey\nA,B,1\nB,iiiiiiiiiiiiiiiiii,1\niiiiiiiiiiiiiiiiii,D,0\nD,E,0\nE,MMMMMMMMMMMMMM,0\n")
+	out, err := cells.Render(s, cells.Options{})
+	require.NoError(t, err)
+	require.Zero(t, out.RefusedClusters)
+	require.Equal(t, 18, strings.Count(string(out.Text), "i"))
+	bar := sankeyBoxByID(s, "n1")
+	column := (bar.X + bar.W/2) / 512
+	for row := range strings.SplitSeq(string(out.Text), "\n") {
+		if strings.ContainsRune(row, 'i') {
+			require.NotEqual(t, 'i', []rune(row)[column], "narrow i glyphs erased the B bar")
+		}
+	}
+}
+
+func TestSankeyRestoresWholeNamesInOpenRows(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "corpus", "sankey", "mermaid", "sankey~0001.mmd"))
+	require.NoError(t, err)
+	s := sankeyScene(t, string(data))
+	assertSankeyLabelsClear(t, "energy", s)
+	texts := textContents(s)
+	for _, name := range []string{"Thermal generation", "Electricity grid", "Bio-conversion", "H2 conversion"} {
+		require.True(t, texts[name], "%s should fit beside its node without a word split", name)
+	}
+}
+
+func TestSankeyOutsideLabelsLeadBackToTheirNodes(t *testing.T) {
+	s := sankeyScene(t, "---\nconfig:\n  sankey:\n    width: 214\n---\nsankey\nReceipts,Escrow,98765.43\nEscrow,Transfer,98765.43\nTransfer,Settlement,98765.43\nSettlement,Payments,98765.43\n")
+	require.Len(t, s.Routes, 4)
+	require.Len(t, s.Labels, 5)
+	require.Equal(t, scene.GroupRoleDecor, s.Groups[0].Role)
+	guides := s.Groups[0].Items
+	require.Len(t, guides, len(s.Labels))
+	for i, label := range s.Labels {
+		node := sankeyBoxByID(s, label.Owner)
+		line, ok := guides[i].(*scene.Polyline)
+		require.True(t, ok, label.ID)
+		require.Len(t, line.Points, 2)
+		face, tip := line.Points[0], line.Points[1]
+		require.Equal(t, node.Y+node.H/2, face.Y)
+		require.Equal(t, label.Rect.Y+label.Rect.H/2, tip.Y)
+		if label.Rect.X > node.X {
+			require.Equal(t, node.X+node.W, face.X)
+			require.Greater(t, tip.X, face.X)
+			require.Less(t, tip.X, label.Rect.X)
+		} else {
+			require.Equal(t, node.X, face.X)
+			require.Less(t, tip.X, face.X)
+			require.Greater(t, tip.X, label.Rect.X+label.Rect.W)
+		}
 	}
 }
 
@@ -183,6 +267,36 @@ func assertNonNegative(t *testing.T, path string, s scene.Scene) {
 		require.GreaterOrEqual(t, l.Rect.Y, int32(0), path)
 		require.LessOrEqual(t, l.Rect.X+l.Rect.W, s.Canvas.W, path)
 		require.LessOrEqual(t, l.Rect.Y+l.Rect.H, s.Canvas.H, path)
+	}
+}
+
+func sankeyPositiveOverlap(a, b geom.Rect) bool {
+	return min(int64(a.X)+int64(a.W), int64(b.X)+int64(b.W)) > max(int64(a.X), int64(b.X)) &&
+		min(int64(a.Y)+int64(a.H), int64(b.Y)+int64(b.H)) > max(int64(a.Y), int64(b.Y))
+}
+
+func assertSankeyLabelsClear(t *testing.T, where string, s scene.Scene) {
+	t.Helper()
+	texts := textContents(s)
+	for i, label := range s.Labels {
+		for _, b := range s.Boxes {
+			require.False(t, sankeyPositiveOverlap(label.Rect, b.Rect), "%s label %s covers node %s", where, label.ID, b.ID)
+		}
+		for _, other := range s.Labels[:i] {
+			require.False(t, sankeyPositiveOverlap(label.Rect, other.Rect), "%s labels %s and %s overlap", where, label.ID, other.ID)
+		}
+		require.NotEmpty(t, label.Lines, "%s: %s", where, label.ID)
+		require.True(t, texts[strings.Join(label.Lines, "\n")], "%s: missing rendered label %s", where, label.ID)
+		remaining := label.Text
+		for _, line := range label.Lines {
+			rest, ok := strings.CutPrefix(remaining, line)
+			if !ok {
+				rest, ok = strings.CutPrefix(strings.TrimLeft(remaining, " "), line)
+			}
+			require.True(t, ok, "%s: unexpected line %q in %s", where, line, label.Text)
+			remaining = strings.TrimPrefix(rest, "<br>")
+		}
+		require.Empty(t, remaining, "%s: lost text in %s", where, label.ID)
 	}
 }
 
@@ -302,16 +416,14 @@ func TestSankeyCorpusRendersEveryLabel(t *testing.T) {
 	}
 }
 
-func TestSankeyEveryNodeHasASeriesAndLabel(t *testing.T) {
+func TestSankeyEveryNodeHasASeries(t *testing.T) {
 	for _, path := range sankeyFiles(t) {
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)
 		s := sankeyScene(t, string(data))
 		used := usedSeries(s)
-		texts := textContents(s)
-		for i, l := range s.Labels {
+		for i := range s.Boxes {
 			require.True(t, used[uint8(i%12)], "%s node %d has no series fill", path, i)
-			require.True(t, texts[strings.ReplaceAll(l.Text, "<br>", "\n")], "%s node %d has no label", path, i)
 		}
 	}
 }

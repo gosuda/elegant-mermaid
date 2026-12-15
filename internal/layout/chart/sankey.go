@@ -108,10 +108,14 @@ type sankeyText struct {
 	cells int64
 }
 
-func measureSankeyLabel(text, fontFamily string) (sankeyText, error) {
+func sankeyLineHeight() int64 {
+	return int64(measure.RoleLabel.LineHeightPx()) * sankeyUnitsPerPx
+}
+
+func measureSankeyLabel(text, fontFamily string, target int32) (sankeyText, error) {
 	role := measure.RoleLabel
 	metric := measure.Metric{Profile: measure.ProfileVector, SizePx: role.SizePx(), Weight: role.Weight(), FontFamily: fontFamily != ""}
-	lines, err := measure.Wrap(text, geom.I32Max, metric)
+	lines, err := measure.Wrap(text, target, metric)
 	if err != nil {
 		return sankeyText{}, err
 	}
@@ -124,8 +128,7 @@ func measureSankeyLabel(text, fontFamily string) (sankeyText, error) {
 		widest = max(widest, int64(l.Width))
 		cells = max(cells, int64(width)*cellColumnUnits)
 	}
-	lh := measure.RoundHalfUp(int64(role.SizePx())*sankeyUnitsPerPx*int64(role.LineHeightPx()), int64(role.SizePx()))
-	return sankeyText{lines: lines, w: widest, h: int64(len(lines)) * lh, cells: cells}, nil
+	return sankeyText{lines: lines, w: widest, h: int64(len(lines)) * sankeyLineHeight(), cells: cells}, nil
 }
 
 type sankeyPlan struct {
@@ -203,28 +206,141 @@ func (p *sankeyPlan) placeNodes() {
 	}
 }
 
-func (p *sankeyPlan) placeLabels() error {
+func (p *sankeyPlan) measureLabels() ([]int, int64, error) {
 	p.texts = make([]*sankeyText, len(p.nodes))
 	p.places = make([]rect, len(p.nodes))
 	p.aligns = make([]scene.Align, len(p.nodes))
-	var labelled []int
+	labelled := make([]int, 0, len(p.nodes))
+	var widest int64
 	for i, n := range p.s.Nodes {
 		if n.Label == "" {
 			continue
 		}
-		text, err := measureSankeyLabel(n.Label, p.fontFamily)
+		text, err := measureSankeyLabel(n.Label, p.fontFamily, geom.I32Max)
 		if err != nil {
-			return err
+			return nil, 0, err
 		}
+		widest = max(widest, text.w)
 		p.texts[i] = &text
-		p.places[i], p.aligns[i] = p.labelRect(p.nodes[i], text)
 		labelled = append(labelled, i)
 	}
-	p.separateLabels(labelled)
-	for _, i := range labelled {
-		p.width = max(p.width, p.places[i].x+p.places[i].w)
-		p.height = max(p.height, p.places[i].y+p.places[i].h)
+	return labelled, widest, nil
+}
+
+type sankeyWrap struct {
+	index   int
+	natural *sankeyText
+}
+
+func (p *sankeyPlan) placeLabels() error {
+	labelled, widest, err := p.measureLabels()
+	if err != nil {
+		return err
 	}
+	room := p.labelRoom()
+	var wrapped []sankeyWrap
+	for _, i := range labelled {
+		natural := p.texts[i]
+		if widest <= room {
+			p.places[i], p.aligns[i] = p.labelRect(p.nodes[i], *natural)
+			continue
+		}
+		if err := p.placeCrowdedLabel(i, room); err != nil {
+			return err
+		}
+		if len(p.texts[i].lines) > len(natural.lines) {
+			wrapped = append(wrapped, sankeyWrap{i, natural})
+		}
+	}
+	slices.SortStableFunc(labelled, func(a, b int) int { return cmp.Compare(p.places[a].y, p.places[b].y) })
+	if widest > room {
+		p.pullExteriorLabels(labelled)
+	}
+	p.separateLabels(labelled)
+	for _, row := range [...]int64{0, -1, 1} {
+		for _, label := range wrapped {
+			p.restoreNaturalLabel(label, row)
+		}
+	}
+	return nil
+}
+
+func (p *sankeyPlan) labelRoom() int64 {
+	var pitch int64
+	for _, node := range p.nodes {
+		if node.x > 0 && (pitch == 0 || node.x < pitch) {
+			pitch = node.x
+		}
+	}
+	return max(0, pitch-p.c.nodeWidth-2*p.c.labelGap)
+}
+
+func (p *sankeyPlan) wrapTarget(text *sankeyText, room int64) int64 {
+	budget := room + p.c.labelGap
+	if text.cells > budget {
+		room = min(room, budget*text.w/text.cells)
+	}
+	lines := text.lines
+	if len(lines) > 1 && showValues(p.m) && int64(lines[len(lines)-1].Width) > room {
+		return 0
+	}
+	return room
+}
+
+func (t sankeyText) fits(room, gap int64) bool {
+	return t.w <= room && t.cells <= room+gap
+}
+
+func (p *sankeyPlan) interiorText(i int, room int64) (*sankeyText, error) {
+	node, text := p.nodes[i], p.texts[i]
+	if node.x <= 0 || node.x+node.w >= p.c.width {
+		return nil, nil
+	}
+	if text.fits(room, p.c.labelGap) {
+		return text, nil
+	}
+	limit := p.wrapTarget(text, room)
+	if limit < sankeyLineHeight() {
+		return nil, nil
+	}
+	target, err := i32(limit)
+	if err != nil {
+		return nil, err
+	}
+	wrapped, err := measureSankeyLabel(p.s.Nodes[i].Label, p.fontFamily, target)
+	if err != nil {
+		return nil, err
+	}
+	if !wrapped.fits(room, p.c.labelGap) || wrapped.h > p.c.height {
+		return nil, nil
+	}
+	return &wrapped, nil
+}
+
+func (p *sankeyPlan) placeCrowdedLabel(i int, room int64) error {
+	candidate, err := p.interiorText(i, room)
+	if err != nil {
+		return err
+	}
+	node := p.nodes[i]
+	right := p.c.width <= node.w || 2*node.x+node.w >= p.c.width
+	left, start := node.x-p.c.labelGap, node.x+node.w+p.c.labelGap
+	var x, w int64
+	if candidate != nil {
+		p.texts[i] = candidate
+		w = candidate.w
+	} else {
+		clearance := p.c.labelGap + sankeyLineHeight()
+		left, start = -clearance, max(p.c.width, node.w)+clearance
+		w = max(p.texts[i].w, p.texts[i].cells)
+	}
+	if right {
+		x, p.aligns[i] = start, scene.AlignStart
+	} else {
+		x, p.aligns[i] = left-w, scene.AlignEnd
+	}
+	h := p.texts[i].h
+	p.places[i] = rect{x: x, y: p.labelY(node, h), w: w, h: h}
 	return nil
 }
 
@@ -264,7 +380,6 @@ func (p *sankeyPlan) normalizeCanvas() error {
 }
 
 func (p *sankeyPlan) separateLabels(labelled []int) {
-	slices.SortStableFunc(labelled, func(a, b int) int { return cmp.Compare(p.places[a].y, p.places[b].y) })
 	for k, i := range labelled {
 		for moved := true; moved; {
 			moved = false
@@ -278,23 +393,97 @@ func (p *sankeyPlan) separateLabels(labelled []int) {
 	}
 }
 
-func (p *sankeyPlan) reach(i int) rect {
-	place := p.places[i]
-	width := max(place.w, p.texts[i].cells) + 2*cellColumnUnits
-	left := place.x - cellColumnUnits
-	if p.aligns[i] == scene.AlignEnd {
-		left = place.x + place.w + cellColumnUnits - width
+func (p *sankeyPlan) pullExteriorLabels(labelled []int) {
+	left, right := p.c.height, p.c.height
+	for k := len(labelled) - 1; k >= 0; k-- {
+		i := labelled[k]
+		if p.places[i].x < 0 {
+			p.places[i].y = max(0, min(p.places[i].y, left-p.places[i].h))
+			left = p.places[i].y
+		} else if p.places[i].x >= p.c.width {
+			p.places[i].y = max(0, min(p.places[i].y, right-p.places[i].h))
+			right = p.places[i].y
+		}
 	}
-	return rect{x: left, y: place.y, w: width, h: place.h}
+}
+
+func labelFootprint(place rect, cells int64, align scene.Align) rect {
+	w := max(place.w, cells)
+	if align == scene.AlignEnd {
+		place.x += place.w - w
+	}
+	place.w = w
+	return place
+}
+
+func labelReach(box rect) rect {
+	box.x -= cellColumnUnits
+	box.w += 2 * cellColumnUnits
+	return box
+}
+
+func (p *sankeyPlan) reach(i int) rect {
+	return labelReach(labelFootprint(p.places[i], p.texts[i].cells, p.aligns[i]))
+}
+
+func (p *sankeyPlan) hasSpace(i int, ink rect) bool {
+	if ink.x < 0 || ink.x+ink.w > p.c.width {
+		return false
+	}
+	g := p.c.labelGap
+	for _, n := range p.nodes {
+		if ink.meets(rect{x: n.x - g, y: n.y - g, w: n.w + 2*g, h: n.h + 2*g}) {
+			return false
+		}
+	}
+	span := labelReach(ink)
+	for j, text := range p.texts {
+		if j != i && text != nil && span.meets(p.reach(j)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *sankeyPlan) restoreNaturalLabel(label sankeyWrap, row int64) {
+	i, text := label.index, label.natural
+	if p.texts[i] == text {
+		return
+	}
+	node := p.nodes[i]
+	shift := row * min(sankeyLineHeight(), (p.places[i].h-text.h)/2)
+	y := p.labelY(node, text.h) + shift
+	if y < 0 || y+text.h > p.c.height {
+		return
+	}
+	place := rect{y: y, w: text.w, h: text.h}
+	sides := [2]scene.Align{scene.AlignStart, scene.AlignEnd}
+	if p.aligns[i] == scene.AlignEnd {
+		sides[0], sides[1] = sides[1], sides[0]
+	}
+	for _, side := range sides {
+		place.x = node.x + node.w + p.c.labelGap
+		if side == scene.AlignEnd {
+			place.x = node.x - p.c.labelGap - text.w
+		}
+		if p.hasSpace(i, labelFootprint(place, text.cells, side)) {
+			p.texts[i], p.places[i], p.aligns[i] = text, place, side
+			return
+		}
+	}
 }
 
 func (r rect) meets(o rect) bool {
 	return max(r.x, o.x) < min(r.x+r.w, o.x+o.w) && max(r.y, o.y) < min(r.y+r.h, o.y+o.h)
 }
 
-func (p *sankeyPlan) labelRect(node rect, text sankeyText) (rect, scene.Align) {
+func (p *sankeyPlan) labelY(node rect, h int64) int64 {
 	centre := geom.FloorDiv(2*node.y+node.h, 2)
-	y := Clamp(centre-geom.FloorDiv(text.h, 2), 0, max(p.c.height-text.h, 0))
+	return Clamp(centre-geom.FloorDiv(h, 2), 0, max(p.c.height-h, 0))
+}
+
+func (p *sankeyPlan) labelRect(node rect, text sankeyText) (rect, scene.Align) {
+	y := p.labelY(node, text.h)
 	if 2*node.x < p.c.width {
 		return rect{x: node.x + node.w + p.c.labelGap, y: y, w: text.w, h: text.h}, scene.AlignStart
 	}
