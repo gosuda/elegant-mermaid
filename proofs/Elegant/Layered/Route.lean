@@ -203,20 +203,44 @@ instance (segs : List RoutingSegment) (i j : Nat) : Decidable (segBefore segs i 
   unfold segBefore
   infer_instance
 
+def isReturnSource (a : RoutingSegment) : Bool := a.edges.isEmpty && a.run == 0
+
 def upColumn (a : RoutingSegment) : Int :=
-  if a.edges.isEmpty && a.run == 0 then a.targetX else a.sourceX
+  if isReturnSource a then a.targetX else a.sourceX
 
 def downColumn (a : RoutingSegment) : Int :=
-  if a.edges.isEmpty && a.run == 0 then a.sourceX else a.targetX
+  if isReturnSource a then a.sourceX else a.targetX
 
 def slotAbove (b a : RoutingSegment) : Bool :=
   !segStraight b && !segStraight a &&
     if b.edges.isEmpty && a.edges.isEmpty && b.targetX == a.targetX then decide (a.run < b.run)
     else decide (upColumn b = downColumn a)
 
+def isolatedReturnSources (segs : List RoutingSegment) : Bool :=
+  let (count, sourceLeft, otherRight) := segs.foldl (fun (bounds : Nat × Option Int × Option Int) a =>
+    if segStraight a then bounds
+    else
+      let (n, lo, hi) := bounds
+      if isReturnSource a then
+        let x := min a.sourceX a.targetX
+        (n + 1, some (min x (lo.getD x)), hi)
+      else
+        let x := max a.sourceX a.targetX
+        (n, lo, some (max x (hi.getD x)))) (0, none, none)
+  decide (2 ≤ count) &&
+    match sourceLeft, otherRight with
+    | some x, some y => decide (y < x)
+    | _, _ => true
+
+def slotPriority (segs : List RoutingSegment) : List RoutingSegment :=
+  if isolatedReturnSources segs then
+    segs.map fun a => { a with sourceX := upColumn a, targetX := downColumn a }
+  else segs
+
 def slotOrder (segs : List RoutingSegment) : List Nat :=
+  let priority := slotPriority segs
   (OrderImpl.Sibling.kahnOrder (fun d c => slotAbove (segs.getD c default) (segs.getD d default))
-    (fun z y => decide (segBefore segs y z)) segs.length (List.range segs.length)).reverse
+    (fun z y => decide (segBefore priority y z)) segs.length (List.range segs.length)).reverse
 
 def segArc (segs : List RoutingSegment) (order : List Nat) (i j : Nat) : Bool :=
   segConflict (segs.getD i default) (segs.getD j default) &&
@@ -1014,10 +1038,21 @@ theorem segClass_spec (a : RoutingSegment) :
   · exact Or.inl ⟨h, by simp [segClass, h], by simp [segSide, h]⟩
   · exact Or.inr ⟨h, by simp [segClass, h], by simp [segSide, h]⟩
 
+theorem slotPriority_source_before {segs : List RoutingSegment} {i j : Nat} {a b : RoutingSegment}
+    (h : isolatedReturnSources segs = true) (hi : segs[i]? = some a) (hj : segs[j]? = some b)
+    (ha : isReturnSource a = true ∧ a.sourceX < a.targetX)
+    (hb : isReturnSource b = true ∧ b.sourceX < b.targetX)
+    (hne : a.targetX ≠ b.targetX) :
+    segBefore (slotPriority segs) i j ↔ a.targetX < b.targetX := by
+  have hna : ¬ a.targetX < a.sourceX := by omega
+  have hnb : ¬ b.targetX < b.sourceX := by omega
+  simp only [segBefore, slotPriority, h, ↓reduceIte, List.getD_eq_getElem?_getD,
+    List.getElem?_map, hi, hj, Option.map_some, Option.getD_some]
+  simp [segClass, segSide, upColumn, downColumn, ha.1, hb.1, hna, hnb, hne]
+
 theorem mem_slotOrder (segs : List RoutingSegment) {i : Nat} (hi : i < segs.length) :
     i ∈ slotOrder segs := by
-  unfold slotOrder
-  rw [List.mem_reverse]
+  simp only [slotOrder, List.mem_reverse]
   exact (OrderImpl.kahnOrder_perm _ _ segs.length (List.range segs.length) (by simp)).mem_iff.mpr
     (List.mem_range.mpr hi)
 

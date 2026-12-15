@@ -103,19 +103,30 @@ fn conflict(a: &RoutingSegment, b: &RoutingSegment) -> bool {
             <= a.source_x.max(a.target_x).min(b.source_x.max(b.target_x))
 }
 fn arc_key(s: &RoutingSegment, index: usize) -> (bool, i64, i32, u8, usize) {
-    let right = s.target_x > s.source_x;
-    let x = i64::from(s.source_x);
+    arc_key_from(s, index, s.source_x, s.target_x)
+}
+fn arc_key_from(
+    s: &RoutingSegment,
+    index: usize,
+    from: i32,
+    to: i32,
+) -> (bool, i64, i32, u8, usize) {
+    let right = to > from;
+    let x = i64::from(from);
     (right, if right { -x } else { x }, s.decl, s.order, index)
 }
+fn is_return_source(s: &RoutingSegment) -> bool {
+    s.edges.is_empty() && s.order == 0
+}
 fn up_column(s: &RoutingSegment) -> i32 {
-    if s.edges.is_empty() && s.order == 0 {
+    if is_return_source(s) {
         s.target_x
     } else {
         s.source_x
     }
 }
 fn down_column(s: &RoutingSegment) -> i32 {
-    if s.edges.is_empty() && s.order == 0 {
+    if is_return_source(s) {
         s.source_x
     } else {
         s.target_x
@@ -130,7 +141,33 @@ fn slot_above(b: &RoutingSegment, a: &RoutingSegment) -> bool {
     }
     up_column(b) == down_column(a)
 }
+fn isolated_return_sources(segments: &[RoutingSegment]) -> bool {
+    let mut sources = 0usize;
+    let mut source_left = i32::MAX;
+    let mut other_right = None;
+    for s in segments {
+        if s.source_x == s.target_x {
+            continue;
+        }
+        if is_return_source(s) {
+            sources += 1;
+            source_left = source_left.min(s.source_x.min(s.target_x));
+        } else {
+            other_right = other_right.max(Some(s.source_x.max(s.target_x)));
+        }
+    }
+    sources >= 2 && other_right.is_none_or(|x| source_left > x)
+}
 fn slot_order(segments: &[RoutingSegment]) -> Result<Vec<usize>, LayoutError> {
+    let isolated = isolated_return_sources(segments);
+    let slot_key = |&i: &usize| {
+        let s = &segments[i];
+        if isolated {
+            arc_key_from(s, i, up_column(s), down_column(s))
+        } else {
+            arc_key(s, i)
+        }
+    };
     let mut below: Vec<usize> = segments
         .iter()
         .map(|a| segments.iter().filter(|b| slot_above(a, b)).count())
@@ -141,7 +178,7 @@ fn slot_order(segments: &[RoutingSegment]) -> Result<Vec<usize>, LayoutError> {
         let last = |free: bool| {
             (0..segments.len())
                 .filter(|&i| !placed[i] && (!free || below[i] == 0))
-                .max_by_key(|&i| arc_key(&segments[i], i))
+                .max_by_key(slot_key)
         };
         let v = last(true)
             .or_else(|| last(false))

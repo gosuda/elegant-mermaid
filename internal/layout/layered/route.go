@@ -183,15 +183,17 @@ func segmentOrder(a, b RoutingSegment) int {
 	return cmp.Or(source, cmp.Compare(a.Decl, b.Decl), cmp.Compare(a.Order, b.Order))
 }
 
+func (s RoutingSegment) returnsFromLane() bool { return len(s.Edges) == 0 && s.Order == 0 }
+
 func upColumn(s RoutingSegment) int32 {
-	if len(s.Edges) == 0 && s.Order == 0 {
+	if s.returnsFromLane() {
 		return s.TargetX
 	}
 	return s.SourceX
 }
 
 func downColumn(s RoutingSegment) int32 {
-	if len(s.Edges) == 0 && s.Order == 0 {
+	if s.returnsFromLane() {
 		return s.SourceX
 	}
 	return s.TargetX
@@ -207,10 +209,35 @@ func slotAbove(b, a RoutingSegment) bool {
 	return upColumn(b) == downColumn(a)
 }
 
-func lastSegment(segments []RoutingSegment, eligible func(int) bool) int {
+func slotPriority(segments []RoutingSegment) func(RoutingSegment, RoutingSegment) int {
+	left, right := int64(math.MaxInt64), int64(math.MinInt64)
+	returns := 0
+	for _, s := range segments {
+		if s.SourceX == s.TargetX {
+			continue
+		}
+		if s.returnsFromLane() {
+			left = min(left, int64(min(s.SourceX, s.TargetX)))
+			returns++
+		} else {
+			right = max(right, int64(max(s.SourceX, s.TargetX)))
+		}
+	}
+	if returns >= 2 && left > right {
+		return downwardOrder
+	}
+	return segmentOrder
+}
+func downwardOrder(a, b RoutingSegment) int {
+	a.SourceX, a.TargetX = upColumn(a), downColumn(a)
+	b.SourceX, b.TargetX = upColumn(b), downColumn(b)
+	return segmentOrder(a, b)
+}
+
+func lastSegment(segments []RoutingSegment, priority func(RoutingSegment, RoutingSegment) int, eligible func(int) bool) int {
 	v := -1
 	for i := range segments {
-		if eligible(i) && (v < 0 || segmentOrder(segments[i], segments[v]) >= 0) {
+		if eligible(i) && (v < 0 || priority(segments[i], segments[v]) >= 0) {
 			v = i
 		}
 	}
@@ -218,6 +245,7 @@ func lastSegment(segments []RoutingSegment, eligible func(int) bool) int {
 }
 
 func slotOrder(segments []RoutingSegment) []int {
+	priority := slotPriority(segments)
 	below := make([]int, len(segments))
 	for i, a := range segments {
 		for _, b := range segments {
@@ -229,9 +257,9 @@ func slotOrder(segments []RoutingSegment) []int {
 	order := make([]int, len(segments))
 	placed := make([]bool, len(segments))
 	for k := len(segments) - 1; k >= 0; k-- {
-		v := lastSegment(segments, func(i int) bool { return !placed[i] && below[i] == 0 })
+		v := lastSegment(segments, priority, func(i int) bool { return !placed[i] && below[i] == 0 })
 		if v < 0 {
-			v = lastSegment(segments, func(i int) bool { return !placed[i] })
+			v = lastSegment(segments, priority, func(i int) bool { return !placed[i] })
 		}
 		placed[v] = true
 		order[k] = v
