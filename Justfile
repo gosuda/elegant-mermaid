@@ -14,24 +14,33 @@ versus: build
 
 # Go checks: gofmt, go vet, golangci-lint, race tests, govulncheck; accepts `just go-check PKG='./x/...'`
 go-check PKG='./...':
-    @status=0; built=1; \
-    just build-go || { status=1; built=0; }; \
+    @bin="{{ justfile_directory() }}/bin/emd-go"; just build-go || bin=''; just _go-gates {{ quote(PKG) }} "$bin"
+
+[private]
+_go-gates PKG='./...' bin=(justfile_directory() / 'bin/emd-go'):
+    @status=0; \
     {{ if trim_start_match(PKG, 'PKG=') != './...' { "go test -list '.*' " + trim_start_match(PKG, 'PKG=') + " | grep '^Test' >/dev/null" } else { "true" } }} || status=1; \
-    gofmt -d $(go list -f '{{{{.Dir}}' ./...) || status=1; \
-    test -z "$(gofmt -l $(go list -f '{{{{.Dir}}' ./...))" || status=1; \
+    dirs="$(go list -f '{{{{.Dir}}' ./...)" || status=1; \
+    packages=(); \
+    while IFS= read -r dir; do packages+=("$dir"); done <<< "$dirs"; \
+    changes="$(gofmt -d "${packages[@]}")" || status=1; \
+    if test -n "$changes"; then printf '%s\n' "$changes"; status=1; fi; \
     go vet {{ trim_start_match(PKG, 'PKG=') }} || status=1; \
     go tool golangci-lint run || status=1; \
-    if test "$built" = 1; then EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -race {{ trim_start_match(PKG, 'PKG=') }} || status=1; fi; \
+    if test -x {{ quote(bin) }}; then EMD_BIN={{ quote(bin) }} go test -race {{ trim_start_match(PKG, 'PKG=') }} || status=1; else status=1; fi; \
     go tool govulncheck ./... || status=1; \
     exit "$status"
 
 # Rust checks: fmt, clippy, nextest, cargo-deny, doc tests; accepts `just rust-check FILTER=name`
 rust-check FILTER='':
-    @status=0; built=1; \
-    just build-rs || { status=1; built=0; }; \
+    @bin="{{ justfile_directory() }}/bin/emd-rs"; just build-rs || bin=''; just _rust-gates {{ quote(FILTER) }} "$bin"
+
+[private]
+_rust-gates FILTER='' bin=(justfile_directory() / 'bin/emd-rs'):
+    @status=0; \
     cargo fmt --check || status=1; \
     cargo clippy --all-targets --all-features --locked -- -D warnings || status=1; \
-    if test "$built" = 1; then EMD_BIN="{{ justfile_directory() }}/bin/emd-rs" cargo nextest run --all-features --locked --no-fail-fast {{ trim_start_match(FILTER, 'FILTER=') }} {{ if trim_start_match(FILTER, 'FILTER=') == '' { '--no-tests=pass' } else { '--no-tests=fail' } }} || status=1; fi; \
+    if test -x {{ quote(bin) }}; then EMD_BIN={{ quote(bin) }} cargo nextest run --all-features --locked --no-fail-fast {{ trim_start_match(FILTER, 'FILTER=') }} {{ if trim_start_match(FILTER, 'FILTER=') == '' { '--no-tests=pass' } else { '--no-tests=fail' } }} || status=1; else status=1; fi; \
     cargo deny --locked check || status=1; \
     cargo test --doc --locked --no-fail-fast -p elegant-mermaid || status=1; \
     exit "$status"
@@ -367,8 +376,8 @@ staged-format:
 # Contributor loop: generated tables, Go and Rust checks, and parity on every tenth corpus file
 check-fast:
     just gen-check
-    just go-check
-    just rust-check
+    just _go-gates
+    just _rust-gates
     just parity KIND=flowchart FILES=corpus/flat-flowchart.txt SAMPLE=10
 
 # Contrast for built-in themes, no hex colour literal in back-end code, SVG titles, config-key coverage
@@ -383,25 +392,26 @@ theme-check: build
 # Run every gate whose subject exists, in order
 verify:
     just gen-check
-    just go-check
-    just rust-check
+    just _go-gates
+    just _rust-gates
     just markdown-paths
     just slop
-    just build
     just proofs
     just model
     just oracle
     just parity
-    just markdown-parity
-    just wasm-parity
+    just --no-deps markdown-parity
+    just playground-wasm
+    just --no-deps wasm-parity
     just playground-check
-    just playground-e2e
+    just --no-deps playground-build
+    just --no-deps playground-e2e
     just web-check
-    just web-e2e
-    just layered-random-check
-    just kernel-diff
+    just --no-deps web-e2e
+    just --no-deps layered-random-check
+    just --no-deps kernel-diff
     just validate
     just lean-parity
     just quality
     just quality-d3
-    just theme-check
+    just --no-deps theme-check
