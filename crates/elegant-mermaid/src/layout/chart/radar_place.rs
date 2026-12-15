@@ -2,7 +2,6 @@
 //! translation of the whole plot into non-negative canvas coordinates.
 
 use crate::geom::{Rect, Size, cos_q15, floor_div, floor_mod, sin_q15};
-use crate::measure;
 use crate::model::chart::Graticule;
 use crate::scene::Align;
 
@@ -15,7 +14,6 @@ const Q15_ONE: i64 = 32768;
 const QUARTER_TURN: i64 = 16384;
 const FULL_TURN: i64 = 65536;
 const PERMILLE: i64 = 1000;
-const CELL_UNITS: i64 = 512;
 
 fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
@@ -263,37 +261,15 @@ impl RadarPlan<'_> {
         for &marker in &self.markers {
             extent.add_area(marker);
         }
-        let total = measure::ceil_div(extent.max_x - extent.min_x, CELL_UNITS);
-        let mut left = 0;
-        let mut right = 0;
-        for (&(area, align, shown), text) in placements.iter().zip(&self.texts) {
-            if !shown {
-                continue;
-            }
-            let mut widest = 0;
-            for line in &text.lines {
-                let printable;
-                let text = if line.text.contains(char::is_control) {
-                    printable = line.text.replace(char::is_control, "\u{fffd}");
-                    printable.as_str()
-                } else {
-                    line.text.as_str()
-                };
-                widest = widest.max(i64::from(measure::cell_width(text)?));
-            }
-            let x = area.x - extent.min_x;
-            let a = floor_div(x, CELL_UNITS);
-            let b = measure::ceil_div(x + area.w, CELL_UNITS);
-            let start = match align {
-                Align::Start => a,
-                Align::End => b - widest,
-                Align::Middle => a + floor_div(b - a - widest, 2),
-            };
-            left = left.max(-start);
-            right = right.max(start + widest - total);
-        }
-        extent.min_x -= left * CELL_UNITS;
-        extent.max_x += right * CELL_UNITS;
+        let captions =
+            placements
+                .iter()
+                .zip(&self.texts)
+                .filter_map(|(&(area, align, shown), text)| {
+                    shown.then_some((area, text.lines.as_slice(), align))
+                });
+        (extent.min_x, extent.max_x) =
+            super::caption_x_bounds(extent.min_x, extent.max_x, captions)?;
         self.dx = -extent.min_x;
         self.dy = -extent.min_y;
         self.finish(extent)

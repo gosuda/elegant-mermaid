@@ -56,9 +56,10 @@ mod tests;
 #[cfg(test)]
 mod wardley_tests;
 
-use crate::geom::{GeomError, Rect};
+use crate::geom::{GeomError, Rect, floor_div};
+use crate::measure;
 use crate::model::chart::{Chart, Kind};
-use crate::scene::{DumpOptions, Profile, Scene, SceneBox, SceneLabel};
+use crate::scene::{Align, DumpOptions, Profile, Scene, SceneBox, SceneLabel};
 
 use super::layered::LayoutError;
 
@@ -146,4 +147,40 @@ impl Area {
             h: to_i32(self.h)?,
         })
     }
+}
+
+/// Compare every caption against the same unshifted grid (charts-194, charts-195).
+fn caption_x_bounds<'a>(
+    min_x: i64,
+    max_x: i64,
+    captions: impl Iterator<Item = (Area, &'a [xy::MeasuredLine], Align)>,
+) -> Result<(i64, i64), LayoutError> {
+    const CELL_UNITS: i64 = 512;
+    let total = measure::ceil_div(max_x - min_x, CELL_UNITS);
+    let mut left = 0;
+    let mut right = 0;
+    for (area, lines, align) in captions {
+        let mut widest = 0;
+        for line in lines {
+            let printable;
+            let text = if line.text.contains(char::is_control) {
+                printable = line.text.replace(char::is_control, "\u{fffd}");
+                printable.as_str()
+            } else {
+                line.text.as_str()
+            };
+            widest = widest.max(i64::from(measure::cell_width(text)?));
+        }
+        let x = area.x - min_x;
+        let a = floor_div(x, CELL_UNITS);
+        let b = measure::ceil_div(x + area.w, CELL_UNITS);
+        let start = match align {
+            Align::Start => a,
+            Align::End => b - widest,
+            Align::Middle => a + floor_div(b - a - widest, 2),
+        };
+        left = left.max(-start);
+        right = right.max(start + widest - total);
+    }
+    Ok((min_x - left * CELL_UNITS, max_x + right * CELL_UNITS))
 }

@@ -489,10 +489,7 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
     (captions : List Caption) (inner : Int) (hi : 0 ≤ inner) (hir : inner ≤ 11840) :
     HardConstraints (assemble m inner captions).layoutDump := by
   let vs := values m
-  let swatches := legendSwatches captions
-  let longest := (captions.filter (fun t => t.kind == 2)).foldl (fun n t => max n t.rect.w) 0
-  let extra := captions.flatMap (fun t => Radar.corners t.rect) ++
-    swatches.flatMap Radar.corners ++ if vs.isEmpty then [] else [⟨28800 + 2560 + 1408 + longest, 28800⟩]
+  let extra := canvasEdges 28800 captions (legendSwatches captions) vs.isEmpty
   let extent := Radar.bounds (Radar.corners ⟨0, 0, 28800, 28800⟩ ++ extra)
   let dx := -extent.x
   let dy := -extent.y
@@ -505,8 +502,7 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
     ({ id := b.id, role := b.role.id, parent := b.parent, exclusive := b.exclusive, rect } : Box)
   have hboxes : (assemble m inner captions).boxes = m.boxes.map place := by
     simp only [assemble, constant, LayoutConst.pie_height, LayoutConst.pie_margin,
-      LayoutConst.pie_legend_row,
-      place, plot, dx, dy, extent, extra, swatches, vs, longest, List.append_assoc]
+      place, plot, dx, dy, extent, extra, vs]
     rfl
   cases hb : m.boxes with
   | nil => simp [modelRelations, hb] at hm
@@ -544,10 +540,8 @@ theorem assemble_valid {m : Model} (hm : modelRelations m = true)
           · exact ⟨by omega, by omega, by omega, by omega⟩
           · exact pie_slice_inside_plot 28800 2560 inner dx dy _ (by decide) (by decide) hi hir
     · rfl
-    · have half : Int.fdiv (28800 : Int) 2 = 14400 := by decide
-      simpa [assemble, Scene.layoutDump, Validator.canvasRect, constant,
-        LayoutConst.pie_height, LayoutConst.pie_margin, LayoutConst.pie_legend_row,
-        plot, dx, dy, extent, extra, swatches, vs, longest, List.append_assoc, half]
+    · simpa [assemble, Scene.layoutDump, Validator.canvasRect, constant,
+        LayoutConst.pie_height, plot, dx, dy, extent, extra, vs]
         using pie_plot_in_canvas 28800 extra
 
 theorem pie_valid {m : Model} {scene : Scene}

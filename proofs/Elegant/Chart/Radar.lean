@@ -153,17 +153,25 @@ def seriesPaint (style : String) (index : Nat) : Paint :=
 def checkRange (values : List Int) : Except LayoutError Unit :=
   if values.all (fun v => decide (-I32_MAX ≤ v ∧ v ≤ I32_MAX)) then pure () else .error .overflow
 
-def captionCellWidth (t : Caption) : Int :=
-  t.lines.foldl (fun (acc : Int) line => max acc (Int.ofNat (Measure.cellWidth (line.text.map Elegant.Text.Place.terminalChar)))) 0
+def captionCellWidth (lines : List Measure.Line) : Int :=
+  lines.foldl (fun (acc : Int) line =>
+    let text := if line.text.any (fun c => Elegant.Text.Place.terminalChar c != c) then
+      line.text.map Elegant.Text.Place.terminalChar else line.text
+    max acc (Int.ofNat (Measure.cellWidth text))) 0
 
-def captionMissingColumns (base : Rect) (t : Caption) : Int × Int :=
-  let cells := captionCellWidth t
+def captionMissingColumns (base area : Rect) (lines : List Measure.Line) (align : Align)
+    (missing : Int × Int) : Int × Int :=
+  let cells := captionCellWidth lines
   let total := Int.fdiv (base.w + 511) 512
-  let x := t.rect.x - base.x
+  let x := area.x - base.x
   let a := Int.fdiv x 512
-  let b := Int.fdiv (x + t.rect.w + 511) 512
-  let start := Elegant.Text.Place.lineStart t.align a (b - a) cells
-  (max 0 (-start), max 0 (start + cells - total))
+  let b := Int.fdiv (x + area.w + 511) 512
+  let start := Elegant.Text.Place.lineStart align a (b - a) cells
+  (max missing.1 (-start), max missing.2 (start + cells - total))
+
+def captionEdges (base : Rect) (missing : Int × Int) : List Point :=
+  [⟨base.x - missing.1 * 512, base.y⟩,
+   ⟨base.x + base.w + missing.2 * 512, base.y + base.h⟩]
 
 structure Plan where
   c : Constants
@@ -200,13 +208,9 @@ def plan (c : Constants) (inp : Input) (hi : Int) (texts : List Caption) : Plan 
       (smooth c.tension ps).flatMap (fun b => [b.1, b.2.1]) else []) ++
     markers.flatMap (fun (_, r) => corners r)
   let base := bounds groupedPoints
-  let missing := texts.foldl (fun (acc : Int × Int) t =>
-    if !t.shown then acc else
-      let m := captionMissingColumns base t
-      (max acc.1 m.1, max acc.2 m.2)) (0, 0)
-  let allPoints := groupedPoints ++
-    [⟨base.x - missing.1 * 512, base.y⟩,
-     ⟨base.x + base.w + missing.2 * 512, base.y + base.h⟩]
+  let missing := texts.foldl (fun acc t =>
+    if t.shown then captionMissingColumns base t.rect t.lines t.align acc else acc) (0, 0)
+  let allPoints := groupedPoints ++ captionEdges base missing
   {
     c, inp, radius, hi, extent, plot, texts, curves, markers, allPoints
     enclosing := bounds allPoints }

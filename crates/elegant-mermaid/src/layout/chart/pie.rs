@@ -563,6 +563,13 @@ impl<'a> PiePlan<'a> {
         if !self.swatches.is_empty() {
             extent.add(g.width + c.margin + c.legend_row + longest, extent.y1);
         }
+        let captions = self
+            .rects
+            .iter()
+            .zip(&self.texts)
+            .enumerate()
+            .map(|(i, (&area, text))| (area, text.lines.as_slice(), self.align_of(i)));
+        (extent.x0, extent.x1) = super::caption_x_bounds(extent.x0, extent.x1, captions)?;
         let (dx, dy) = (-extent.x0, -extent.y0);
         for a in self.rects.iter_mut().chain(self.swatches.iter_mut()) {
             a.x += dx;

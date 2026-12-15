@@ -317,6 +317,37 @@ func TestPieCollidingPercentagesStayVisibleInLegend(t *testing.T) {
 	}
 }
 
+func TestPieCellTextKeepsWholeCaptions(t *testing.T) {
+	narrow := strings.Repeat("i", 20)
+	title := strings.Repeat("i", 160)
+	for _, tc := range []struct {
+		name, source string
+		want         []string
+	}{
+		{
+			name:   "percentages moved to legend",
+			source: "---\nconfig:\n  pie:\n    textPosition: 0.05\n---\npie\n  \"" + narrow + "\": 1\n  \"B\": 1\n  \"WWWWWWW\": 0\n",
+			want:   []string{narrow + " (50%)", "B (50%)", "WWWWWWW"},
+		},
+		{
+			name:   "centered title",
+			source: pieSource("pie title "+title, "1"),
+			want:   []string{title},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := pieScene(t, tc.source)
+			result, err := cells.Render(s, cells.Options{})
+			require.NoError(t, err)
+			require.Zero(t, result.RefusedClusters)
+			text := string(result.Text)
+			for _, want := range tc.want {
+				require.Contains(t, text, want)
+			}
+		})
+	}
+}
+
 func TestPieMultilineLegendRowsStaySeparated(t *testing.T) {
 	s := pieScene(t, "pie\n  \"A<br>\" : 1\n  \"B<br>C\" : 1\n  \"major\" : 198\n")
 	legends := []scene.Label{label(t, s, "legend.0"), label(t, s, "legend.1"), label(t, s, "legend.2")}

@@ -127,20 +127,32 @@ def legendSwatches (captions : List Caption) : List Rect :=
   (captions.filter (fun t => t.kind == 2)).map fun t =>
     ⟨x, t.rect.y - Int.fdiv (size - t.rect.h) 2, size, size⟩
 
+private def Caption.align (t : Caption) : Align :=
+  if t.kind = 2 then .start else .middle
+
+def canvasEdges (height : Int) (captions : List Caption) (swatches : List Rect)
+    (empty : Bool) : List Point :=
+  let legend : List Point := if empty then [] else
+    let longest := captions.foldl (fun n t => if t.kind == 2 then max n t.rect.w else n) 0
+    [⟨height + constant "pie.margin" + constant "pie.legend_row" + longest, height⟩]
+  let points := Radar.corners ⟨0, 0, height, height⟩ ++ captions.flatMap (fun t => Radar.corners t.rect) ++
+    swatches.flatMap Radar.corners ++ legend
+  let base := Radar.bounds points
+  let missing := captions.foldl (fun acc t =>
+    Radar.captionMissingColumns base t.rect t.lines t.align acc) (0, 0)
+  Radar.captionEdges base missing
+
 def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
   let height := constant "pie.height"
   let margin := constant "pie.margin"
-  let row := constant "pie.legend_row"
   let cx := Int.fdiv height 2
   let cy := cx
   let radius := cx - margin
   let vs := values m
   let ss := slices vs
   let swatches := legendSwatches captions
-  let longest := (captions.filter (fun t => t.kind == 2)).foldl (fun n t => max n t.rect.w) 0
-  let points := Radar.corners ⟨0, 0, height, height⟩ ++ captions.flatMap (fun t => Radar.corners t.rect) ++
-    swatches.flatMap Radar.corners ++ if vs.isEmpty then [] else [⟨height + margin + row + longest, height⟩]
-  let extent := Radar.bounds points
+  let extent := Radar.bounds (Radar.corners ⟨0, 0, height, height⟩ ++
+    canvasEdges height captions swatches vs.isEmpty)
   let dx := -extent.x
   let dy := -extent.y
   let rectAt := Radar.shiftRect dx dy
@@ -157,7 +169,7 @@ def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
        lines := t.lines.map (fun l => String.ofList l.text) } : SceneLabel)
   let text := fun t => Primitive.text {
     rect := t.rect, role := if t.kind = 0 then .title else .label,
-    size := if t.kind = 0 then 16 else 14, align := if t.kind = 2 then .start else .middle,
+    size := if t.kind = 0 then 16 else 14, align := t.align,
     style := "text", lines := t.lines.map (fun l => [⟨String.ofList l.text, false, false⟩]) }
   let plotItems := swatches.zipIdx.map (fun (r, i) => Primitive.rect (rectAt r) (Radar.seriesPaint "series" i)) ++
     (captionAt.filter (fun t => t.kind != 1)).map text
