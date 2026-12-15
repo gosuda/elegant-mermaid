@@ -39,7 +39,7 @@ This file fixes the dump that `emd layout --stage model` prints, which the Lean 
 ## Parity binding
 
 - model-dump-14: The two comparisons of this dump against `geomcheck layout` and `geomcheck text` MUST be the ones that `spec/lean-reference.md` fixes. [just lean-parity]
-- model-dump-15: `emd layout --stage model` MUST run neither measurement nor layout, so it MUST print the dump before both stages. [just go-check]
+- model-dump-15: `emd layout --stage model` MUST run neither measurement nor layout. [just go-check]
 - model-dump-16: The model-stage dump MUST be one of the inputs that `just parity` compares between the Go and Rust binaries. [just parity]
     Generated route IDs MUST be `e0`, `e1`, and successive decimal numbers in route declaration order, skipping every model box ID and previously allocated route ID. Source box IDs and explicit source edge identifiers MUST remain unchanged. Algorithms MUST retain declaration indices separately and MUST NOT derive them from numeric ID suffixes. Generated route labels MUST use the allocated route ID as owner. A reader MUST reject a supplied label owner that ambiguously names both a box and a route.
 - model-dump-17: A box label MUST be a label record with the id `<boxId>.label` and the box as `owner`, written exactly when the label text of the box differs from its id, an empty label included, except for a box whose frontend carries that text in the `text` key of the box instead (model-dump-21); a box with neither record nor `text` key has its id as its label text; the box label records MUST come first, in box order, then the route label records in route order. [just lean-parity]
