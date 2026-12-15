@@ -1,6 +1,8 @@
 <script lang="ts">
 import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
+import TreemapPreview from './TreemapPreview.svelte';
+import { treemapItems } from './treemap';
 import { type EngineView, failureText, paneContent, progressText, type TabSpec } from './view';
 
 interface Props {
@@ -19,6 +21,7 @@ let { engine, tab, snapshot, view, latest, svgUrl, heading, emptyMessage, onretr
 
 const name = $derived(ENGINE_NAME[engine]);
 const content = $derived(paneContent(view, tab.op, latest));
+const items = $derived(tab.id === 'svg' && snapshot.state === 'ready' ? treemapItems(view, latest) : []);
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
@@ -54,9 +57,16 @@ const content = $derived(paneContent(view, tab.op, latest));
     {#if content.slot !== null}
       {#if tab.id === 'svg'}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="scroll" role="group" tabindex="0" aria-label="{name} SVG output">
+        <div class="scroll" class:inspectable={items.length > 0} role="group" tabindex="0" aria-label="{name} SVG output">
           {#if svgUrl !== null}
-            <img src={svgUrl} alt="{name} SVG for revision {content.slot.revision}" />
+            {@const alt = `${name} SVG for revision ${content.slot.revision}`}
+            {#if items.length > 0}
+              {#key content.slot.revision}
+                <TreemapPreview src={svgUrl} {alt} {items} />
+              {/key}
+            {:else}
+              <img src={svgUrl} {alt} />
+            {/if}
           {/if}
         </div>
       {:else}
@@ -122,6 +132,10 @@ const content = $derived(paneContent(view, tab.op, latest));
     border: var(--stroke) solid var(--emd-border);
     border-radius: var(--radius);
     background: var(--emd-surface);
+  }
+
+  .inspectable {
+    max-height: none;
   }
 
   img {

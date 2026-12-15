@@ -9,6 +9,15 @@ const DEFAULT_FIRST_LINE = 'flowchart LR';
 const EMPTY_MESSAGE = 'Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes';
 const IDENTICAL = 'Layout: identical · Text: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
+const TREEMAP_SOURCE = [
+  'treemap-beta',
+  '  "Alpha"',
+  '    "Sales": 0',
+  '    "Support": 68.93',
+  '  "Beta"',
+  '    "Sales": 31.07',
+].join('\n');
+const NO_VISIBLE_TILE = 'No visible tile at this size.';
 const GO_WASM = /\/wasm\/emd-go\.wasm(?:\?.*)?$/;
 const RUST_WASM = /\/web\/wasm\/elegant_mermaid_wasm_bg\.wasm(?:\?.*)?$/;
 
@@ -40,8 +49,55 @@ async function setSource(page: Page, text: string): Promise<void> {
 }
 
 async function svgText(page: Page, engine: Engine): Promise<string> {
-  const src = await pane(page, engine).locator('img').getAttribute('src');
-  return page.evaluate(async (url) => (await fetch(url as string)).text(), src);
+  return pane(page, engine)
+    .locator('img')
+    .evaluate(async (image: HTMLImageElement) => (await fetch(image.src)).text());
+}
+
+function treemapDetails(page: Page, engine: Engine): Locator {
+  return pane(page, engine).locator('details');
+}
+
+async function expectSalesMarker(preview: Locator): Promise<void> {
+  const target = await preview.locator('img').evaluate(async (image: HTMLImageElement) => {
+    const xml = new DOMParser().parseFromString(await (await fetch(image.src)).text(), 'image/svg+xml');
+    const svg = xml.querySelector('svg');
+    const label = Array.from(xml.querySelectorAll('text'))
+      .find((text) => text.textContent === 'Sales')
+      ?.querySelector('tspan');
+    if (!svg || !label) throw new Error('Expected a visible Sales label');
+    const x = label.x.baseVal.getItem(0).value;
+    const y = label.y.baseVal.getItem(0).value;
+    const tiles = Array.from(svg.querySelectorAll('rect'), (rect) => ({
+      x: rect.x.baseVal.value,
+      y: rect.y.baseVal.value,
+      width: rect.width.baseVal.value,
+      height: rect.height.baseVal.value,
+    }));
+    const tile = tiles
+      .filter((r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
+      .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    if (!tile) throw new Error('Expected a tile around Sales');
+    const bounds = image.getBoundingClientRect();
+    const sx = bounds.width / svg.viewBox.baseVal.width;
+    const sy = bounds.height / svg.viewBox.baseVal.height;
+    return { x: bounds.x + tile.x * sx, y: bounds.y + tile.y * sy, width: tile.width * sx, height: tile.height * sy };
+  });
+  const marker = await preview.locator('.marker').boundingBox();
+  for (const key of ['x', 'y', 'width', 'height'] as const) expect(marker?.[key]).toBeCloseTo(target[key], 0);
+}
+
+async function setTreemap(page: Page): Promise<void> {
+  await setSource(page, TREEMAP_SOURCE);
+  for (const engine of ['go', 'rust'] as const) {
+    await expect(treemapDetails(page, engine).locator('summary')).toHaveText('Inspect 3 items');
+  }
+}
+
+async function expectStatus(status: Locator, ...expected: string[]): Promise<void> {
+  for (const text of expected) {
+    await expect(status).toContainText(text);
+  }
 }
 
 test.describe('engines and output', () => {
@@ -194,6 +250,104 @@ test.describe('engines and output', () => {
     await page.goto('./');
     await expect(page.getByRole('progressbar', { name: 'Go engine download' })).toBeVisible();
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+  });
+});
+
+test.describe('treemap inspector', () => {
+  test('both engines distinguish duplicate Sales leaves and recover searches', async ({ page }) => {
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      const summary = details.locator('summary');
+      await summary.click();
+      const search = details.getByLabel('Find an item');
+      const status = details.getByRole('status');
+      const previous = details.getByRole('button', { name: 'Previous' });
+      const next = details.getByRole('button', { name: 'Next' });
+      await expect(search).toBeVisible();
+      await expect(search).toHaveValue('');
+      await expectStatus(status, 'Sales', 'Alpha', '0', '3', NO_VISIBLE_TILE);
+
+      await search.fill('sales');
+      await expectStatus(status, 'Sales', 'Alpha', '0', '2', NO_VISIBLE_TILE);
+
+      await next.click();
+      await expectStatus(status, 'Sales', 'Beta', '31.07', '2');
+      await expectSalesMarker(pane(page, engine));
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await next.click();
+      await expectStatus(status, 'Alpha', '0', NO_VISIBLE_TILE);
+      await expect(pane(page, engine).locator('.marker')).toHaveCount(0);
+
+      await previous.click();
+      await expectStatus(status, 'Beta', '31.07');
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await search.fill('support');
+      await expectStatus(status, 'Support', 'Alpha', '68.93');
+      await expect(status).not.toContainText(NO_VISIBLE_TILE);
+
+      await search.fill('Alpha');
+      await expect(status).toHaveText(/^No matching items for .*Alpha/);
+      const clear = details.getByRole('button', { name: 'Clear search' });
+      await expect(clear).toBeVisible();
+      await clear.click();
+      await expect(search).toHaveValue('');
+      await expect(status).not.toContainText('No matching items');
+      await expect(status).toContainText(/Sales|Support/);
+
+      await search.fill('sales');
+      await expectStatus(status, 'Sales', 'Alpha', NO_VISIBLE_TILE);
+    }
+  });
+
+  test('non-treemap and error revisions remove an open inspector', async ({ page }) => {
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      await details.locator('summary').click();
+      await expect(details.getByLabel('Find an item')).toBeVisible();
+    }
+
+    await setSource(page, 'flowchart LR\n A --> B');
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toMatch(/>A</);
+      await expect.poll(async () => svgText(page, engine)).toMatch(/>B</);
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(treemapDetails(page, engine).locator('summary')).toHaveCount(0);
+    }
+
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      await treemapDetails(page, engine).locator('summary').click();
+    }
+    await setSource(page, BROKEN_SOURCE);
+    await expect(page.locator('.cm-lint-marker')).toHaveCount(1);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(treemapDetails(page, engine).locator('summary')).toHaveCount(0);
+    }
+  });
+
+  test('the inspector has no horizontal overflow at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await openPlayground(page);
+    await setTreemap(page);
+    for (const engine of ['go', 'rust'] as const) {
+      const details = treemapDetails(page, engine);
+      await details.locator('summary').click();
+      await details.getByLabel('Find an item').fill('sales');
+      await expect(details.getByRole('status')).toContainText(NO_VISIBLE_TILE);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 });
 

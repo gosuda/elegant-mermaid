@@ -916,6 +916,10 @@ Run `emd COMMAND --help` for every option and its default. The full contract is 
 
 The config keys are described in [`spec/config.md`](../../spec/config.md) and the lint rules in [`spec/lint.md`](../../spec/lint.md).
 
+For a dense treemap, open **Inspect** below the SVG in the [playground](https://gosuda.github.io/elegant-mermaid/). Search by name to read the full label and value. **Previous** and **Next** move between matches, including items too small to draw.
+
+For an export, give the layout more space. For example, set `nodeWidth: 192`, `nodeHeight: 100`, and `padding: 2` under `config.treemap` in the diagram’s frontmatter for a 1920 × 1000 canvas. Increasing the PNG scale alone does not make room for more labels.
+
 ## Libraries
 
 Go, from a checkout of this repository next to your module:
