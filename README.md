@@ -873,6 +873,14 @@ Render with a dark theme in ASCII, for terminals without Unicode:
 emd render demo.mmd -e text -t elegant-dark --charset ascii
 ```
 
+For Arabic or mixed-direction labels, use the default SVG text mode:
+
+```sh
+emd render demo.mmd -e svg --svg-text font -o demo.svg
+```
+
+The browser joins Arabic letters and orders mixed-direction text. Labels stay selectable. PNG and `--svg-text paths` draw individual glyphs, so Arabic letters can appear disconnected or in the wrong order. For an accessible SVG, add `accTitle:` and `accDescr:` to the Mermaid source.
+
 Watch a diagram while you edit it:
 
 ```sh
