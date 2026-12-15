@@ -464,6 +464,7 @@ test.describe('radar legend action', () => {
     const source = `%%{init: {"look":"handDrawn"}}%%\n${RADAR_12_AXIS_SOURCE}`;
     await setSource(page, source);
     await makeRoom(page).focus();
+    await page.clock.setFixedTime(Date.now());
     await page.keyboard.press('Enter');
     const editor = page.locator('.cm-content');
     const contents = async () => (await editor.locator('.cm-line').allTextContents()).join('\n');
