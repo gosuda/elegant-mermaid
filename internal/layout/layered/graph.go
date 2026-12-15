@@ -17,15 +17,16 @@ var (
 )
 
 type Node struct {
-	ID     string
-	Decl   int32
-	W      int32
-	H      int32
-	Parent string
-	Border Border
-	Extent int32
-	Role   scene.BoxRole
-	Exact  bool
+	ID         string
+	Decl       int32
+	W          int32
+	H          int32
+	Parent     string
+	Border     Border
+	Extent     int32
+	Role       scene.BoxRole
+	Exact      bool
+	CenterPort bool
 }
 
 type Edge struct {

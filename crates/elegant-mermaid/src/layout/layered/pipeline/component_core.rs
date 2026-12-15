@@ -97,9 +97,19 @@ pub(super) fn component_core(
     drawn
         .edges
         .retain(|e| semantic.edges.get(e.original).is_some());
-    let all = route::route(&drawn, &ordered.layers, &x)?;
+    let routing = route::RouteInput {
+        proper: &drawn,
+        layers: &ordered.layers,
+        x: &x,
+        state_boxes: if input.kind == crate::DiagramKind::State.id() {
+            input.boxes.as_slice()
+        } else {
+            &[]
+        },
+    };
+    let all = route::route_edges(&routing, &[])?;
     let reversed: Vec<_> = semantic.edges.iter().map(|edge| edge.reversed).collect();
-    let mut r = route::route_selected(&drawn, &ordered.layers, &x, &reversed)?;
+    let mut r = route::route_edges(&routing, &reversed)?;
     gutters::number(&clusters, &drawn, &x, &mut r)?;
     let lanes = lanes::number(
         lanes::LaneInput {

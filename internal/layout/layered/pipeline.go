@@ -274,6 +274,7 @@ func inputNode(in Input, o scene.Options, i int, lines []measure.StyledLine) (No
 	}
 	node.Parent = b.Parent
 	node.Role = b.Role
+	node.CenterPort = in.Kind == "state" && (b.Shape == "choice" || b.Shape == "sm-circ" || b.Shape == "fr-circ")
 	if fixed := fixedGroup(in.Fixed, b.ID); fixed != nil {
 		node.W = fixed.W
 		node.H = fixed.H

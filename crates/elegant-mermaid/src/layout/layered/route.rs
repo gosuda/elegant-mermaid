@@ -4,6 +4,8 @@ use super::{
     graph::Proper,
 };
 use crate::geom::{Point, Rect};
+use crate::layout::input::Box as InputBox;
+use crate::scene::BoxRole;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoutingSegment {
     pub tail: usize,
@@ -38,16 +40,25 @@ pub struct Box {
     pub id: String,
     pub rect: Rect,
 }
+
+pub(super) struct RouteInput<'a> {
+    pub proper: &'a Proper,
+    pub layers: &'a [Vec<usize>],
+    pub x: &'a [i32],
+    pub state_boxes: &'a [InputBox],
+}
+
 fn assign_ports(
-    p: &Proper,
+    input: &RouteInput<'_>,
     v: usize,
     edges: &[usize],
-    x: &[i32],
     out: &mut [i32],
 ) -> Result<(), LayoutError> {
     if edges.is_empty() {
         return Ok(());
     }
+    let p = input.proper;
+    let x = input.x;
     let node = &p.nodes[v];
     let left_edge = |u: usize| i64::from(x[u]) - i64::from(p.nodes[u].node.w) / 2;
     let left = left_edge(v);
@@ -75,6 +86,15 @@ fn assign_ports(
         && node.node.h > 0
         && p.nodes[n].label
     {
+        if let Ok(decl) = usize::try_from(node.node.decl)
+            && let Some(b) = input.state_boxes.get(decl)
+            && matches!(
+                (b.role, b.shape.as_str()),
+                (BoxRole::Node, "choice" | "sm-circ" | "fr-circ")
+            )
+        {
+            return fixed_port(i64::from(x[v]));
+        }
         let anchor = left_edge(n);
         let inset = (w / 8).max(1);
         if (left + inset..=left + w - inset).contains(&anchor) {
@@ -297,9 +317,26 @@ pub fn route_selected(
     x: &[i32],
     reversed: &[bool],
 ) -> Result<Routing, LayoutError> {
+    route_edges(
+        &RouteInput {
+            proper: p,
+            layers,
+            x,
+            state_boxes: &[],
+        },
+        reversed,
+    )
+}
+
+pub(super) fn route_edges(
+    input: &RouteInput<'_>,
+    reversed: &[bool],
+) -> Result<Routing, LayoutError> {
+    let p = input.proper;
+    let layers = input.layers;
     positions(p, layers)?;
     params(p)?;
-    if x.len() != p.nodes.len() {
+    if input.x.len() != p.nodes.len() {
         return Err(LayoutError::Domain);
     }
     let mut r = Routing {
@@ -316,8 +353,8 @@ pub fn route_selected(
         outgoing[e.tail].push(i);
     }
     for v in 0..p.nodes.len() {
-        assign_ports(p, v, &outgoing[v], x, &mut r.source_x)?;
-        assign_ports(p, v, &incoming[v], x, &mut r.target_x)?;
+        assign_ports(input, v, &outgoing[v], &mut r.source_x)?;
+        assign_ports(input, v, &incoming[v], &mut r.target_x)?;
     }
     collect_segments(&mut r, p, reversed)?;
     for g in &mut r.gaps {
