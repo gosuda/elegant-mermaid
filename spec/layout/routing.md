@@ -63,7 +63,9 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
     A label box of width `max_lw`, with one `slot` of clearance on each side, fits between lane `i` and lane `i + 1`.
 - routing-27: A reversed label MUST start at `left = lane_i + slot`. Its preferred top is `top0 = floor_div(cs + ct, 2) - floor_div(lh_i, 2)`. Use this top if it clears all crossing lines. Otherwise use the nearest clear top, breaking ties upward. [just lean-parity]
     For each end of each reversed edge `j`, let `x` be that end's port column and `y` its slot line. Include `y` when `min(x, lane_j) < left + lw_i` and `left <= max(x, lane_j)`.
-    Let `c = floor_div(slot, 2)`. A top `t` clears a line if `y < t - c` or `t + lh_i + c <= y`. For each line, try `y - lh_i - c` and `y + c + 1`. Keep only tops that clear every line. Minimise `(abs(t - top0), t)`.
+    Let `c = floor_div(slot, 2)`. A line `y` blocks exactly the integer tops in `[y - lh_i - c + 1, y + c + 1)`.
+    If `top0` is blocked, sort the `m` included lines by `y` and start `up` and `down` at `top0`. In descending order, whenever `y` blocks `up`, set `up = y - lh_i - c`. In ascending order, whenever `y` blocks `down`, set `down = y + c + 1`. Choose `up` if `top0 - up <= down - top0`, otherwise `down`. Apply layered-01 to the intermediates and the chosen rectangle.
+    Each move skips only blocked tops. Both interval bounds follow `y`, so each sweep leaves all visited lines clear. After collecting the lines, the search takes `O(m log m)` time and `O(m)` space. The two sweeps make at most `2 * m` clearance checks in total. Lean also reverses the sorted list once.
     Use the measured width `lw_i` and height `lh_i` of the label stack. Its right edge stays at least one slot before the next lane. Keep the label node for ordering and separation, but do not draw the reversed chain.
 - routing-28: A reversed run MUST share no trunk, because its far end is its own lane. [just lean-parity]
 - routing-29: The routing phase MUST route no chain edge of a reversed edge, and its two runs MUST take part in the slot numbering in their place. [just lean-parity]

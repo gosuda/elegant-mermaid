@@ -1,6 +1,10 @@
 package layered
 
-import "github.com/gosuda/elegant-mermaid/internal/geom"
+import (
+	"slices"
+
+	"github.com/gosuda/elegant-mermaid/internal/geom"
+)
 
 type ReversedRun struct {
 	Edge                                               int32
@@ -89,6 +93,7 @@ func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement
 		}
 		lines[k] = laneLines{source: cs, target: ct}
 	}
+	var crossings []int64
 	for k, run := range r.Reversed {
 		cs, ct := lines[k].source, lines[k].target
 		e := p.Original[run.Edge]
@@ -97,7 +102,19 @@ func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement
 			return err
 		}
 		routes[run.Edge].Points = appendRoutePoints(nil, []geom.Point{{X: run.SourceX, Y: y[e.Tail]}, {X: run.SourceX, Y: cs}, {X: run.Lane, Y: cs}, {X: run.Lane, Y: ct}, {X: run.TargetRunX, Y: ct}, {X: run.TargetRunX, Y: bottom}, {X: run.TargetX, Y: bottom}})
-		if err := reversedLabel(p, r.Reversed, lines, k, labels); err != nil {
+		label := e.Label
+		if label == nil {
+			continue
+		}
+		x := int64(run.Lane) + int64(p.Slot)
+		center := (int64(cs)+int64(ct))/2 - int64(label.H)/2
+		crossings = r.laneCrossings(crossings[:0], lines, x, x+int64(label.W))
+		top := clearLabelTop(center, int64(label.H), int64(p.Slot)/2, crossings)
+		rect, err := rectangle(x, top, int64(label.W), int64(label.H))
+		if err != nil {
+			return err
+		}
+		if err := labels.stack(label, rect, rect, p.Slot); err != nil {
 			return err
 		}
 	}
@@ -106,9 +123,8 @@ func (g routeGeometry) reversedPoints(routes []EdgeRoute, labels *labelPlacement
 
 type laneLines struct{ source, target int32 }
 
-func laneCrossings(runs []ReversedRun, lines []laneLines, left, right int64) []int64 {
-	var ys []int64
-	for k, run := range runs {
+func (r *Routing) laneCrossings(ys []int64, lines []laneLines, left, right int64) []int64 {
+	for k, run := range r.Reversed {
 		for _, h := range [...][2]int32{{run.SourceX, lines[k].source}, {run.TargetX, lines[k].target}} {
 			if int64(min(h[0], run.Lane)) < right && int64(max(h[0], run.Lane)) >= left {
 				ys = append(ys, int64(h[1]))
@@ -131,30 +147,27 @@ func clearLabelTop(center, height, clearance int64, lines []int64) int64 {
 	if labelClear(center, height, clearance, lines) {
 		return center
 	}
-	best, found := center, false
+	slices.Sort(lines)
+	down := center
 	for _, line := range lines {
-		for _, top := range [...]int64{line + clearance + 1, line - height - clearance} {
-			distance, bestDistance := max(top-center, center-top), max(best-center, center-best)
-			if labelClear(top, height, clearance, lines) && (!found || distance < bestDistance || distance == bestDistance && top < best) {
-				best, found = top, true
-			}
+		if line >= down+height+clearance {
+			break
+		}
+		if down-clearance <= line {
+			down = line + clearance + 1
 		}
 	}
-	return best
-}
-
-func reversedLabel(p *Proper, runs []ReversedRun, lines []laneLines, k int, labels *labelPlacement) error {
-	run := runs[k]
-	label := p.Original[run.Edge].Label
-	if label == nil {
-		return nil
+	up := center
+	for _, line := range slices.Backward(lines) {
+		if line < up-clearance {
+			break
+		}
+		if line < up+height+clearance {
+			up = line - height - clearance
+		}
 	}
-	x := int64(run.Lane) + int64(p.Slot)
-	center := (int64(lines[k].source)+int64(lines[k].target))/2 - int64(label.H)/2
-	top := clearLabelTop(center, int64(label.H), int64(p.Slot)/2, laneCrossings(runs, lines, x, x+int64(label.W)))
-	rect, err := rectangle(x, top, int64(label.W), int64(label.H))
-	if err != nil {
-		return err
+	if center-up <= down-center {
+		return up
 	}
-	return labels.stack(label, rect, rect, p.Slot)
+	return down
 }

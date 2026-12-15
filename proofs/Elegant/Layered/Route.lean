@@ -2567,17 +2567,25 @@ def laneCrossings (slot : Int) (top heights : List Int) (r : Routing) (runs : Li
 def labelTopFree (height clearance : Int) (lines : List Int) (t : Int) : Bool :=
   lines.all fun l => decide (l < t - clearance ∨ t + height + clearance ≤ l)
 
-def closerTop (center best t : Int) : Int :=
-  if (t - center).natAbs < (best - center).natAbs ∨
-      ((t - center).natAbs = (best - center).natAbs ∧ t < best) then t else best
+private def sweepDown (height clearance u : Int) : List Int → Int
+  | [] => u
+  | y :: ys =>
+    if u + height + clearance ≤ y then u
+    else sweepDown height clearance (max u (y + clearance + 1)) ys
+
+private def sweepUp (height clearance u : Int) : List Int → Int
+  | [] => u
+  | y :: ys =>
+    if y < u - clearance then u
+    else sweepUp height clearance (min u (y - height - clearance)) ys
 
 def clearLabelTop (center height clearance : Int) (lines : List Int) : Int :=
   if labelTopFree height clearance lines center then center
   else
-    match (lines.flatMap fun l => [l + clearance + 1, l - height - clearance]).filter
-        (labelTopFree height clearance lines) with
-    | [] => center
-    | t :: ts => ts.foldl (closerTop center) t
+    let rows := lines.mergeSort (fun a b => decide (a ≤ b))
+    let down := sweepDown height clearance center rows
+    let up := sweepUp height clearance center rows.reverse
+    if center - up ≤ down - center then up else down
 
 def reversedLabelRect (slot : Int) (top heights : List Int) (r : Routing)
     (runs : List ReversedLane) (run : ReversedLane) (width height : Int) : Rect :=
@@ -2588,60 +2596,90 @@ def reversedLabelRect (slot : Int) (top heights : List Int) (r : Routing)
       (laneCrossings slot top heights r runs (run.lane + slot) (run.lane + slot + width))
     w := width, h := height }
 
-theorem foldl_closerTop_mem (center : Int) :
-    ∀ (ts : List Int) (acc : Int), ts.foldl (closerTop center) acc ∈ acc :: ts
-  | [], acc => by simp
-  | t :: ts, acc => by
-    simp only [List.foldl_cons]
-    have ih := foldl_closerTop_mem center ts (closerTop center acc t)
-    have hc : closerTop center acc t = t ∨ closerTop center acc t = acc := by
-      unfold closerTop
-      split <;> simp
-    rcases List.mem_cons.mp ih with h | h
-    · rcases hc with hc | hc <;> rw [h, hc] <;> simp
-    · simp [h]
+private theorem sweepDown_spec (h c : Int) :
+    ∀ (ys : List Int), ys.Pairwise (· ≤ ·) → ∀ (u : Int),
+      let d := sweepDown h c u ys
+      u ≤ d ∧ labelTopFree h c ys d = true ∧
+        ∀ v, u ≤ v → labelTopFree h c ys v = true → d ≤ v
+  | [], _, u => by simp [sweepDown, labelTopFree]
+  | y :: ys, sorted, u => by
+    obtain ⟨hy, hs⟩ := List.pairwise_cons.mp sorted
+    rw [sweepDown]
+    split
+    · rename_i stop
+      refine ⟨Int.le_refl _, ?_, fun _ hv _ => hv⟩
+      simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq]
+      intro z hz
+      right
+      rcases List.mem_cons.mp hz with rfl | hz
+      · exact stop
+      · exact Int.le_trans stop (hy z hz)
+    · obtain ⟨hd, free, least⟩ := sweepDown_spec h c ys hs (max u (y + c + 1))
+      have past := Int.le_trans (Int.le_max_right _ _) hd
+      simp only [labelTopFree, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at free least ⊢
+      refine ⟨Int.le_trans (Int.le_max_left _ _) hd, ⟨Or.inl (by omega), free⟩, ?_⟩
+      rintro v hv ⟨clear, rest⟩
+      exact least v (Int.max_le.mpr ⟨hv, by omega⟩) rest
 
-theorem exists_max_mem : ∀ (l : Int) (ls : List Int), ∃ m ∈ l :: ls, ∀ k ∈ l :: ls, k ≤ m
-  | l, [] => ⟨l, by simp, fun k hk => by simp at hk; omega⟩
-  | l, l' :: ls => by
-    obtain ⟨m, hm, hle⟩ := exists_max_mem l' ls
-    by_cases h : l ≤ m
-    · refine ⟨m, List.mem_cons_of_mem _ hm, fun k hk => ?_⟩
-      rcases List.mem_cons.mp hk with rfl | hk
-      · exact h
-      · exact hle k hk
-    · refine ⟨l, by simp, fun k hk => ?_⟩
-      rcases List.mem_cons.mp hk with rfl | hk
-      · exact Int.le_refl _
-      · have := hle k hk; omega
+private theorem sweepUp_spec (h c : Int) :
+    ∀ (ys : List Int), ys.Pairwise (fun a b => b ≤ a) → ∀ (u : Int),
+      let t := sweepUp h c u ys
+      t ≤ u ∧ labelTopFree h c ys t = true ∧
+        ∀ v, v ≤ u → labelTopFree h c ys v = true → v ≤ t
+  | [], _, u => by simp [sweepUp, labelTopFree]
+  | y :: ys, sorted, u => by
+    obtain ⟨hy, hs⟩ := List.pairwise_cons.mp sorted
+    rw [sweepUp]
+    split
+    · rename_i stop
+      refine ⟨Int.le_refl _, ?_, fun _ hv _ => hv⟩
+      simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq]
+      intro z hz
+      left
+      rcases List.mem_cons.mp hz with rfl | hz
+      · exact stop
+      · exact Int.lt_of_le_of_lt (hy z hz) stop
+    · obtain ⟨ht, free, greatest⟩ := sweepUp_spec h c ys hs (min u (y - h - c))
+      have past := Int.le_trans ht (Int.min_le_right _ _)
+      simp only [labelTopFree, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at free greatest ⊢
+      refine ⟨Int.le_trans ht (Int.min_le_left _ _), ⟨Or.inr (by omega), free⟩, ?_⟩
+      rintro v hv ⟨clear, rest⟩
+      exact greatest v (Int.le_min.mpr ⟨hv, by omega⟩) rest
+
+theorem clearLabelTop_nearest (center height clearance : Int) (lines : List Int) :
+    let t := clearLabelTop center height clearance lines
+    labelTopFree height clearance lines t = true ∧
+      ∀ v, labelTopFree height clearance lines v = true →
+        (t - center).natAbs < (v - center).natAbs ∨
+          ((t - center).natAbs = (v - center).natAbs ∧ t ≤ v) := by
+  dsimp only [clearLabelTop]
+  split
+  · rename_i free
+    exact ⟨free, fun v _ => by omega⟩
+  · have sorted : (lines.mergeSort (fun a b => decide (a ≤ b))).Pairwise (· ≤ ·) := by
+      apply List.Pairwise.imp (fun {a b} h => of_decide_eq_true h)
+      exact List.pairwise_mergeSort (le := fun a b => decide (a ≤ b))
+        (fun a b c hab hbc => decide_eq_true (Int.le_trans (of_decide_eq_true hab)
+          (of_decide_eq_true hbc)))
+        (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) lines
+    have down := sweepDown_spec height clearance _ sorted center
+    have up := sweepUp_spec height clearance _ (List.pairwise_reverse.mpr sorted) center
+    simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq, List.mem_reverse,
+      List.mem_mergeSort] at down up ⊢
+    obtain ⟨hd, downFree, least⟩ := down
+    obtain ⟨hu, upFree, greatest⟩ := up
+    constructor
+    · split <;> assumption
+    · intro v hv
+      rcases Int.le_total center v with h | h
+      · have := least v h hv
+        split <;> omega
+      · have := greatest v h hv
+        split <;> omega
 
 theorem clearLabelTop_free (center height clearance : Int) (lines : List Int) :
-    labelTopFree height clearance lines (clearLabelTop center height clearance lines) = true := by
-  unfold clearLabelTop
-  split
-  · assumption
-  · rename_i hcenter
-    split
-    · rename_i hnil
-      cases lines with
-      | nil => simp [labelTopFree] at hcenter
-      | cons l ls =>
-        obtain ⟨m, hm, hle⟩ := exists_max_mem l ls
-        have hfree : labelTopFree height clearance (l :: ls) (m + clearance + 1) = true := by
-          simp only [labelTopFree, List.all_eq_true, decide_eq_true_eq]
-          intro k hk
-          have := hle k hk
-          omega
-        have hin : m + clearance + 1 ∈ ((l :: ls).flatMap fun l =>
-            [l + clearance + 1, l - height - clearance]).filter
-              (labelTopFree height clearance (l :: ls)) :=
-          List.mem_filter.mpr ⟨List.mem_flatMap.mpr ⟨m, hm, by simp⟩, hfree⟩
-        rw [hnil] at hin
-        simp at hin
-    · rename_i t ts hcons
-      have hmem := foldl_closerTop_mem center ts t
-      rw [← hcons] at hmem
-      exact (List.mem_filter.mp hmem).2
+    labelTopFree height clearance lines (clearLabelTop center height clearance lines) = true :=
+  (clearLabelTop_nearest center height clearance lines).1
 
 theorem reversedLabelRect_clear (slot : Int) (top heights : List Int) (r : Routing)
     (runs : List ReversedLane) (run : ReversedLane) (width height : Int) :

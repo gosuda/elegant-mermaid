@@ -199,6 +199,7 @@ pub fn place(
         ));
     }
     let mut labels = Vec::new();
+    let mut crossings = Vec::new();
     for (lane, &(cs, ct)) in lanes.iter().zip(&lines) {
         let edge = g.edges[lane.edge];
         routes[lane.edge].points = vec![
@@ -224,12 +225,12 @@ pub fn place(
         let (w, h) = sizes[lane.edge];
         let x = i64::from(lane.x) + i64::from(g.params.slot);
         let center = crate::geom::floor_div(i64::from(ct) + i64::from(cs), 2) - i64::from(h) / 2;
-        let crossings = lane_crossings(lanes, &lines, x, x + i64::from(w));
+        lane_crossings(&mut crossings, lanes, &lines, x, x + i64::from(w));
         let top = clear_label_top(
             center,
             i64::from(h),
             i64::from(g.params.slot) / 2,
-            &crossings,
+            &mut crossings,
         );
         labels.push((
             lane.edge,
@@ -244,8 +245,8 @@ pub fn place(
     Ok(labels)
 }
 
-fn lane_crossings(lanes: &[Lane], lines: &[(i32, i32)], left: i64, right: i64) -> Vec<i64> {
-    let mut ys = Vec::new();
+fn lane_crossings(ys: &mut Vec<i64>, lanes: &[Lane], lines: &[(i32, i32)], left: i64, right: i64) {
+    ys.clear();
     for (lane, &(cs, ct)) in lanes.iter().zip(lines) {
         for (from, line) in [(lane.source, cs), (lane.target, ct)] {
             if i64::from(from.min(lane.x)) < right && i64::from(from.max(lane.x)) >= left {
@@ -253,24 +254,31 @@ fn lane_crossings(lanes: &[Lane], lines: &[(i32, i32)], left: i64, right: i64) -
             }
         }
     }
-    ys
 }
 
-fn clear_label_top(center: i64, height: i64, clearance: i64, lines: &[i64]) -> i64 {
-    let free = |top: i64| {
-        lines
-            .iter()
-            .all(|&line| line < top - clearance || line >= top + height + clearance)
-    };
-    if free(center) {
+fn clear_label_top(center: i64, height: i64, clearance: i64, lines: &mut [i64]) -> i64 {
+    let blocks = |line: i64, top: i64| top - clearance <= line && line < top + height + clearance;
+    if !lines.iter().any(|&line| blocks(line, center)) {
         return center;
     }
-    lines
-        .iter()
-        .flat_map(|&line| [line + clearance + 1, line - height - clearance])
-        .filter(|&top| free(top))
-        .min_by_key(|&top| ((top - center).abs(), top))
-        .unwrap_or(center)
+    lines.sort_unstable();
+    let mut down = center;
+    for &line in lines.iter() {
+        if blocks(line, down) {
+            down = line + clearance + 1;
+        }
+    }
+    let mut up = center;
+    for &line in lines.iter().rev() {
+        if blocks(line, up) {
+            up = line - height - clearance;
+        }
+    }
+    if center - up <= down - center {
+        up
+    } else {
+        down
+    }
 }
 
 fn leading_boundary(p: &Proper, x: &[i32], node: usize, port: i32) -> Result<i32, LayoutError> {

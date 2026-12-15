@@ -29,6 +29,8 @@ func TestReversedLabelTakesNearestClearRow(t *testing.T) {
 	}{
 		{1, 0, nil},
 		{1, 0, []int64{6}},
+		{1, 1, []int64{-7, -4, -1, 3}},
+		{1, 1, []int64{3, -4, -7, -1, -4}},
 		{2, 1, []int64{10, 4, 8, 8}},
 		{5, 3, []int64{-2, 0, 1, 4, 6}},
 	} {
