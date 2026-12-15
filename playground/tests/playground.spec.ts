@@ -17,6 +17,18 @@ const TREEMAP_SOURCE = [
   '  "Beta"',
   '    "Sales": 31.07',
 ].join('\n');
+const RADAR_12_AXIS_LINES = [
+  'radar-beta',
+  '  axis A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12',
+  '  curve C0 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C1 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C2 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C3 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C4 {5,5,5,5,5,5,5,5,5,5,5,5}',
+  '  curve C5 {5,5,5,5,5,5,5,5,5,5,5,5}',
+];
+const RADAR_12_AXIS_SOURCE = RADAR_12_AXIS_LINES.join('\n');
+const SPARSE_RADAR_SOURCE = 'radar-beta\n  axis A, B, C\n  curve Alpha {1,2,3}';
 const NO_VISIBLE_TILE = 'No visible tile at this size.';
 const GO_WASM = /\/wasm\/emd-go\.wasm(?:\?.*)?$/;
 const RUST_WASM = /\/web\/wasm\/elegant_mermaid_wasm_bg\.wasm(?:\?.*)?$/;
@@ -98,6 +110,47 @@ async function expectStatus(status: Locator, ...expected: string[]): Promise<voi
   for (const text of expected) {
     await expect(status).toContainText(text);
   }
+}
+
+async function radarLegendOverlaps(page: Page, engine: Engine): Promise<boolean> {
+  return pane(page, engine)
+    .locator('img')
+    .evaluate(async (image: HTMLImageElement) => {
+      const xml = new DOMParser().parseFromString(await (await fetch(image.src)).text(), 'image/svg+xml');
+      const sourceSvg = xml.querySelector('svg');
+      if (sourceSvg === null) {
+        throw new Error('Expected an SVG image');
+      }
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.position = 'fixed';
+      host.style.left = '-10000px';
+      host.style.top = '0';
+      host.style.visibility = 'hidden';
+      host.style.pointerEvents = 'none';
+      document.body.append(host);
+      try {
+        const svg = document.importNode(sourceSvg, true) as SVGSVGElement;
+        host.append(svg);
+        const textByContent = (value: string) =>
+          Array.from(svg.querySelectorAll('text')).find((text) => text.textContent?.trim() === value);
+        const axis = textByContent('A3');
+        const legend = textByContent('C4');
+        if (axis === undefined || legend === undefined) {
+          throw new Error('Expected A3 and C4 text in the radar SVG');
+        }
+        const axisBox = (axis as SVGGraphicsElement).getBBox();
+        const legendBox = (legend as SVGGraphicsElement).getBBox();
+        return (
+          axisBox.x < legendBox.x + legendBox.width &&
+          legendBox.x < axisBox.x + axisBox.width &&
+          axisBox.y < legendBox.y + legendBox.height &&
+          legendBox.y < axisBox.y + axisBox.height
+        );
+      } finally {
+        host.remove();
+      }
+    });
 }
 
 test.describe('engines and output', () => {
@@ -348,6 +401,141 @@ test.describe('treemap inspector', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('radar legend action', () => {
+  const makeRoom = (page: Page): Locator => page.getByRole('button', { name: 'Make room for legend', exact: true });
+
+  test('offers one make-room action for a crowded radar on the SVG tab and undo restores it', async ({ page }) => {
+    await openPlayground(page);
+    await setSource(page, RADAR_12_AXIS_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).toContain('>C4<');
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Text' }).click();
+    await expect(makeRoom(page)).toHaveCount(0);
+    await page.getByRole('tab', { name: 'SVG' }).click();
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await makeRoom(page).click();
+    await expect(page.locator('.cm-content')).toContainText(/%%\{init:.*"marginRight":\s*\d+/);
+    const linesAfterFix = await page
+      .locator('.cm-line')
+      .evaluateAll((elements) => elements.map((element) => element.textContent ?? ''));
+    while (linesAfterFix.length > 0 && linesAfterFix[linesAfterFix.length - 1] === '') {
+      linesAfterFix.pop();
+    }
+    expect(linesAfterFix.filter((line) => !/%%\{init:.*"marginRight":\s*\d+/.test(line))).toEqual(RADAR_12_AXIS_LINES);
+    expect(linesAfterFix.some((line) => /%%\{init:.*"marginRight":\s*\d+/.test(line))).toBe(true);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(false);
+    }
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect
+      .poll(async () => {
+        const lines = await page
+          .locator('.cm-line')
+          .evaluateAll((elements) => elements.map((element) => element.textContent ?? ''));
+        while (lines.length > 0 && lines[lines.length - 1] === '') {
+          lines.pop();
+        }
+        return lines;
+      })
+      .toEqual(RADAR_12_AXIS_LINES);
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+  });
+
+  test('keeps typing after a hand-drawn legend edit in a separate undo step', async ({ page }) => {
+    await openPlayground(page);
+    const source = `%%{init: {"look":"handDrawn"}}%%\n${RADAR_12_AXIS_SOURCE}`;
+    await setSource(page, source);
+    await makeRoom(page).focus();
+    await page.keyboard.press('Enter');
+    const editor = page.locator('.cm-content');
+    const contents = async () => (await editor.locator('.cm-line').allTextContents()).join('\n');
+    await expect(editor).toContainText('marginRight');
+    await expect(editor).toBeFocused();
+    const edited = await contents();
+    await page.keyboard.press('Space');
+    expect(await contents()).not.toBe(edited);
+    await page.keyboard.press('ControlOrMeta+Z');
+    expect(await contents()).toBe(edited);
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(makeRoom(page)).toBeVisible();
+    expect(await contents()).toBe(source);
+  });
+
+  test('offers the edit for unnamed markers but not for the same chart with its legend hidden', async ({ page }) => {
+    const source = [
+      '---',
+      'config:',
+      '  radar:',
+      '    width: 80',
+      '    height: 80',
+      '    marginRight: 39',
+      '---',
+      'radar-beta',
+      '  axis A, B, C, D',
+      ...Array.from({ length: 4 }, (_, i) => `  curve c${i}[""] {1, 2, 3, 4}`),
+    ].join('\n');
+    await openPlayground(page);
+    await setSource(page, source);
+    await expect(makeRoom(page)).toBeVisible();
+    await setSource(page, `${source}\n  showLegend false`);
+    await expect.poll(() => svgText(page, 'go')).not.toContain("<rect class='emd-s-series-");
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+  });
+
+  test('shows no make-room action for sparse, legend-free, or stale radar output', async ({ page }) => {
+    await openPlayground(page);
+
+    await setSource(page, SPARSE_RADAR_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('Alpha');
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await setSource(page, `${RADAR_12_AXIS_SOURCE}\n  showLegend false`);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).not.toContain('>C4<');
+    }
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+    await expect(makeRoom(page)).toHaveCount(0);
+
+    await setSource(page, RADAR_12_AXIS_SOURCE);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect.poll(async () => svgText(page, engine)).toContain('>A3<');
+      await expect.poll(async () => svgText(page, engine)).toContain('>C4<');
+      await expect.poll(async () => radarLegendOverlaps(page, engine)).toBe(true);
+    }
+    await expect(makeRoom(page)).toHaveCount(1);
+    await expect(makeRoom(page)).toBeVisible();
+
+    await setSource(page, BROKEN_SOURCE);
+    await expect(page.locator('.cm-lint-marker')).toHaveCount(1);
+    await expect(page.getByText('Showing the last valid revision')).toHaveCount(2);
+    for (const engine of ['go', 'rust'] as const) {
+      await expect(pane(page, engine).locator('img')).toBeVisible();
+    }
+    await expect(comparison(page)).toHaveText('Comparison unavailable: current source has errors');
+    await expect(makeRoom(page)).toHaveCount(0);
   });
 });
 

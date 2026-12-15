@@ -32,6 +32,7 @@ import StatusBar from '../lib/ide/StatusBar.svelte';
 import { INITIAL_TEXT } from '../lib/initial-text';
 import { optionsJson, type RenderOptions } from '../lib/options';
 import { ANSWER_OPS, type AnswerOp, DEBOUNCE_MS, ENGINE_IDS, ENGINE_NAME, type EngineId } from '../lib/protocol';
+import { radarLegendFit, radarMarkers } from '../lib/radar';
 import { parseResponse } from '../lib/response';
 import { RevisionGuard } from '../lib/revision';
 import samples from '../lib/samples.json';
@@ -158,6 +159,30 @@ const comparison = $derived.by<Comparison>(() => {
 });
 
 const difference = $derived(comparison.kind === 'settled' ? comparison.difference : null);
+
+const legendEdit = $derived.by(() => {
+  if (tab !== 'svg' || issued?.source !== source || issuedEmpty) return null;
+  if (
+    issued.theme !== theme ||
+    issued.charset !== charset ||
+    issued.background !== background ||
+    issued.maxWidth !== maxWidth
+  )
+    return null;
+  if (engineChoice === 'both' && (comparison.kind !== 'settled' || comparison.difference !== null)) return null;
+  const { layout, render_svg: svg } = views[fixEngine].answers;
+  if (!layout?.ok || !layout.output.includes('"radar"') || !svg?.ok || !svg.output) return null;
+  for (const id of selected) {
+    const view = views[id];
+    if (snapshots[id].state !== 'ready' || view.revision !== latest) return null;
+    if (!view.answers.render_svg?.ok || view.answers.render_svg.output !== svg.output) return null;
+  }
+  const markers = radarMarkers(svg.output);
+  if (!markers) return null;
+  const fit = radarLegendFit(layout.output, markers.count);
+  if (!fit || fit.x !== markers.x || fit.y !== markers.y || fit.suggestion === null) return null;
+  return { margin: fit.suggestion, count: markers.count };
+});
 
 $effect(() => {
   editor?.showDiagnostics(editorRanges(merged, Number.POSITIVE_INFINITY));
@@ -368,6 +393,39 @@ function skipToEditor(event: MouseEvent): void {
   event.preventDefault();
   if (editor?.focus() !== true) {
     document.querySelector<HTMLElement>('#editor pre')?.focus();
+  }
+}
+
+async function makeLegendRoom(): Promise<void> {
+  const job = issued;
+  const edit = legendEdit;
+  const engine = fixEngine;
+  const client = clients[engine];
+  if (job === null || edit === null || client === undefined || fixing) return;
+  const { margin, count } = edit;
+  const prefix = job.source.endsWith('\n') ? job.source : `${job.source}\n`;
+  const updated = `${prefix}%%{init: {"radar":{"marginRight":${margin}}}}%%\n`;
+  fixing = true;
+  try {
+    const raw = await client.call('layout', updated, optionsJson('layout', job), job.revision);
+    if (issued !== job || legendEdit !== edit || fixEngine !== engine || !editor || editor.getText() !== job.source)
+      return;
+    const result = parseResponse(raw);
+    const fit = result?.ok ? radarLegendFit(result.output, count) : null;
+    if (fit?.margin !== margin || fit.suggestion !== null) {
+      message = 'The source is unchanged. Check the radar settings and source length before increasing the margin.';
+      return;
+    }
+    load(updated);
+    issueRevision();
+    editor.focus();
+    message = `Set the radar right margin to ${margin} px. Use Undo in the editor to restore it.`;
+  } catch {
+    if (issued === job && legendEdit === edit && fixEngine === engine && snapshots[engine].state === 'ready') {
+      message = 'Could not check the margin. Select Make room for legend to try again.';
+    }
+  } finally {
+    fixing = false;
   }
 }
 
@@ -688,6 +746,12 @@ onMount(() => {
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <pre class="sample" role="group" tabindex="0" aria-label="Sample output while the engines load">{sampleText}</pre>
             {/if}
+            {#if legendEdit !== null}
+              <div class="legend-fit">
+                <p id="legend-explanation">The legend overlaps an axis label. Set the right margin to {legendEdit.margin} px in the source.</p>
+                <button type="button" onclick={makeLegendRoom} disabled={fixing} aria-describedby="legend-explanation">Make room for legend</button>
+              </div>
+            {/if}
             <div class="panes" data-both={selected.length === 2}>
               {#each selected as id (id)}
                 <EnginePane
@@ -893,6 +957,27 @@ onMount(() => {
     border: var(--stroke) solid var(--emd-border);
     border-radius: var(--radius);
     background: var(--emd-surface);
+  }
+
+  .legend-fit {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--emd-surface);
+  }
+
+  .legend-fit p {
+    flex: 1 1 24ch;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .legend-fit button {
+    max-width: 100%;
+    background: var(--emd-bg);
   }
 
   .panes {
