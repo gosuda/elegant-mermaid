@@ -13,6 +13,14 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    pub(super) fn new(extent: Area, margin: i64) -> Self {
+        Self {
+            dx: margin - extent.x,
+            dy: margin - extent.y,
+            overflow: false,
+        }
+    }
+
     fn fit(&mut self, value: i64) -> i32 {
         if value.abs() > COORD_LIMIT {
             self.overflow = true;
@@ -21,14 +29,21 @@ impl Frame {
         i32::try_from(value).unwrap_or(0)
     }
 
-    pub fn point(&mut self, at: Vec2) -> Point {
+    pub(super) fn canvas(&mut self, extent: Area, margin: i64) -> Size {
+        Size {
+            w: self.fit(extent.w + 2 * margin),
+            h: self.fit(extent.h + 2 * margin),
+        }
+    }
+
+    pub(super) fn point(&mut self, at: Vec2) -> Point {
         Point {
             x: self.fit(at.x + self.dx),
             y: self.fit(at.y + self.dy),
         }
     }
 
-    pub fn rect(&mut self, area: Area) -> Rect {
+    pub(super) fn rect(&mut self, area: Area) -> Rect {
         Rect {
             x: self.fit(area.x + self.dx),
             y: self.fit(area.y + self.dy),
@@ -37,8 +52,16 @@ impl Frame {
         }
     }
 
-    fn points(&mut self, route: &[Vec2]) -> Vec<Point> {
+    pub(super) fn rects(&mut self, areas: &[Area]) -> Vec<Rect> {
+        areas.iter().map(|&area| self.rect(area)).collect()
+    }
+
+    pub(super) fn points(&mut self, route: &[Vec2]) -> Vec<Point> {
         route.iter().map(|&at| self.point(at)).collect()
+    }
+
+    pub(super) fn overflowed(&self) -> bool {
+        self.overflow
     }
 }
 
@@ -118,16 +141,9 @@ impl Planner<'_> {
     pub fn result(&self) -> Result<GitGraphResult, LayoutError> {
         let extent = self.extent();
         let margin = self.c.canvas_margin;
-        let mut frame = Frame {
-            dx: margin - extent.x,
-            dy: margin - extent.y,
-            overflow: false,
-        };
+        let mut frame = Frame::new(extent, margin);
         let mut result = GitGraphResult {
-            canvas: Size {
-                w: frame.fit(extent.w + 2 * margin),
-                h: frame.fit(extent.h + 2 * margin),
-            },
+            canvas: frame.canvas(extent, margin),
             lanes: Vec::new(),
             points: Vec::new(),
             routes: Vec::new(),
@@ -154,11 +170,11 @@ impl Planner<'_> {
         for route in &self.routes {
             result.routes.push(frame.points(route));
         }
-        if frame.overflow {
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
         result.groups = self.paint(&mut frame, &result);
-        if frame.overflow {
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
         Ok(result)

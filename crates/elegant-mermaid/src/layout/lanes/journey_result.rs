@@ -1,47 +1,12 @@
 //! Extent, canvas margin, and the integer frame of the journey planner.
 
-use crate::geom::{COORD_LIMIT, Point, Rect, Size};
+use crate::geom::Rect;
 use crate::layout::layered::LayoutError;
 use crate::scene::Profile;
 
 use super::gitgraph::{Area, Vec2};
 use super::journey::{JourneyResult, Planner};
-
-pub(super) struct Shift {
-    dx: i64,
-    dy: i64,
-    overflow: bool,
-}
-
-impl Shift {
-    fn fit(&mut self, value: i64) -> i32 {
-        if value.abs() > COORD_LIMIT {
-            self.overflow = true;
-            return 0;
-        }
-        i32::try_from(value).unwrap_or(0)
-    }
-
-    fn point(&mut self, at: Vec2) -> Point {
-        Point {
-            x: self.fit(at.x + self.dx),
-            y: self.fit(at.y + self.dy),
-        }
-    }
-
-    pub fn rect(&mut self, area: Area) -> Rect {
-        Rect {
-            x: self.fit(area.x + self.dx),
-            y: self.fit(area.y + self.dy),
-            w: self.fit(area.w),
-            h: self.fit(area.h),
-        }
-    }
-
-    fn rects(&mut self, areas: &[Area]) -> Vec<Rect> {
-        areas.iter().map(|&area| self.rect(area)).collect()
-    }
-}
+use super::result::Frame;
 
 impl Planner<'_> {
     pub fn is_cell(&self) -> bool {
@@ -83,15 +48,8 @@ impl Planner<'_> {
     pub fn result(&self) -> Result<JourneyResult, LayoutError> {
         let extent = self.extent();
         let margin = self.c.canvas_margin;
-        let mut shift = Shift {
-            dx: margin - extent.x,
-            dy: margin - extent.y,
-            overflow: false,
-        };
-        let canvas = Size {
-            w: shift.fit(extent.w + 2 * margin),
-            h: shift.fit(extent.h + 2 * margin),
-        };
+        let mut frame = Frame::new(extent, margin);
+        let canvas = frame.canvas(extent, margin);
         let mut result = JourneyResult {
             canvas,
             title: Rect {
@@ -100,22 +58,22 @@ impl Planner<'_> {
                 w: 0,
                 h: 0,
             },
-            frames: shift.rects(&self.frames),
-            bands: shift.rects(&self.bands),
-            tasks: shift.rects(&self.tasks),
-            people: shift.rects(&self.people),
+            frames: frame.rects(&self.frames),
+            bands: frame.rects(&self.bands),
+            tasks: frame.rects(&self.tasks),
+            people: frame.rects(&self.people),
             faces: Vec::new(),
             groups: Vec::new(),
         };
         if self.input.title.is_some() {
-            result.title = shift.rect(self.title);
+            result.title = frame.rect(self.title);
         }
-        result.faces = self.faces.iter().map(|&at| shift.point(at)).collect();
-        if shift.overflow {
+        result.faces = self.faces.iter().map(|&at| frame.point(at)).collect();
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
-        result.groups = self.paint(&mut shift, &result);
-        if shift.overflow {
+        result.groups = self.paint(&mut frame, &result);
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
         Ok(result)

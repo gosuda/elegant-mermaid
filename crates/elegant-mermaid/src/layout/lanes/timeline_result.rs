@@ -1,51 +1,12 @@
 //! Extent, canvas margin, and the integer frame of the timeline planner.
 
-use crate::geom::{COORD_LIMIT, Point, Rect, Size};
+use crate::geom::Rect;
 use crate::layout::layered::LayoutError;
 use crate::scene::Profile;
 
 use super::gitgraph::{Area, Vec2};
+use super::result::Frame;
 use super::timeline::{Planner, TimelineResult};
-
-pub(super) struct Shift {
-    dx: i64,
-    dy: i64,
-    overflow: bool,
-}
-
-impl Shift {
-    fn fit(&mut self, value: i64) -> i32 {
-        if value.abs() > COORD_LIMIT {
-            self.overflow = true;
-            return 0;
-        }
-        i32::try_from(value).unwrap_or(0)
-    }
-
-    pub fn point(&mut self, at: Vec2) -> Point {
-        Point {
-            x: self.fit(at.x + self.dx),
-            y: self.fit(at.y + self.dy),
-        }
-    }
-
-    pub fn rect(&mut self, area: Area) -> Rect {
-        Rect {
-            x: self.fit(area.x + self.dx),
-            y: self.fit(area.y + self.dy),
-            w: self.fit(area.w),
-            h: self.fit(area.h),
-        }
-    }
-
-    fn points(&mut self, route: &[Vec2]) -> Vec<Point> {
-        route.iter().map(|&at| self.point(at)).collect()
-    }
-
-    pub fn overflowed(&self) -> bool {
-        self.overflow
-    }
-}
 
 impl Planner<'_> {
     pub fn is_cell(&self) -> bool {
@@ -86,17 +47,10 @@ impl Planner<'_> {
     pub fn result(&self) -> Result<TimelineResult, LayoutError> {
         let extent = self.extent();
         let margin = self.c.canvas_margin;
-        let mut shift = Shift {
-            dx: margin - extent.x,
-            dy: margin - extent.y,
-            overflow: false,
-        };
-        let canvas = Size {
-            w: shift.fit(extent.w + 2 * margin),
-            h: shift.fit(extent.h + 2 * margin),
-        };
+        let mut frame = Frame::new(extent, margin);
+        let canvas = frame.canvas(extent, margin);
         let title = if self.input.title.is_some() {
-            shift.rect(self.title)
+            frame.rect(self.title)
         } else {
             Rect {
                 x: 0,
@@ -105,16 +59,16 @@ impl Planner<'_> {
                 h: 0,
             }
         };
-        let sections = self.sections.iter().map(|&a| shift.rect(a)).collect();
+        let sections = self.sections.iter().map(|&a| frame.rect(a)).collect();
         let mut periods = Vec::new();
         let mut events = Vec::new();
         let mut routes = Vec::new();
         for (i, period) in self.periods.iter().enumerate() {
-            periods.push(shift.rect(*period));
-            events.push(self.events[i].iter().map(|&a| shift.rect(a)).collect());
-            routes.push(self.routes[i].iter().map(|r| shift.points(r)).collect());
+            periods.push(frame.rect(*period));
+            events.push(self.events[i].iter().map(|&a| frame.rect(a)).collect());
+            routes.push(self.routes[i].iter().map(|r| frame.points(r)).collect());
         }
-        if shift.overflowed() {
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
         let mut result = TimelineResult {
@@ -126,8 +80,8 @@ impl Planner<'_> {
             routes,
             groups: Vec::new(),
         };
-        result.groups = self.paint(&mut shift, &result);
-        if shift.overflowed() {
+        result.groups = self.paint(&mut frame, &result);
+        if frame.overflowed() {
             return Err(LayoutError::Overflow);
         }
         Ok(result)

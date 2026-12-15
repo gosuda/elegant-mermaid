@@ -8,8 +8,8 @@ use crate::scene::{
 };
 
 use super::gitgraph::{Text, half};
+use super::result::Frame;
 use super::timeline::{Planner, TimelineResult};
-use super::timeline_result::Shift;
 
 const TITLE_SIZE: i32 = 16;
 const TEXT_SIZE: i32 = 14;
@@ -38,8 +38,8 @@ impl Planner<'_> {
         self.input.periods[period].section.map_or(0, series_index)
     }
 
-    pub fn paint(&self, shift: &mut Shift, result: &TimelineResult) -> Vec<Group> {
-        let mut groups = vec![self.axis_group(shift)];
+    pub fn paint(&self, frame: &mut Frame, result: &TimelineResult) -> Vec<Group> {
+        let mut groups = vec![self.axis_group(frame)];
         for (i, period) in self.input.periods.iter().enumerate() {
             for (k, event) in period.events.iter().enumerate() {
                 let items = self.link_items(&result.routes[i][k]);
@@ -72,9 +72,9 @@ impl Planner<'_> {
         groups
     }
 
-    fn axis_group(&self, shift: &mut Shift) -> Group {
+    fn axis_group(&self, frame: &mut Frame) -> Group {
         let line = Shape::plain(ShapeStyle::Edge).with_width(Width::Emphasis);
-        let end = shift.point(self.axis[1]);
+        let end = frame.point(self.axis[1]);
         let axis = if self.vertical() {
             MarkerAxis::PlusY
         } else {
@@ -82,7 +82,7 @@ impl Planner<'_> {
         };
         let mut items = vec![Item::Polyline(PolylineItem {
             shape: line,
-            points: vec![shift.point(self.axis[0]), end],
+            points: vec![frame.point(self.axis[0]), end],
             corner: 0,
         })];
         if let Some(marker) = MarkerName::new("point") {
