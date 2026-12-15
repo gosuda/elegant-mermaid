@@ -56,3 +56,13 @@ fn stale_error_preserves_good_content() {
     assert_eq!(viewer.state.displayed, 2);
     assert_eq!(viewer.state.panel, Panel::Diagnostics);
 }
+
+#[test]
+fn clipped_cell_rows_change_ink_only_for_visible_non_spaces() {
+    let row = "\x1b[31m│  \x1b[39mA B  \x1b[31m│\x1b[39m";
+    assert_eq!(colored_slice(row, 1, 7), "  A B  ");
+    assert_eq!(colored_slice(row, 1, 10), "  A B  \x1b[31m│  \x1b[39m");
+    assert_eq!(colored_slice(row, 0, 2), "\x1b[31m│ \x1b[39m");
+    assert_eq!(colored_slice(row, 0, 6), "\x1b[31m│  \x1b[39mA B");
+    assert_eq!(colored_slice("a\x07b", 0, 5), "a�b  ");
+}

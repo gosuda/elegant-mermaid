@@ -56,7 +56,7 @@ impl Viewer {
         );
     }
     fn text_color(&self) -> mermaid::ColorMode {
-        if !self.colour || self.state.mode != Mode::Cells {
+        if !self.colour {
             return mermaid::ColorMode::None;
         }
         match self.depth {
@@ -856,8 +856,11 @@ fn sgr_len(text: &str) -> usize {
     }
     0
 }
+
+const DEFAULT_INK: &str = "\x1b[39m";
+
 fn painted_chars(mut line: &str) -> impl Iterator<Item = (&str, char)> {
-    let mut ink = "\x1b[39m";
+    let mut ink = DEFAULT_INK;
     std::iter::from_fn(move || {
         loop {
             let n = sgr_len(line);
@@ -872,19 +875,21 @@ fn painted_chars(mut line: &str) -> impl Iterator<Item = (&str, char)> {
 }
 
 fn colored_slice(line: &str, offset: usize, width: usize) -> String {
-    let mut out = String::new();
-    let mut current = "";
+    let mut out = String::with_capacity(width);
+    let mut current = DEFAULT_INK;
     let mut remaining = width;
     for (ink, ch) in painted_chars(line).skip(offset).take(width) {
-        if ink != current {
+        if ch != ' ' && ink != current {
             out.push_str(ink);
             current = ink;
         }
         out.push(ch);
         remaining -= 1;
     }
-    out.push_str("\x1b[39m");
     out.extend(std::iter::repeat_n(' ', remaining));
+    if current != DEFAULT_INK {
+        out.push_str(DEFAULT_INK);
+    }
     out
 }
 

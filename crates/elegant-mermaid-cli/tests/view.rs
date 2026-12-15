@@ -523,6 +523,52 @@ fn view_pty_stroke_colours_survive_pan_and_theme_change() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn view_pty_stale_pixel_frame_keeps_colour_in_cells() -> io::Result<()> {
+    let scratch = Scratch::new()?;
+    let source = scratch.write(
+        "blocks.md",
+        "```mermaid\nflowchart LR\n  A[alpha] --> B\n```\n\n```mermaid\nflowchart LR\n  A[broken --> B\n```\n",
+    )?;
+    let mut command = Command::new("script");
+    command
+        .args([
+            "-q",
+            "-e",
+            "-f",
+            "-c",
+            "stty cols 144 rows 10; exec \"$EMD_BIN\" view --graphics sixel --color always -t elegant-light \"$FILE\"",
+            "/dev/null",
+        ])
+        .env("EMD_BIN", fs::canonicalize(binary())?)
+        .env("FILE", source)
+        .env("COLORTERM", "truecolor")
+        .env("TERM", "xterm-256color")
+        .env_remove("NO_COLOR");
+    let mut process = Running::spawn(&mut command)?;
+    let mut input = process
+        .child
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("missing pty input"))?;
+    await_frame(&process, b"REV 1")?;
+    input.write_all(b"n")?;
+    await_frame(&process, b"STALE revision 1; latest revision 2 has errors")?;
+    input.write_all(b"g")?;
+    let frame = await_frame(&process, b"STALE revision 1; latest revision 3 has errors")?;
+    input.write_all(b"q")?;
+    process.collect()?;
+
+    let text = String::from_utf8_lossy(&frame);
+    assert!(text.contains(" | cells | "), "expected cell mode: {text}");
+    assert!(text.contains("alpha"), "missing last good label: {text}");
+    assert!(
+        stroke_colours(&frame).iter().any(|(_, ch)| *ch == '┌'),
+        "missing last good border colour: {text}"
+    );
+    Ok(())
+}
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/cli/testdata/view")
 }
