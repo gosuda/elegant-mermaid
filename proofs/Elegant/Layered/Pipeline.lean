@@ -892,11 +892,34 @@ def childFrameSize (direction : String) (pad titleWidth titleHeight : Int)
 def childTitleRect (direction : String) (pad width height : Int) (frame : Rect) : Rect :=
   let centeredX := frame.x + Int.fdiv (frame.w - width) 2
   let centeredY := frame.y + Int.fdiv (frame.h - height) 2
+  let inset := pad - max 0 (pad / 4)
   match direction with
-  | "BT" => ⟨centeredX, frame.y + frame.h - pad - height, width, height⟩
-  | "LR" => ⟨frame.x + pad, centeredY, width, height⟩
-  | "RL" => ⟨frame.x + frame.w - pad - width, centeredY, width, height⟩
-  | _ => ⟨centeredX, frame.y + pad, width, height⟩
+  | "BT" => ⟨centeredX, frame.y + frame.h - inset - height, width, height⟩
+  | "LR" => ⟨frame.x + inset, centeredY, width, height⟩
+  | "RL" => ⟨frame.x + frame.w - inset - width, centeredY, width, height⟩
+  | _ => ⟨centeredX, frame.y + inset, width, height⟩
+
+theorem childTitle_gap (direction : String) (pad w h : Int) (content : Size) :
+    let frame := childFrameSize direction pad w h content
+    let t := childTitleRect direction pad w h ⟨0, 0, frame.w, frame.h⟩
+    let p := childInset direction pad w h
+    let gap := max 0 (pad / 4)
+    t.x + t.w + gap ≤ p.x ∨ p.x + content.w + gap ≤ t.x ∨
+      t.y + t.h + gap ≤ p.y ∨ p.y + content.h + gap ≤ t.y := by
+  by_cases lr : direction = "LR"
+  · subst direction
+    simp only [childTitleRect, childFrameSize, childInset]
+    omega
+  by_cases rl : direction = "RL"
+  · subst direction
+    simp only [childTitleRect, childFrameSize, childInset]
+    omega
+  by_cases bt : direction = "BT"
+  · subst direction
+    simp only [childTitleRect, childFrameSize, childInset]
+    omega
+  simp only [childTitleRect, childFrameSize, childInset]
+  omega
 
 def expandedComponentCost (P : Params) (inp : Input) (o : Options) (scene : Scene) :
     Except LayoutError Scene :=

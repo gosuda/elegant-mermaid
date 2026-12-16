@@ -433,7 +433,7 @@ fn fixed_geometry(
     size.h = narrow(i64::from(size.h) + i64::from(title.h) + 2 * i64::from(pad))?;
     let mut rect = Rect {
         x: (size.w - title.w) / 2,
-        y: pad,
+        y: pad - pad / 4,
         w: title.w,
         h: title.h,
     };

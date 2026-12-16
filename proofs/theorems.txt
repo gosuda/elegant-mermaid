@@ -94,6 +94,7 @@ Elegant.Layered.layoutFamily_ids
 Elegant.Scene.primitiveBounds_item
 Elegant.Scene.projectCellAttachments_primitiveBounds_of_c1
 Elegant.Layered.PipelineImpl.half_slot_le_routedRankGap
+Elegant.Layered.PipelineImpl.childTitle_gap
 Elegant.Layered.PipelineImpl.boundsOf_contains_rect
 Elegant.Layered.PipelineImpl.boundsOf_contains_point
 Elegant.Layered.PipelineImpl.boundsOf_width_nonneg

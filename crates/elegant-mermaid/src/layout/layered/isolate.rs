@@ -225,7 +225,7 @@ fn compose_children(
         items: scene.items().to_vec(),
     };
     for (id, child) in children {
-        let offset = composed.child_offset(input, &id, pad)?;
+        let offset = composed.child_offset(input, &id, child.canvas(), pad)?;
         composed.append_child(input, &child, offset)?;
     }
     composed.sort_declarations(input);
@@ -233,7 +233,13 @@ fn compose_children(
 }
 
 impl ComposedChildren {
-    fn child_offset(&self, input: &Input, id: &str, pad: i32) -> Result<Point, LayoutError> {
+    fn child_offset(
+        &self,
+        input: &Input,
+        id: &str,
+        child: crate::geom::Size,
+        pad: i32,
+    ) -> Result<Point, LayoutError> {
         let container = self
             .dump
             .boxes
@@ -241,27 +247,13 @@ impl ComposedChildren {
             .find(|b| b.id == id)
             .ok_or(LayoutError::Domain)?
             .rect;
-        let title = self
-            .items
-            .iter()
-            .find(|group| group.owner == id)
-            .and_then(|group| {
-                group.items.iter().find_map(|item| {
-                    if let Item::Text(text) = item {
-                        Some(text.rect)
-                    } else {
-                        None
-                    }
-                })
-            })
-            .ok_or(LayoutError::Domain)?;
         let direction = input
             .groups
             .iter()
             .find(|g| g.id == id)
             .and_then(|g| Direction::from_token(&g.direction))
             .ok_or(LayoutError::Domain)?;
-        content_offset(container, title, direction, pad)
+        content_offset(container, child, direction, pad)
     }
 
     fn append_child(
@@ -424,24 +416,32 @@ fn select_isolated_groups<'a>(
 
 pub(super) fn content_offset(
     frame: Rect,
-    title: Rect,
+    child: crate::geom::Size,
     direction: Direction,
     pad: i32,
 ) -> Result<Point, LayoutError> {
-    match direction {
-        Direction::Tb => Ok(Point {
-            x: add(frame.x, pad)?,
-            y: add(title.y, title.h)?,
-        }),
-        Direction::Bt | Direction::Rl => Ok(Point {
-            x: add(frame.x, pad)?,
-            y: add(frame.y, pad)?,
-        }),
-        Direction::Lr => Ok(Point {
-            x: add(title.x, title.w)?,
-            y: add(frame.y, pad)?,
-        }),
-    }
+    let x = if direction == Direction::Lr {
+        frame
+            .w
+            .checked_sub(child.w)
+            .and_then(|v| v.checked_sub(pad))
+            .ok_or(LayoutError::Overflow)?
+    } else {
+        pad
+    };
+    let y = if direction == Direction::Tb {
+        frame
+            .h
+            .checked_sub(child.h)
+            .and_then(|v| v.checked_sub(pad))
+            .ok_or(LayoutError::Overflow)?
+    } else {
+        pad
+    };
+    Ok(Point {
+        x: add(frame.x, x)?,
+        y: add(frame.y, y)?,
+    })
 }
 
 fn add(a: i32, b: i32) -> Result<i32, LayoutError> {
