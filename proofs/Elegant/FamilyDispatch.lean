@@ -10,104 +10,115 @@ set_option autoImplicit false
 
 namespace Elegant
 
+private theorem valid_after_routing {m : Model} {result : Layered.FamilyResult}
+    {layout : Except LayoutFailure Layered.FamilyResult}
+    (h : layout.map (Direct.finish m) = .ok result)
+    (valid : ∀ raw, layout = .ok raw → HardConstraints raw.scene.layoutDump) :
+    HardConstraints result.scene.layoutDump := by
+  cases layout with
+  | error e => cases h
+  | ok raw =>
+    cases h
+    exact Direct.finish_valid m (valid raw rfl)
+
 theorem kindLayout_block {m : Model} (hk : m.kind = "block") :
-    kindLayout m = some (Kinds.Block.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Block.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_architecture {m : Model} (hk : m.kind = "architecture") :
-    kindLayout m = some (Kinds.Architecture.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Architecture.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_kanban {m : Model} (hk : m.kind = "kanban") :
-    kindLayout m = some (Kinds.Kanban.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Kanban.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_packet {m : Model} (hk : m.kind = "packet") :
-    kindLayout m = some (Kinds.Packet.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Packet.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_mindmap {m : Model} (hk : m.kind = "mindmap") :
-    kindLayout m = some (Kinds.Mindmap.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Mindmap.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_treeview {m : Model} (hk : m.kind = "treeview") :
-    kindLayout m = some (Kinds.Treeview.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Treeview.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_ishikawa {m : Model} (hk : m.kind = "ishikawa") :
-    kindLayout m = some (Kinds.Ishikawa.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Ishikawa.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_gitgraph {m : Model} (hk : m.kind = "gitgraph") :
-    kindLayout m = some (Kinds.Gitgraph.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Gitgraph.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_eventmodeling {m : Model} (hk : m.kind = "eventmodeling") :
-    kindLayout m = some (Kinds.Eventmodeling.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Eventmodeling.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_timeline {m : Model} (hk : m.kind = "timeline") :
-    kindLayout m = some (Kinds.Timeline.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Timeline.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_journey {m : Model} (hk : m.kind = "journey") :
-    kindLayout m = some (Kinds.Journey.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Journey.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_flowchart {m : Model} (hk : m.kind = "flowchart") :
-    kindLayout m = some (Kinds.Flowchart.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Flowchart.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_class {m : Model} (hk : m.kind = "class") :
-    kindLayout m = some (Kinds.Class.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Class.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_requirement {m : Model} (hk : m.kind = "requirement") :
-    kindLayout m = some (Kinds.Requirement.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Requirement.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_er {m : Model} (hk : m.kind = "er") :
-    kindLayout m = some (Kinds.Er.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Er.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_c4 {m : Model} (hk : m.kind = "c4") :
-    kindLayout m = some (Kinds.C4.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.C4.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_usecase {m : Model} (hk : m.kind = "usecase") :
-    kindLayout m = some (Kinds.Usecase.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Usecase.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_agentflow {m : Model} (hk : m.kind = "agentflow") :
-    kindLayout m = some (Kinds.Agentflow.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Agentflow.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_swimlane {m : Model} (hk : m.kind = "swimlane") :
-    kindLayout m = some (Kinds.Swimlane.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.Swimlane.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem kindLayout_state {m : Model} (hk : m.kind = "state") :
-    kindLayout m = some (Kinds.State.layout m) := by
-  unfold kindLayout
+    kindLayout m = some ((Kinds.State.layout m).map (Direct.finish m)) := by
+  unfold kindLayout familyLayout
   rw [hk] <;> first | rfl | simp
 
 theorem grid_valid_of_members
@@ -120,18 +131,18 @@ theorem grid_valid_of_members
     HardConstraints result.scene.layoutDump := by
   simp at hmem
   rcases hmem with hk | hk | hk | hk
-  · have hl : Kinds.Block.layout m = .ok result :=
-      Option.some.inj ((kindLayout_block hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_block hk).symm.trans h))
+    intro raw hl
     exact Kinds.Block.block_valid hwf hlim hl
-  · have hl : Kinds.Architecture.layout m = .ok result :=
-      Option.some.inj ((kindLayout_architecture hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_architecture hk).symm.trans h))
+    intro raw hl
     exact architecture_valid hwf hlim hl
-  · have hl : Kinds.Kanban.layout m = .ok result :=
-      Option.some.inj ((kindLayout_kanban hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_kanban hk).symm.trans h))
+    intro raw hl
     exact GridKanban.kanban_valid hwf hlim hl
-  · have hl : Kinds.Packet.layout m = .ok result :=
-      Option.some.inj ((kindLayout_packet hk).symm.trans h)
-    exact Kinds.Packet.packet_valid m result hwf hlim hl
+  · apply valid_after_routing (Option.some.inj ((kindLayout_packet hk).symm.trans h))
+    intro raw hl
+    exact Kinds.Packet.packet_valid m raw hwf hlim hl
 
 theorem tree_valid_of_members
     (ishikawa_valid : ∀ {m : Model} {r : Layered.FamilyResult}, WellFormed m → WithinLimits m →
@@ -143,14 +154,14 @@ theorem tree_valid_of_members
     HardConstraints result.scene.layoutDump := by
   simp at hmem
   rcases hmem with hk | hk | hk
-  · have hl : Kinds.Mindmap.layout m = .ok result :=
-      Option.some.inj ((kindLayout_mindmap hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_mindmap hk).symm.trans h))
+    intro raw hl
     exact Kinds.Mindmap.layout_valid hwf hl
-  · have hl : Kinds.Treeview.layout m = .ok result :=
-      Option.some.inj ((kindLayout_treeview hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_treeview hk).symm.trans h))
+    intro raw hl
     exact Kinds.Treeview.treeview_valid hwf hlim hl
-  · have hl : Kinds.Ishikawa.layout m = .ok result :=
-      Option.some.inj ((kindLayout_ishikawa hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_ishikawa hk).symm.trans h))
+    intro raw hl
     exact ishikawa_valid hwf hlim hl
 
 theorem lanes_valid_of_members
@@ -167,17 +178,17 @@ theorem lanes_valid_of_members
     HardConstraints result.scene.layoutDump := by
   simp at hmem
   rcases hmem with hk | hk | hk | hk
-  · have hl : Kinds.Gitgraph.layout m = .ok result :=
-      Option.some.inj ((kindLayout_gitgraph hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_gitgraph hk).symm.trans h))
+    intro raw hl
     exact Kinds.Gitgraph.layout_valid hwf hl
-  · have hl : Kinds.Eventmodeling.layout m = .ok result :=
-      Option.some.inj ((kindLayout_eventmodeling hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_eventmodeling hk).symm.trans h))
+    intro raw hl
     exact eventmodeling_valid hwf hlim hl
-  · have hl : Kinds.Timeline.layout m = .ok result :=
-      Option.some.inj ((kindLayout_timeline hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_timeline hk).symm.trans h))
+    intro raw hl
     exact timeline_valid hwf hlim hl
-  · have hl : Kinds.Journey.layout m = .ok result :=
-      Option.some.inj ((kindLayout_journey hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_journey hk).symm.trans h))
+    intro raw hl
     exact journey_valid hwf hlim hl
 
 theorem layered_valid_of_nonstate_members
@@ -204,29 +215,29 @@ theorem layered_valid_of_nonstate_members
     HardConstraints result.scene.layoutDump := by
   simp at hmem
   rcases hmem with hk | hk | hk | hk | hk | hk | hk | hk
-  · have hl : Kinds.Flowchart.layout m = .ok result :=
-      Option.some.inj ((kindLayout_flowchart hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_flowchart hk).symm.trans h))
+    intro raw hl
     exact flowchart_valid hwf hlim hl
-  · have hl : Kinds.Class.layout m = .ok result :=
-      Option.some.inj ((kindLayout_class hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_class hk).symm.trans h))
+    intro raw hl
     exact class_valid hwf hlim hl
-  · have hl : Kinds.Requirement.layout m = .ok result :=
-      Option.some.inj ((kindLayout_requirement hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_requirement hk).symm.trans h))
+    intro raw hl
     exact requirement_valid hwf hlim hl
-  · have hl : Kinds.Er.layout m = .ok result :=
-      Option.some.inj ((kindLayout_er hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_er hk).symm.trans h))
+    intro raw hl
     exact er_valid hwf hlim hl
-  · have hl : Kinds.C4.layout m = .ok result :=
-      Option.some.inj ((kindLayout_c4 hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_c4 hk).symm.trans h))
+    intro raw hl
     exact c4_valid hwf hlim hl
-  · have hl : Kinds.Usecase.layout m = .ok result :=
-      Option.some.inj ((kindLayout_usecase hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_usecase hk).symm.trans h))
+    intro raw hl
     exact usecase_valid hwf hlim hl
-  · have hl : Kinds.Agentflow.layout m = .ok result :=
-      Option.some.inj ((kindLayout_agentflow hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_agentflow hk).symm.trans h))
+    intro raw hl
     exact agentflow_valid hwf hlim hl
-  · have hl : Kinds.Swimlane.layout m = .ok result :=
-      Option.some.inj ((kindLayout_swimlane hk).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_swimlane hk).symm.trans h))
+    intro raw hl
     exact swimlane_valid hwf hlim hl
 
 theorem layered_valid_of_members
@@ -254,8 +265,8 @@ theorem layered_valid_of_members
     (h : kindLayout m = some (.ok result)) :
     HardConstraints result.scene.layoutDump := by
   by_cases hs : m.kind = "state"
-  · have hl : Kinds.State.layout m = .ok result :=
-      Option.some.inj ((kindLayout_state hs).symm.trans h)
+  · apply valid_after_routing (Option.some.inj ((kindLayout_state hs).symm.trans h))
+    intro raw hl
     exact state_valid hwf hlim hl
   · refine layered_valid_of_nonstate_members flowchart_valid class_valid requirement_valid
       er_valid c4_valid usecase_valid agentflow_valid swimlane_valid hwf hlim ?_ h

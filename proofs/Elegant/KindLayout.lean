@@ -1,3 +1,4 @@
+import Elegant.DirectValidity
 import Elegant.Kinds.Flowchart
 import Elegant.Kinds.Class
 import Elegant.Kinds.Requirement
@@ -36,7 +37,7 @@ set_option autoImplicit false
 
 namespace Elegant
 
-def kindLayout (m : Model) :
+def familyLayout (m : Model) :
     Option (Except LayoutFailure Layered.FamilyResult) :=
   match m.kind with
   | "flowchart" => some (Kinds.Flowchart.layout m)
@@ -73,5 +74,8 @@ def kindLayout (m : Model) :
   | "sankey" => some (Kinds.Sankey.layout m)
   | "venn" => some (Kinds.Venn.layout m)
   | _ => none
+
+def kindLayout (m : Model) : Option (Except LayoutFailure Layered.FamilyResult) :=
+  (familyLayout m).map (·.map (Direct.finish m))
 
 end Elegant

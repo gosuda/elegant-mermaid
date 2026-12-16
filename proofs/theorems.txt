@@ -72,6 +72,7 @@ Elegant.Layered.RouteImpl.portCoord_centers_sole_neighbour
 Elegant.Layered.RouteImpl.fanStep_candidate
 Elegant.Layered.RouteImpl.fanPortFor_candidate
 Elegant.Layered.RouteImpl.portCoord_bounds
+Elegant.Layered.RouteImpl.portCoord_paired_fallback
 Elegant.Layered.RouteImpl.portCoord_fan_candidate_bounds
 Elegant.Layered.reverseRunMid_ne_of_slot_ne
 Elegant.Layered.midOf_eq_reverseRunMid
@@ -537,6 +538,10 @@ Elegant.Chart.Cynefin.cynefin_draw_count
 Elegant.Chart.Gantt.gantt_scene_boxes_origin
 Elegant.Chart.Gantt.gantt_c7
 Elegant.Chart.Gantt.gantt_c8
+Elegant.Direct.choose_axis
+Elegant.Direct.finish_relations
+Elegant.Direct.finish_points_le
+Elegant.Direct.finish_valid
 Elegant.kindLayout_block
 Elegant.kindLayout_architecture
 Elegant.kindLayout_kanban

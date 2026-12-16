@@ -175,6 +175,39 @@ def fanPortFor (p : Proper) (x : List Int) (v : Nat) (es : List Nat)
     else fanPortFor p x v es left w sep k u as (j + 1)
       (fanStep left w sep k j prev (faceCandidate? p x v a es))
 
+private def peer? (p : Proper) (v u : Nat) (es : List Nat) : Option Nat := do
+  let i ← es.find? (fun i => otherEnd (edgeAt p i) v == u)
+  let chain ← p.chains[(edgeAt p i).original]?
+  let a ← chain.head?
+  if a == v then chain.getLast? else some a
+
+private def equalPeers (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (a b : Nat) : Bool :=
+  if !(p.nodes[a]?.map (·.label)).getD false || !(p.nodes[b]?.map (·.label)).getD false then false
+  else
+    match peer? p v a es, peer? p v b es with
+    | some l, some r =>
+      decide (l ≠ r ∧ rk p.rank l = rk p.rank r ∧
+        nodeW p l = nodeW p r ∧ nodeH p l = nodeH p r ∧
+        (xAt x l + xAt x r - 2 * xAt x v).natAbs ≤ 1)
+    | _, _ => false
+
+def pairedRails (p : Proper) (x : List Int) (v : Nat) (es ns : List Nat) : Bool :=
+  match ns with
+  | [a, b] =>
+    if !equalPeers p x v es a b then true
+    else
+      match faceCandidate? p x v a es, faceCandidate? p x v b es with
+      | some first, some last =>
+        let w := nodeW p v
+        let left := leftOf p x v
+        let inset := max 1 (Int.fdiv w 8)
+        let gap := fanSep p v
+        decide (left + inset ≤ first ∧ first ≤ left + w - inset ∧
+          gap ≤ left + Int.fdiv (2 * w) 3 - first ∧
+          left + inset ≤ last ∧ last ≤ left + w - inset ∧ gap ≤ last - first)
+      | _, _ => false
+  | _ => true
+
 def portCoord (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) : Int :=
   let w := nodeW p v
   let left := xAt x v - Int.fdiv w 2
@@ -184,7 +217,7 @@ def portCoord (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) : 
     match soleLabelPort? p x v ns left w with
     | some anchor => anchor
     | none =>
-      if fanEligible p v ns then
+      if fanEligible p v ns && pairedRails p x v es ns then
         fanPortFor p x v es left w (fanSep p v) ns.length (otherEnd (edgeAt p i) v) ns 0 left
       else
         let j := ns.idxOf (otherEnd (edgeAt p i) v)
@@ -1563,10 +1596,25 @@ theorem portCoord_centers_sole_neighbour {p : Proper} {x : List Int} {v u : Nat}
   have hoff (left w : Int) : soleLabelPort? p x v [u] left w = none := by
     simp [soleLabelPort?, hc]
   have hfan : fanEligible p v [u] = false := by simp [fanEligible]
-  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, hns, hoff, hfan, hmem, List.idxOf_cons_self]
+  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, hns, hoff, hfan, Bool.false_and, hmem, List.idxOf_cons_self]
   change xAt x v - Int.fdiv (nodeW p v) 2 + Int.fdiv (1 * nodeW p v) 2 = xAt x v
   rw [Int.one_mul]
   omega
+
+theorem portCoord_paired_fallback {p : Proper} {x : List Int} {v i : Nat} {es : List Nat}
+    (hv : (p.nodes[v]?.map (·.label)).getD false = false)
+    (h : pairedRails p x v es (portNeighbours p x v es) = false) :
+    let ns := portNeighbours p x v es
+    let j := ns.idxOf (otherEnd (edgeAt p i) v)
+    portCoord p x v es i = leftOf p x v +
+      Int.fdiv (((j : Int) + 1) * nodeW p v) ((ns.length : Int) + 1) := by
+  have noSingle (left w : Int) :
+      soleLabelPort? p x v (portNeighbours p x v es) left w = none := by
+    unfold soleLabelPort?
+    split
+    · next heq => rw [heq] at h; simp [pairedRails] at h
+    · rfl
+  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, noSingle, h, Bool.and_false, leftOf]
 
 theorem portCoord_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {i : Nat}
     (hi : i ∈ es) (hw : 0 ≤ nodeW p v) :
@@ -1621,7 +1669,7 @@ theorem portCoord_fan_candidate_bounds {p : Proper} {x : List Int} {v : Nat}
               Int.fdiv (((((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) : Nat) : Int) + 2) *
                 nodeW p v) (((portNeighbours p x v es).length : Int) + 1) - c) := by
   unfold portCoord
-  simp only [hlabel, Bool.false_eq_true, ↓reduceIte]
+  simp only [hlabel, Bool.false_eq_true, ↓reduceIte, hfan, Bool.true_and]
   rw [hsole]
   dsimp only
   split
@@ -1649,7 +1697,7 @@ theorem portCoord_fan_candidate_bounds {p : Proper} {x : List Int} {v : Nat}
         exact ⟨iprev, hiprev, hip, by rw [htie1 hidxne, hip]; rfl⟩
       · simpa using hnext
   · next hnot =>
-    exact absurd hfan hnot
+    exact Or.inl rfl
 
 theorem sourcePort_congr {p : Proper} {x : List Int} {i i' : Nat}
     (ht : (edgeAt p i).tail = (edgeAt p i').tail) (hh : (edgeAt p i).head = (edgeAt p i').head) :
