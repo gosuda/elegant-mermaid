@@ -38,7 +38,7 @@ pub fn layout(input: &Input) -> Result<(Scene, bool), LayoutError> {
             })
         })
         .collect::<Result<Vec<_>, LayoutError>>()?;
-    let mut spans = pipeline::LabelSpans::new();
+    let mut spans = pipeline::LabelSpans::default();
     let (scene, budget) = pipeline::layout_with_spans(input, &edges, Some(&mut spans))?;
     let scene = pin_bands(input, scene, &spans)?;
     Ok((scene, budget))
@@ -369,8 +369,10 @@ fn pin_bands(
     let original: Vec<Vec<Point>> = scene.routes().iter().map(|r| r.points.clone()).collect();
     let mut dump = scene.dump_part().clone();
     let mut items = scene.items().to_vec();
+    let headings = pin_headings(&dump, &pin, spans)?;
+    let heading_count = headings.len();
     apply_pin(&mut dump, &mut items, &pin, &bands)?;
-    let labels = plan_labels(&dump);
+    let mut labels = plan_labels(&dump, headings);
     routing::Router {
         axis,
         slot: i64::from(constant(input.profile, "slot")?),
@@ -380,6 +382,9 @@ fn pin_bands(
     let origin = origin_min(&dump, &items, axis).unwrap_or(0);
     if origin < 0 {
         apply_extra(&mut dump, &mut items, axis, -i64::from(origin))?;
+        for heading in &mut labels.fixed[..heading_count] {
+            shift_rect_by(heading, axis, -i64::from(origin))?;
+        }
     }
     relocate_labels(&mut dump, &mut items, axis, labels.moving, spans)?;
     let mut canvas = scene.canvas();
@@ -395,7 +400,13 @@ fn pin_bands(
         },
     };
     ends::attach_lane_ends(&mut dump, &mut items, axis, &frames)?;
-    proximity::improve_labels(&mut dump, &mut items, canvas, spans)?;
+    proximity::improve_labels(
+        &mut dump,
+        &mut items,
+        canvas,
+        spans,
+        &labels.fixed[..heading_count],
+    )?;
     Ok(Scene::new(canvas, dump, items))
 }
 
@@ -615,12 +626,29 @@ fn label_needs_relocation(
     })
 }
 
+fn pin_headings(
+    dump: &scene::Dump,
+    pin: &Pin,
+    spans: &pipeline::LabelSpans,
+) -> Result<Vec<Rect>, LayoutError> {
+    let mut headings = Vec::with_capacity(spans.heading_offsets.len());
+    for frame in &dump.boxes {
+        if let Some(mut rect) = spans.heading_offsets.get(&frame.id).copied() {
+            shift_rect_by(&mut rect, Axis::X, i64::from(frame.rect.x))?;
+            shift_rect_by(&mut rect, Axis::Y, i64::from(frame.rect.y))?;
+            shift_rect_by(&mut rect, pin.axis, pin.box_delta(&frame.id))?;
+            headings.push(rect);
+        }
+    }
+    Ok(headings)
+}
+
 struct BandLabels {
     fixed: Vec<Rect>,
     moving: Vec<usize>,
 }
 
-fn plan_labels(dump: &scene::Dump) -> BandLabels {
+fn plan_labels(dump: &scene::Dump, fixed: Vec<Rect>) -> BandLabels {
     let parents: std::collections::BTreeMap<&str, &str> = dump
         .boxes
         .iter()
@@ -641,7 +669,7 @@ fn plan_labels(dump: &scene::Dump) -> BandLabels {
         .map(|route| (route.id.as_str(), (route.from.as_str(), route.to.as_str())))
         .collect();
     let mut plan = BandLabels {
-        fixed: Vec::new(),
+        fixed,
         moving: Vec::new(),
     };
     for (index, label) in dump.labels.iter().enumerate() {
@@ -698,7 +726,7 @@ fn move_caption(
     let Some(group) = items.iter_mut().find(|g| g.owner == label.owner) else {
         return Ok(());
     };
-    let Some(span) = spans.get(&label.id) else {
+    let Some(span) = spans.edges.get(&label.id) else {
         for item in &mut group.items {
             if let Item::Text(text) = item
                 && text.rect == before

@@ -151,7 +151,24 @@ func planBandLabels(s *scene.Scene, axis laneAxis, gap int64) bandLabels {
 			plan.fixed = append(plan.fixed, newObstacle(axis, label.Rect).padded(gap))
 		}
 	}
+	if s.Options.Profile == scene.ProfileVector {
+		plan.fixed = appendLaneHeadings(plan.fixed, s.Groups, axis, gap)
+	}
 	return plan
+}
+
+func appendLaneHeadings(fixed []obstacle, groups []*scene.Group, axis laneAxis, gap int64) []obstacle {
+	for _, group := range groups {
+		if group.Role != scene.GroupRoleGroup {
+			continue
+		}
+		for _, item := range group.Items {
+			if text, ok := item.(*scene.Text); ok && text.Rect.W > 0 && text.Rect.H > 0 {
+				fixed = append(fixed, newObstacle(axis, text.Rect).padded(gap))
+			}
+		}
+	}
+	return fixed
 }
 
 func (plan bandLabels) relocate(s *scene.Scene, axis laneAxis, gap int64) error {

@@ -667,6 +667,15 @@ theorem textObstacle_vector_clearance (axis : Axis) (rect : Rect) :
       o.rank1 = axis.other.start rect + axis.other.length rect + 4 * 64 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+def headingObstacles (axis : Axis) (s : Scene) (gap : Int) : List Obstacle :=
+  s.items.flatMap fun g =>
+    if g.role == .group then
+      g.items.filterMap fun item =>
+        match item with
+        | .text t => if 0 < t.rect.w ∧ 0 < t.rect.h then some (textObstacle axis t.rect gap) else none
+        | _ => none
+    else []
+
 def textObstacles (axis : Axis) (s : Scene) : List Obstacle :=
   if s.options.profile == .cell then
     s.items.flatMap fun group => group.items.flatMap fun item =>
@@ -678,7 +687,7 @@ def textObstacles (axis : Axis) (s : Scene) : List Obstacle :=
   else
     let gap := PipelineImpl.labelGutter (LayoutConst.slot.get .vector)
     let owners := Std.HashSet.ofList (s.routes.map (·.id))
-    s.labels.filterMap fun l =>
+    headingObstacles axis s gap ++ s.labels.filterMap fun l =>
       if owners.contains l.owner && !needsRelocation s l && decide (0 < l.rect.w ∧ 0 < l.rect.h) then
         some (textObstacle axis l.rect gap)
       else none
@@ -797,12 +806,12 @@ def queueLe (g : RouteGrid) (goal : Nat) (a b : SearchNode) : Bool :=
   decide (pa < pb ∨ (pa = pb ∧ a.state ≤ b.state))
 
 def edgeCrossPrice (g : RouteGrid) (bend : Int) (last move : Nat) (a b : GridPoint) : Int :=
-  5 * bend * (g.reserved.countP fun r =>
+  10 * bend * (g.reserved.countP fun r =>
     r.profile == .vector && (r.crosses a b || (move == last && r.crossesThrough a move)))
 
 def goalCrossPrice (g : RouteGrid) (bend : Int) (state endMove : Nat) : Int :=
   if state % 4 == endMove then
-    5 * bend * (g.reserved.countP fun r =>
+    10 * bend * (g.reserved.countP fun r =>
       r.profile == .vector && r.crossesThrough (g.point (state / 4)) endMove)
   else 0
 
@@ -1006,6 +1015,23 @@ def routeObstacles (axis : Axis) (s : Scene) (r : Route) : List Obstacle :=
   (s.boxes.filter (blocksRoute s.options.profile r)).map
     (fun b => obstacleOf axis b.rect) ++ textObstacles axis s
 
+theorem heading_reserved {axis : Axis} {s : Scene} {g : Group} {t : SceneText}
+    (r : Route) (hv : s.options.profile = .vector)
+    (hg : g ∈ s.items) (hr : g.role = .group) (ht : .text t ∈ g.items)
+    (hw : 0 < t.rect.w) (hh : 0 < t.rect.h) :
+    textObstacle axis t.rect (4 * 64) ∈ routeObstacles axis s r := by
+  apply List.mem_append.mpr
+  right
+  unfold textObstacles
+  split
+  · next h => simp [hv] at h
+  apply List.mem_append.mpr
+  left
+  apply List.mem_flatMap.mpr
+  refine ⟨g, hg, ?_⟩
+  simp only [hr, beq_self_eq_true, ite_true]
+  exact List.mem_filterMap.mpr ⟨.text t, ht, by simp [hw, hh]; rfl⟩
+
 def reservationOf (profile : Profile) (shared : Bool) (a b : GridPoint) : List Reservation :=
   if a == b || (a.rank != b.rank && a.cross != b.cross) then [] else [⟨a, b, profile, !shared⟩]
 
@@ -1046,6 +1072,7 @@ def reservationsFor (axis : Axis) (s : Scene) (r : Route) (done : List Route)
 In the vector profile the last two attempts keep the reservations soft, so the crossing
 price still applies after the hard collinear restriction drops. -/
 def routeAttempts (slot : Int) (reserved : List Reservation) : List (Int × List Reservation) :=
+  let slot := max 1 (Int.fdiv slot 3)
   if reserved.any (fun r => r.profile == .vector) then
     let soft := reserved.map (fun r => { r with hard := false })
     [(slot, reserved), (0, reserved),

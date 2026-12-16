@@ -516,11 +516,12 @@ func (r *bandRouter) route(route *scene.Route, ends routeEnds, reserved []reserv
 	if err != nil {
 		return err
 	}
-	for _, attempt := range [4]routeAttempt{{r.slot, true}, {0, true}, {r.slot, false}, {0, false}} {
+	gutter := max(1, r.slot/3)
+	for _, attempt := range [4]routeAttempt{{gutter, true}, {0, true}, {gutter, false}, {0, false}} {
 		grid := newRouteGrid(obstacles, reserved, attempt.inflate, ends.entry, ends.exit)
 		grid.hard = attempt.hard
 		if r.scene.Options.Profile != scene.ProfileCell {
-			grid.crossCost = 5 * r.bend
+			grid.crossCost = 10 * r.bend
 		}
 		search := routeSearch{grid: grid, start: grid.vertex(ends.entry), goal: grid.vertex(ends.exit), startMove: ends.startMove, endMove: ends.endMove, bend: r.bend}
 		vertices, err := search.run()

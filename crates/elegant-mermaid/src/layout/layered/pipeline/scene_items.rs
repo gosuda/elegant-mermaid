@@ -9,7 +9,11 @@ pub(crate) struct LabelSpan {
     pub(crate) texts: Range<usize>,
 }
 
-pub(crate) type LabelSpans = BTreeMap<String, LabelSpan>;
+#[derive(Default)]
+pub(crate) struct LabelSpans {
+    pub(crate) edges: BTreeMap<String, LabelSpan>,
+    pub(crate) heading_offsets: BTreeMap<String, Rect>,
+}
 
 pub(super) fn assemble(
     dump: &Dump,
@@ -18,7 +22,7 @@ pub(super) fn assemble(
     lines: &[Vec<measure::StyledLine<'_>>],
     route_lines: &[Vec<measure::StyledLine<'_>>],
     edges: &[EdgeOptions<'_>],
-    spans: Option<&mut LabelSpans>,
+    mut spans: Option<&mut LabelSpans>,
 ) -> Result<Vec<Group>, GeomError> {
     let mut groups = Vec::new();
     let mut measured = input.labels.iter().zip(route_lines).peekable();
@@ -35,8 +39,8 @@ pub(super) fn assemble(
             None
         })
         .collect::<Vec<_>>();
-    append_edges(&mut groups, dump, &route_lines, edges, spans)?;
-    append_boxes(&mut groups, dump, placed_titles, lines)?;
+    append_edges(&mut groups, dump, &route_lines, edges, spans.as_deref_mut())?;
+    append_boxes(&mut groups, dump, placed_titles, lines, spans)?;
     groups.sort_by_key(|group| match group.role {
         GroupRole::Group => 0,
         GroupRole::Edge => 1,
@@ -83,7 +87,7 @@ fn append_edges(
             let split = !matches!(parts.as_slice(), [Item::Text(t)] if t.rect == label.rect);
             let (label_shapes, label_texts) = split_classes(parts);
             if split && let Some(index) = &mut spans {
-                index.insert(
+                index.edges.insert(
                     label.id.clone(),
                     LabelSpan {
                         shapes: shapes.len()..shapes.len() + label_shapes.len(),
@@ -117,6 +121,7 @@ fn append_boxes(
     dump: &Dump,
     placed_titles: &[(usize, Rect)],
     lines: &[Vec<measure::StyledLine<'_>>],
+    mut spans: Option<&mut LabelSpans>,
 ) -> Result<(), GeomError> {
     for (i, b) in dump.boxes.iter().enumerate() {
         let lh = constant(dump.options.profile, "line_h");
@@ -130,6 +135,27 @@ fn append_boxes(
             .iter()
             .find(|(index, _)| *index == i)
             .map_or(rect, |(_, rect)| *rect);
+        if let Some(index) = &mut spans
+            && dump.options.profile == Profile::Vector
+            && b.role == BoxRole::Group
+            && text_rect.w > 0
+            && text_rect.h > 0
+        {
+            index.heading_offsets.insert(
+                b.id.clone(),
+                Rect {
+                    x: text_rect
+                        .x
+                        .checked_sub(b.rect.x)
+                        .ok_or(GeomError::Overflow)?,
+                    y: text_rect
+                        .y
+                        .checked_sub(b.rect.y)
+                        .ok_or(GeomError::Overflow)?,
+                    ..text_rect
+                },
+            );
+        }
         let text = label_items(label_text(text_rect, &lines[i]))?;
         groups.push(Group {
             role: if b.role == BoxRole::Group {
