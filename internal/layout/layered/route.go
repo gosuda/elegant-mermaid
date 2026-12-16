@@ -46,34 +46,32 @@ type routeGeometry struct {
 	slot               int32
 }
 
-func portNeighbours(p *Proper, v int32, edges []int32, x []int32) []int32 {
-	ns := make([]int32, 0, len(edges))
-	for _, i := range edges {
-		e := p.Edges[i]
-		w := e.Tail
-		if w == v {
-			w = e.Head
-		}
-		if !slices.Contains(ns, w) {
-			ns = append(ns, w)
-		}
+func portNeighbour(p *Proper, v, i int32) int32 {
+	e := p.Edges[i]
+	if e.Tail == v {
+		return e.Head
 	}
-	slices.SortStableFunc(ns, func(a, b int32) int {
-		if d := cmp.Compare(x[a], x[b]); d != 0 {
-			return d
-		}
-		if d := cmp.Compare(p.Nodes[a].Decl, p.Nodes[b].Decl); d != 0 {
-			return d
-		}
-		return cmp.Compare(a, b)
+	return e.Tail
+}
+
+func sortPortEdges(p *Proper, v int32, edges []int32, x []int32) {
+	if len(edges) < 2 {
+		return
+	}
+	slices.SortFunc(edges, func(a, b int32) int {
+		na, nb := portNeighbour(p, v, a), portNeighbour(p, v, b)
+		return cmp.Or(cmp.Compare(x[na], x[nb]), cmp.Compare(p.Nodes[na].Decl, p.Nodes[nb].Decl), cmp.Compare(na, nb), cmp.Compare(a, b))
 	})
-	return ns
+}
+
+func (node *ProperNode) alignsPorts() bool {
+	return !node.Dummy && node.Border == BorderNone && node.H > 0 && !node.CenterPort
 }
 
 func singlePort(p *Proper, x []int32, v, neighbour int32) int64 {
 	node, next := &p.Nodes[v], &p.Nodes[neighbour]
 	center := int64(x[v])
-	if node.Dummy || node.Border != BorderNone || node.H <= 0 || node.CenterPort || next.Label == nil {
+	if !node.alignsPorts() || next.Label == nil {
 		return center
 	}
 	width := int64(node.W)
@@ -86,37 +84,98 @@ func singlePort(p *Proper, x []int32, v, neighbour int32) int64 {
 	return anchor
 }
 
-func assignPorts(p *Proper, v int32, edges []int32, x, out []int32) error {
-	ns := portNeighbours(p, v, edges, x)
-	w := int64(p.Nodes[v].W)
-	left := int64(x[v]) - w/2
-	if len(ns) == 1 || p.Nodes[v].Label != nil {
-		column := left
-		if p.Nodes[v].Label == nil {
-			column = singlePort(p, x, v, ns[0])
-		}
-		port, err := coordinate(column)
-		if err != nil {
-			return err
-		}
-		for _, i := range edges {
-			out[i] = port
-		}
-		return nil
+type portSide struct {
+	p        *Proper
+	x        []int32
+	opposite [][]int32
+}
+
+func (side portSide) facingColumn(v, u int32) (int64, bool) {
+	node := &side.p.Nodes[u]
+	facing := side.opposite[u]
+	if node.Label != nil {
+		return int64(side.x[u]) - int64(node.W)/2, drawChain(side.p, side.p.Edges[facing[0]])
+	}
+	if node.Border != BorderNone || node.CenterPort {
+		return 0, false
+	}
+	return int64(side.x[u]), portNeighbour(side.p, u, facing[0]) == v && portNeighbour(side.p, u, facing[len(facing)-1]) == v
+}
+
+type portSpan struct {
+	left, width, count, gap int64
+}
+
+func (span portSpan) column(index int64) int64 {
+	return span.left + (index+1)*span.width/(span.count+1)
+}
+
+func (span portSpan) fits(index, previous, column int64) bool {
+	inset := max(int64(1), span.width/8)
+	return span.left+inset <= column && column <= span.left+span.width-inset &&
+		(index == 0 || column-previous >= span.gap) &&
+		(index+1 == span.count || span.column(index+1)-column >= span.gap)
+}
+
+func uniformPort(column int64, edges, out []int32) error {
+	port, err := coordinate(column)
+	if err != nil {
+		return err
 	}
 	for _, i := range edges {
-		e := p.Edges[i]
-		other := e.Tail
-		if other == v {
-			other = e.Head
+		out[i] = port
+	}
+	return nil
+}
+
+func (side portSide) portCount(v int32, edges []int32) int64 {
+	count := int64(1)
+	for i := 1; i < len(edges); i++ {
+		if portNeighbour(side.p, v, edges[i]) != portNeighbour(side.p, v, edges[i-1]) {
+			count++
 		}
-		j := slices.Index(ns, other)
-		a := left + int64(j+1)*w/int64(len(ns)+1)
-		port, err := coordinate(a)
-		if err != nil {
+	}
+	return count
+}
+
+func (side portSide) assign(v int32, edges, out []int32) error {
+	if len(edges) == 0 {
+		return nil
+	}
+	node := &side.p.Nodes[v]
+	width := int64(node.W)
+	left := int64(side.x[v]) - width/2
+	if node.Label != nil {
+		return uniformPort(left, edges, out)
+	}
+	count := side.portCount(v, edges)
+	if count == 1 {
+		return uniformPort(singlePort(side.p, side.x, v, portNeighbour(side.p, v, edges[0])), edges, out)
+	}
+	span := portSpan{left, width, count, int64(side.p.PortGap)}
+	return side.spread(v, edges, out, span)
+}
+
+func (side portSide) spread(v int32, edges, out []int32, span portSpan) error {
+	node := &side.p.Nodes[v]
+	align := side.p.LabelGutter > 1 && span.gap > 0 && node.alignsPorts()
+	previous := span.left
+	for j := int64(0); len(edges) != 0; j++ {
+		u := portNeighbour(side.p, v, edges[0])
+		end := 1
+		for end < len(edges) && portNeighbour(side.p, v, edges[end]) == u {
+			end++
+		}
+		column := span.column(j)
+		if align {
+			if c, ok := side.facingColumn(v, u); ok && span.fits(j, previous, c) {
+				column = c
+			}
+		}
+		if err := uniformPort(column, edges[:end], out); err != nil {
 			return err
 		}
-		out[i] = port
+		previous, edges = column, edges[end:]
 	}
 	return nil
 }
@@ -131,10 +190,15 @@ func routingPorts(p *Proper, x []int32, r *Routing) error {
 		outgoing[e.Tail] = append(outgoing[e.Tail], int32(i))
 	}
 	for v := range p.Nodes {
-		if err := assignPorts(p, int32(v), outgoing[v], x, r.SourceX); err != nil {
+		sortPortEdges(p, int32(v), incoming[v], x)
+		sortPortEdges(p, int32(v), outgoing[v], x)
+	}
+	source, target := portSide{p, x, incoming}, portSide{p, x, outgoing}
+	for v := range p.Nodes {
+		if err := source.assign(int32(v), outgoing[v], r.SourceX); err != nil {
 			return err
 		}
-		if err := assignPorts(p, int32(v), incoming[v], x, r.TargetX); err != nil {
+		if err := target.assign(int32(v), incoming[v], r.TargetX); err != nil {
 			return err
 		}
 	}

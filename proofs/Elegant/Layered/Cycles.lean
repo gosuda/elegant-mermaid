@@ -21,6 +21,7 @@ structure Node where
   border : Int := 0
   centerPort : Bool := false
   railBias : Int := 0
+  fanGap : Int := 0
 deriving DecidableEq, Repr, Inhabited
 
 structure Edge where

@@ -128,6 +128,53 @@ private def soleLabelPort? (p : Proper) (x : List Int) (v : Nat) (ns : List Nat)
     else none
   | _ => none
 
+def fanSep (p : Proper) (v : Nat) : Int :=
+  (p.nodes[v]?.map (·.node.fanGap)).getD 0
+
+def fanEligible (p : Proper) (v : Nat) (ns : List Nat) : Bool :=
+  decide (2 ≤ ns.length) && decide (0 < fanSep p v) &&
+    ((p.nodes[v]?.map (·.dummy)).getD true == false) && (frameKind p v == 0) &&
+    ((p.nodes[v]?.map (·.node.centerPort)).getD false == false) &&
+    decide (0 < nodeH p v)
+
+def soleFacing (p : Proper) (v u : Nat) (es : List Nat) : Bool :=
+  match es.find? (fun i => otherEnd (edgeAt p i) v == u) with
+  | none => false
+  | some i =>
+    if (edgeAt p i).tail == v then
+      (incomingOf p u).all (fun j => otherEnd (edgeAt p j) u == v)
+    else
+      (outgoingOf p u).all (fun j => otherEnd (edgeAt p j) u == v)
+
+def faceCandidate? (p : Proper) (x : List Int) (v u : Nat) (es : List Nat) : Option Int :=
+  if (p.nodes[u]?.map (·.label)).getD false then
+    if 0 < (p.nodes[u]?.map (·.node.railBias)).getD 0 then some (leftOf p x u) else none
+  else if u ≠ v ∧ (p.nodes[u]?.map (·.node.border)).getD 0 = 0 ∧
+      (p.nodes[u]?.map (·.node.centerPort)).getD false = false ∧
+      soleFacing p v u es = true then
+    some (xAt x u)
+  else none
+
+def fanStep (left w sep : Int) (k j : Nat) (prev : Int) (cand : Option Int) : Int :=
+  match cand with
+  | some c =>
+    if left + max 1 (Int.fdiv w 8) ≤ c ∧ c ≤ left + w - max 1 (Int.fdiv w 8) ∧
+        (j = 0 ∨ sep ≤ c - prev) ∧
+        (k ≤ j + 1 ∨ sep ≤
+          left + Int.fdiv (((j : Int) + 2) * w) ((k : Int) + 1) - c) then
+      c
+    else
+      left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1)
+  | none => left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1)
+
+def fanPortFor (p : Proper) (x : List Int) (v : Nat) (es : List Nat)
+    (left w sep : Int) (k u : Nat) : List Nat → Nat → Int → Int
+  | [], j, _ => left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1)
+  | a :: as, j, prev =>
+    if a = u then fanStep left w sep k j prev (faceCandidate? p x v a es)
+    else fanPortFor p x v es left w sep k u as (j + 1)
+      (fanStep left w sep k j prev (faceCandidate? p x v a es))
+
 def portCoord (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) : Int :=
   let w := nodeW p v
   let left := xAt x v - Int.fdiv w 2
@@ -137,8 +184,11 @@ def portCoord (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) : 
     match soleLabelPort? p x v ns left w with
     | some anchor => anchor
     | none =>
-      let j := ns.idxOf (otherEnd (edgeAt p i) v)
-      left + Int.fdiv (((j : Int) + 1) * w) ((ns.length : Int) + 1)
+      if fanEligible p v ns then
+        fanPortFor p x v es left w (fanSep p v) ns.length (otherEnd (edgeAt p i) v) ns 0 left
+      else
+        let j := ns.idxOf (otherEnd (edgeAt p i) v)
+        left + Int.fdiv (((j : Int) + 1) * w) ((ns.length : Int) + 1)
 
 def portAt (p : Proper) (x : List Int) (v : Nat) (es : List Nat) (i : Nat) :
     Except LayoutError Int :=
@@ -1283,6 +1333,205 @@ theorem portAt_eq {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {i : Nat
   · simp only [Except.ok.injEq] at h
     exact h.symm
 
+private theorem defaultPort_bounds {left w : Int} {k j : Nat}
+    (hw : 0 ≤ w) (hj : j < k) :
+    left ≤ left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1) ∧
+      left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1) ≤ left + w := by
+  have h1 : 0 ≤ Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1) :=
+    Int.fdiv_nonneg (Int.mul_nonneg (by omega) hw) (by omega)
+  have h2 : Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1) ≤ w := by
+    rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
+    apply Int.ediv_le_of_le_mul (by omega)
+    have hmul : ((j : Int) + 1) * w ≤ ((k : Int) + 1) * w :=
+      Int.mul_le_mul_of_nonneg_right (by omega) hw
+    rw [Int.mul_comm w]
+    exact hmul
+  omega
+
+theorem fanStep_bounds {left w sep prev : Int} {k j : Nat} {cand : Option Int}
+    (hw : 0 ≤ w) (hj : j < k) :
+    left ≤ fanStep left w sep k j prev cand ∧
+      fanStep left w sep k j prev cand ≤ left + w := by
+  cases cand with
+  | none =>
+    simp only [fanStep]
+    exact defaultPort_bounds hw hj
+  | some c =>
+    by_cases hc : left + max 1 (Int.fdiv w 8) ≤ c ∧
+        c ≤ left + w - max 1 (Int.fdiv w 8) ∧ (j = 0 ∨ sep ≤ c - prev) ∧
+        (k ≤ j + 1 ∨ sep ≤
+          left + Int.fdiv (((j : Int) + 2) * w) ((k : Int) + 1) - c)
+    · have h1 : left + max 1 (Int.fdiv w 8) ≤ c := hc.1
+      have h2 : c ≤ left + w - max 1 (Int.fdiv w 8) := hc.2.1
+      have hinset : 1 ≤ max 1 (Int.fdiv w 8) := Int.le_max_left 1 _
+      simp only [fanStep]
+      rw [ite_eq_left hc]
+      omega
+    · simp only [fanStep, hc, ite_false]
+      exact defaultPort_bounds hw hj
+
+theorem fanStep_candidate {left w sep prev c : Int} {k j : Nat} {cand : Option Int}
+    (h : fanStep left w sep k j prev cand = c)
+    (hdeflt : c ≠ left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1)) :
+    cand = some c ∧
+    left + max 1 (Int.fdiv w 8) ≤ c ∧ c ≤ left + w - max 1 (Int.fdiv w 8) ∧
+    (j = 0 ∨ sep ≤ c - prev) ∧
+    (k ≤ j + 1 ∨ sep ≤
+      left + Int.fdiv (((j : Int) + 2) * w) ((k : Int) + 1) - c) := by
+  cases cand with
+  | none =>
+    simp only [fanStep] at h
+    exact absurd h.symm hdeflt
+  | some a =>
+    by_cases ha : left + max 1 (Int.fdiv w 8) ≤ a ∧
+        a ≤ left + w - max 1 (Int.fdiv w 8) ∧ (j = 0 ∨ sep ≤ a - prev) ∧
+        (k ≤ j + 1 ∨ sep ≤
+          left + Int.fdiv (((j : Int) + 2) * w) ((k : Int) + 1) - a)
+    · simp only [fanStep] at h
+      rw [ite_eq_left ha] at h
+      subst h
+      exact ⟨rfl, ha.1, ha.2.1, ha.2.2.1, ha.2.2.2⟩
+    · simp only [fanStep, ha, ite_false] at h
+      exact absurd h.symm hdeflt
+
+theorem fanPortFor_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat}
+    {left w sep : Int} {k u : Nat} {ns : List Nat} {j : Nat} {prev : Int}
+    (hw : 0 ≤ w) (hjk : j + ns.length ≤ k) (hu : u ∈ ns) :
+    left ≤ fanPortFor p x v es left w sep k u ns j prev ∧
+      fanPortFor p x v es left w sep k u ns j prev ≤ left + w := by
+  induction ns generalizing j prev with
+  | nil => simp at hu
+  | cons a as ih =>
+    have hjk' : j + as.length + 1 ≤ k := by
+      simpa [Nat.add_assoc] using hjk
+    by_cases hau : a = u
+    · subst hau
+      simp only [fanPortFor, ite_true]
+      exact fanStep_bounds hw (by omega)
+    · have huas : u ∈ as := by
+        rcases List.mem_cons.mp hu with h | h
+        · exact absurd h.symm hau
+        · exact h
+      simp only [fanPortFor, hau, ite_false]
+      exact ih (j := j + 1)
+        (prev := fanStep left w sep k j prev (faceCandidate? p x v a es)) (by omega) huas
+
+private theorem fanGetD_mem {α : Type} {l : List α} {i : Nat} {d : α}
+    (h : i < l.length) : l.getD i d ∈ l := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+  exact List.getElem_mem h
+
+private theorem nodup_eraseDups_aux {α : Type} [BEq α] [LawfulBEq α] (l : List α) :
+    l.eraseDups.Nodup := by
+  have key : ∀ n : Nat, ∀ l : List α, l.length = n → l.eraseDups.Nodup := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      intro l hl
+      induction l with
+      | nil => exact List.nodup_nil
+      | cons a as =>
+        rw [List.eraseDups_cons, List.nodup_cons]
+        have hlen : (List.filter (fun b => !b == a) as).length < n := by
+          have h1 := List.length_filter_le (fun b => !b == a) as
+          have h2 : as.length + 1 = n := by
+            have := hl; simp at this; omega
+          omega
+        refine ⟨?_, ih _ hlen _ rfl⟩
+        intro hmem
+        rw [List.mem_eraseDups, List.mem_filter] at hmem
+        simp at hmem
+  exact key l.length l rfl
+
+private theorem portNeighbours_nodup (p : Proper) (x : List Int) (v : Nat) (es : List Nat) :
+    (portNeighbours p x v es).Nodup := by
+  unfold portNeighbours
+  exact (List.mergeSort_perm _ _).nodup_iff.mpr (nodup_eraseDups_aux _)
+
+theorem fanPortFor_candidate {p : Proper} {x : List Int} {v : Nat} {es : List Nat}
+    {left w sep : Int} {k u : Nat} {ns : List Nat} {j : Nat} {prev : Int}
+    (hnd : ns.Nodup) (hu : u ∈ ns) :
+    fanPortFor p x v es left w sep k u ns j prev =
+        left + Int.fdiv ((((j + ns.idxOf u : Nat) : Int) + 1) * w) ((k : Int) + 1) ∨
+      ∃ c pc, faceCandidate? p x v u es = some c ∧
+        fanPortFor p x v es left w sep k u ns j prev = c ∧
+        left + max 1 (Int.fdiv w 8) ≤ c ∧ c ≤ left + w - max 1 (Int.fdiv w 8) ∧
+        ((j + ns.idxOf u = 0) ∨ sep ≤ c - pc) ∧
+        (ns.idxOf u = 0 → pc = prev) ∧
+        (ns.idxOf u ≠ 0 → pc = fanPortFor p x v es left w sep k
+          (ns.getD (ns.idxOf u - 1) u) ns j prev) ∧
+        (k ≤ (j + ns.idxOf u) + 1 ∨
+          sep ≤ left + Int.fdiv ((((j + ns.idxOf u : Nat) : Int) + 2) * w) ((k : Int) + 1) - c) := by
+  induction ns generalizing j prev with
+  | nil => simp at hu
+  | cons a as ih =>
+    have hnd' := List.nodup_cons.mp hnd
+    by_cases hau : a = u
+    · subst hau
+      have hstep : fanPortFor p x v es left w sep k a (a :: as) j prev =
+          fanStep left w sep k j prev (faceCandidate? p x v a es) := by
+        simp only [fanPortFor, ite_true]
+      simp only [List.idxOf_cons_self, Nat.add_zero]
+      by_cases hdef : fanStep left w sep k j prev (faceCandidate? p x v a es) =
+          left + Int.fdiv (((j : Int) + 1) * w) ((k : Int) + 1)
+      · exact Or.inl (by rw [hstep]; exact hdef)
+      · obtain ⟨hcand, h1, h2, h3, h4⟩ := fanStep_candidate rfl hdef
+        refine Or.inr ⟨fanStep left w sep k j prev (faceCandidate? p x v a es), prev,
+          hcand, hstep, h1, h2, h3, ?_, ?_, h4⟩
+        · intro _
+          rfl
+        · intro hne
+          exact absurd rfl hne
+    · have huas : u ∈ as := by
+        rcases List.mem_cons.mp hu with h | h
+        · exact absurd h.symm hau
+        · exact h
+      have hna : a ∉ as := hnd'.1
+      have hndas : as.Nodup := hnd'.2
+      have hpos : j + (a :: as).idxOf u = (j + 1) + as.idxOf u := by
+        rw [DfsProof.idxOf_cons_ne hau]
+        omega
+      have hne : (a :: as).idxOf u ≠ 0 := by
+        rw [DfsProof.idxOf_cons_ne hau]
+        exact Nat.succ_ne_zero _
+      rcases ih (j := j + 1)
+          (prev := fanStep left w sep k j prev (faceCandidate? p x v a es)) hndas huas with
+        hdef | ⟨c, pc, hcand, hres, h1, h2, hprev, htie0, htie1, hnext⟩
+      · simp only [fanPortFor, hau, ite_false]
+        rw [hpos]
+        exact Or.inl hdef
+      · refine Or.inr ⟨c, pc, hcand, ?_, h1, h2, ?_, ?_, ?_, ?_⟩
+        · simp only [fanPortFor, hau, ite_false]
+          exact hres
+        · rw [hpos]
+          exact hprev
+        · intro hzero
+          exact absurd hzero hne
+        · intro _
+          by_cases hidx0 : as.idxOf u = 0
+          · rw [htie0 hidx0]
+            have htarget : (a :: as).getD ((a :: as).idxOf u - 1) u = a := by
+              simp [DfsProof.idxOf_cons_ne hau, hidx0]
+            rw [htarget]
+            simp only [fanPortFor, ite_true]
+          · have hmem : as.getD (as.idxOf u - 1) u ∈ as :=
+              fanGetD_mem (by
+                have hlt := List.idxOf_lt_length_of_mem huas
+                omega)
+            have hane : a ≠ as.getD (as.idxOf u - 1) u := by
+              intro heq
+              rw [← heq] at hmem
+              exact hna hmem
+            have htarget : (a :: as).getD ((a :: as).idxOf u - 1) u =
+                as.getD (as.idxOf u - 1) u := by
+              obtain ⟨t, ht⟩ : ∃ t, as.idxOf u = t + 1 := ⟨as.idxOf u - 1, by omega⟩
+              rw [DfsProof.idxOf_cons_ne hau, ht, Nat.add_sub_cancel, Nat.add_sub_cancel,
+                List.getD_cons_succ]
+            rw [htarget, htie1 hidx0]
+            simp only [fanPortFor, hane, ite_false]
+        · rw [hpos]
+          exact hnext
+
 theorem portCoord_aligns_sole_label {p : Proper} {x : List Int} {v u : Nat} {es : List Nat}
     (hns : portNeighbours p x v es = [u])
     (hv : (p.nodes[v]?.map (·.label)).getD false = false)
@@ -1313,7 +1562,8 @@ theorem portCoord_centers_sole_neighbour {p : Proper} {x : List Int} {v u : Nat}
   rw [hns, List.mem_singleton] at hmem
   have hoff (left w : Int) : soleLabelPort? p x v [u] left w = none := by
     simp [soleLabelPort?, hc]
-  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, hns, hoff, hmem, List.idxOf_cons_self]
+  have hfan : fanEligible p v [u] = false := by simp [fanEligible]
+  simp only [portCoord, hv, Bool.false_eq_true, ↓reduceIte, hns, hoff, hfan, hmem, List.idxOf_cons_self]
   change xAt x v - Int.fdiv (nodeW p v) 2 + Int.fdiv (1 * nodeW p v) 2 = xAt x v
   rw [Int.one_mul]
   omega
@@ -1337,18 +1587,69 @@ theorem portCoord_bounds {p : Proper} {x : List Int} {v : Nat} {es : List Nat} {
     simp only [Option.some.injEq] at ha
     have := Int.le_max_left 1 (Int.fdiv (nodeW p v) 8)
     omega
-  generalize (portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) = j at hj ⊢
-  generalize (portNeighbours p x v es).length = len at hj ⊢
-  have h1 : 0 ≤ Int.fdiv (((j : Int) + 1) * nodeW p v) ((len : Int) + 1) :=
-    Int.fdiv_nonneg (Int.mul_nonneg (by omega) hw) (by omega)
-  have h2 : Int.fdiv (((j : Int) + 1) * nodeW p v) ((len : Int) + 1) ≤ nodeW p v := by
-    rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
-    apply Int.ediv_le_of_le_mul (by omega)
-    have : ((j : Int) + 1) * nodeW p v ≤ ((len : Int) + 1) * nodeW p v :=
-      Int.mul_le_mul_of_nonneg_right (by omega) hw
-    rw [Int.mul_comm (nodeW p v)]
-    exact this
-  omega
+  split
+  · next _hfan =>
+    exact fanPortFor_bounds hw (by omega) (otherEnd_mem_portNeighbours p x v hi)
+  exact defaultPort_bounds hw hj
+
+theorem portCoord_fan_candidate_bounds {p : Proper} {x : List Int} {v : Nat}
+    {es : List Nat} {i : Nat} (hi : i ∈ es)
+    (hfan : fanEligible p v (portNeighbours p x v es) = true)
+    (hlabel : (p.nodes[v]?.map (·.label)).getD false = false)
+    (hsole : soleLabelPort? p x v (portNeighbours p x v es)
+      (xAt x v - Int.fdiv (nodeW p v) 2) (nodeW p v) = none) :
+    portCoord p x v es i =
+        (xAt x v - Int.fdiv (nodeW p v) 2) +
+          Int.fdiv (((((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) : Nat) : Int) + 1) *
+            nodeW p v) (((portNeighbours p x v es).length : Int) + 1) ∨
+      ∃ c pc, faceCandidate? p x v (otherEnd (edgeAt p i) v) es = some c ∧
+        portCoord p x v es i = c ∧
+        (xAt x v - Int.fdiv (nodeW p v) 2) + max 1 (Int.fdiv (nodeW p v) 8) ≤ c ∧
+        c ≤ (xAt x v - Int.fdiv (nodeW p v) 2) + nodeW p v - max 1 (Int.fdiv (nodeW p v) 8) ∧
+        (((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) = 0) ∨
+          fanSep p v ≤ c - pc) ∧
+        ((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) ≠ 0 →
+          ∃ iprev ∈ es, otherEnd (edgeAt p iprev) v =
+              (portNeighbours p x v es).getD
+                (((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v)) - 1)
+                (otherEnd (edgeAt p i) v) ∧
+            pc = portCoord p x v es iprev) ∧
+        ((portNeighbours p x v es).length ≤
+            (portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) + 1 ∨
+          fanSep p v ≤
+            (xAt x v - Int.fdiv (nodeW p v) 2) +
+              Int.fdiv (((((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v) : Nat) : Int) + 2) *
+                nodeW p v) (((portNeighbours p x v es).length : Int) + 1) - c) := by
+  unfold portCoord
+  simp only [hlabel, Bool.false_eq_true, ↓reduceIte]
+  rw [hsole]
+  dsimp only
+  split
+  · next _hfan =>
+    have hspec := fanPortFor_candidate (p := p) (x := x) (v := v) (es := es)
+      (left := xAt x v - Int.fdiv (nodeW p v) 2) (w := nodeW p v) (sep := fanSep p v)
+      (k := (portNeighbours p x v es).length) (u := otherEnd (edgeAt p i) v)
+      (ns := portNeighbours p x v es) (j := 0)
+      (prev := xAt x v - Int.fdiv (nodeW p v) 2)
+      (portNeighbours_nodup p x v es) (otherEnd_mem_portNeighbours p x v hi)
+    rcases hspec with hdef | ⟨c, pc, hcand, hres, h1, h2, hprev, -, htie1, hnext⟩
+    · exact Or.inl (by simpa using hdef)
+    · refine Or.inr ⟨c, pc, hcand, hres, h1, h2, ?_, ?_, ?_⟩
+      · simpa using hprev
+      · intro hidxne
+        have hmem_u := otherEnd_mem_portNeighbours p x v hi
+        have hlt := List.idxOf_lt_length_of_mem hmem_u
+        have hmem_prev : (portNeighbours p x v es).getD
+            (((portNeighbours p x v es).idxOf (otherEnd (edgeAt p i) v)) - 1)
+            (otherEnd (edgeAt p i) v) ∈ portNeighbours p x v es :=
+          fanGetD_mem (by omega)
+        unfold portNeighbours at hmem_prev
+        rw [List.mem_mergeSort, List.mem_eraseDups] at hmem_prev
+        obtain ⟨iprev, hiprev, hip⟩ := List.mem_map.mp hmem_prev
+        exact ⟨iprev, hiprev, hip, by rw [htie1 hidxne, hip]; rfl⟩
+      · simpa using hnext
+  · next hnot =>
+    exact absurd hfan hnot
 
 theorem sourcePort_congr {p : Proper} {x : List Int} {i i' : Nat}
     (ht : (edgeAt p i).tail = (edgeAt p i').tail) (hh : (edgeAt p i).head = (edgeAt p i').head) :
