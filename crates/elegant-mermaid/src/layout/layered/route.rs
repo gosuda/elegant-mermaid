@@ -45,70 +45,147 @@ pub(super) struct RouteInput<'a> {
     pub layers: &'a [Vec<usize>],
     pub x: &'a [i32],
     pub model: Option<&'a Input>,
+    pub returns: &'a [bool],
 }
 
-fn assign_ports(
-    input: &RouteInput<'_>,
-    v: usize,
-    edges: &[usize],
-    out: &mut [i32],
-) -> Result<(), LayoutError> {
-    if edges.is_empty() {
-        return Ok(());
+impl RouteInput<'_> {
+    fn neighbour(&self, v: usize, edge: usize) -> usize {
+        let e = self.proper.edges[edge];
+        if e.tail == v { e.head } else { e.tail }
     }
-    let p = input.proper;
-    let x = input.x;
-    let node = &p.nodes[v];
-    let left_edge = |u: usize| i64::from(x[u]) - i64::from(p.nodes[u].node.w) / 2;
-    let left = left_edge(v);
-    let mut fixed_port = |column| {
-        let port = narrow(column)?;
-        for &i in edges {
-            out[i] = port;
+
+    fn order_ports(&self, v: usize, edges: &mut [usize]) {
+        edges.sort_unstable_by_key(|&edge| {
+            let u = self.neighbour(v, edge);
+            (self.x[u], self.proper.nodes[u].node.decl, u, edge)
+        });
+    }
+
+    fn can_align(&self, v: usize) -> bool {
+        let node = &self.proper.nodes[v];
+        !node.dummy
+            && node.edge == -1
+            && node.node.h > 0
+            && !self.model.is_some_and(|m| centered(m, node))
+    }
+
+    fn left(&self, u: usize) -> i64 {
+        i64::from(self.x[u]) - i64::from(self.proper.nodes[u].node.w) / 2
+    }
+}
+
+struct PortSide<'a, 'm> {
+    input: &'a RouteInput<'m>,
+    opposite: &'a [Vec<usize>],
+}
+
+struct PortSpan {
+    left: i64,
+    width: i64,
+    count: i64,
+    gap: i64,
+}
+
+impl PortSpan {
+    fn column(&self, index: i64) -> Result<i64, LayoutError> {
+        let n = (index + 1)
+            .checked_mul(self.width)
+            .ok_or(LayoutError::Overflow)?;
+        Ok(self.left + n / (self.count + 1))
+    }
+
+    fn usable(&self, column: i64) -> bool {
+        let inset = (self.width / 8).max(1);
+        (self.left + inset..=self.left + self.width - inset).contains(&column)
+    }
+
+    fn choose(
+        &self,
+        index: i64,
+        previous: i64,
+        candidate: Option<i64>,
+    ) -> Result<i64, LayoutError> {
+        if let Some(c) = candidate
+            && self.usable(c)
+            && (index == 0 || c - previous >= self.gap)
+            && (index + 1 == self.count || self.column(index + 1)? - c >= self.gap)
+        {
+            return Ok(c);
+        }
+        self.column(index)
+    }
+}
+
+impl PortSide<'_, '_> {
+    fn facing_column(&self, v: usize, u: usize) -> Option<i64> {
+        let node = &self.input.proper.nodes[u];
+        let edges = &self.opposite[u];
+        let first = *edges.first()?;
+        if node.label {
+            let original = self.input.proper.edges[first].original;
+            let exterior = self.input.returns.get(original).copied().unwrap_or(false);
+            return (!exterior).then(|| self.input.left(u));
+        }
+        if node.edge < -1 || (!node.dummy && self.input.model.is_some_and(|m| centered(m, node))) {
+            return None;
+        }
+        (self.input.neighbour(u, first) == v && self.input.neighbour(u, *edges.last()?) == v)
+            .then(|| i64::from(self.input.x[u]))
+    }
+
+    fn assign(&self, v: usize, edges: &[usize], out: &mut [i32]) -> Result<(), LayoutError> {
+        let Some(&first) = edges.first() else {
+            return Ok(());
+        };
+        let input = self.input;
+        let p = input.proper;
+        let node = &p.nodes[v];
+        let left = input.left(v);
+        if node.label {
+            return uniform_port(left, edges, out);
+        }
+        let groups = || edges.chunk_by(|&i, &j| input.neighbour(v, i) == input.neighbour(v, j));
+        let count = i64::try_from(groups().count()).map_err(|_| LayoutError::Overflow)?;
+        let span = PortSpan {
+            left,
+            width: i64::from(node.node.w),
+            count,
+            gap: i64::from(p.params.port_gap),
+        };
+        if count == 1 {
+            let u = input.neighbour(v, first);
+            let column = if input.can_align(v) && p.nodes[u].label && span.usable(input.left(u)) {
+                input.left(u)
+            } else {
+                i64::from(input.x[v])
+            };
+            return uniform_port(column, edges, out);
+        }
+        let align = p.params.label_gutter() > 1 && span.gap > 0 && input.can_align(v);
+        let mut previous = left;
+        for (j, group) in groups().enumerate() {
+            let offer = if align {
+                self.facing_column(v, input.neighbour(v, group[0]))
+            } else {
+                None
+            };
+            let index = i64::try_from(j).map_err(|_| LayoutError::Overflow)?;
+            let column = span.choose(index, previous, offer)?;
+            uniform_port(column, group, out)?;
+            previous = column;
         }
         Ok(())
-    };
-    if node.label {
-        return fixed_port(left);
     }
-    let other = |i: usize| {
-        let e = p.edges[i];
-        if e.tail == v { e.head } else { e.tail }
-    };
-    let mut ns: Vec<_> = edges.iter().map(|&i| other(i)).collect();
-    ns.sort_unstable();
-    ns.dedup();
-    let w = i64::from(node.node.w);
-    if let &[n] = ns.as_slice()
-        && !node.dummy
-        && node.edge == -1
-        && node.node.h > 0
-        && p.nodes[n].label
-    {
-        if input.model.is_some_and(|model| centered(model, node)) {
-            return fixed_port(i64::from(x[v]));
-        }
-        let anchor = left_edge(n);
-        let inset = (w / 8).max(1);
-        if (left + inset..=left + w - inset).contains(&anchor) {
-            return fixed_port(anchor);
-        }
-    }
-    ns.sort_by_key(|&w| (x[w], p.nodes[w].node.decl, w));
+}
+
+fn uniform_port(column: i64, edges: &[usize], out: &mut [i32]) -> Result<(), LayoutError> {
+    let port = narrow(column)?;
     for &i in edges {
-        let j = ns
-            .iter()
-            .position(|&n| n == other(i))
-            .ok_or(LayoutError::Domain)?;
-        let numerator = i64::try_from(j + 1)
-            .map_err(|_| LayoutError::Overflow)?
-            .checked_mul(w)
-            .ok_or(LayoutError::Overflow)?;
-        let denominator = i64::try_from(ns.len() + 1).map_err(|_| LayoutError::Overflow)?;
-        out[i] = narrow(left + numerator / denominator)?;
+        out[i] = port;
     }
     Ok(())
 }
+
 fn conflict(a: &RoutingSegment, b: &RoutingSegment) -> bool {
     a.source_x != a.target_x
         && b.source_x != b.target_x
@@ -316,6 +393,7 @@ pub fn route_selected(
             layers,
             x,
             model: None,
+            returns: reversed,
         },
         reversed,
     )
@@ -345,9 +423,21 @@ pub(super) fn route_edges(
         incoming[e.head].push(i);
         outgoing[e.tail].push(i);
     }
-    for v in 0..p.nodes.len() {
-        assign_ports(input, v, &outgoing[v], &mut r.source_x)?;
-        assign_ports(input, v, &incoming[v], &mut r.target_x)?;
+    for (v, (ins, outs)) in incoming.iter_mut().zip(&mut outgoing).enumerate() {
+        input.order_ports(v, ins);
+        input.order_ports(v, outs);
+    }
+    let source = PortSide {
+        input,
+        opposite: &incoming,
+    };
+    let target = PortSide {
+        input,
+        opposite: &outgoing,
+    };
+    for (v, (ins, outs)) in incoming.iter().zip(&outgoing).enumerate() {
+        source.assign(v, outs, &mut r.source_x)?;
+        target.assign(v, ins, &mut r.target_x)?;
     }
     collect_segments(&mut r, p, reversed)?;
     for g in &mut r.gaps {
@@ -622,13 +712,19 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn layered_multiple_neighbours_keep_even_ports_with_a_label() -> Result<(), LayoutError> {
+    fn layered_multiple_neighbours_align_only_with_painted_gutters() -> Result<(), LayoutError> {
         let (mut p, l) = hand(4, &[(0, 1), (0, 2), (1, 3), (2, 3)])?;
         p.nodes[1].dummy = true;
         p.nodes[1].label = true;
-        let r = route(&p, &l, &[1024, 1536, 6144, 1024])?;
-        assert_eq!(r.source_x, [682, 1365, 512, 6144]);
-        assert_eq!(r.target_x, [512, 6144, 682, 1365]);
+        for gutter in [400, 512, 704] {
+            let x = [1024, gutter + 1024, 6144, 1024];
+            let forward = route(&p, &l, &x)?;
+            let exterior = route_selected(&p, &l, &x, &[true, false, true, false])?;
+            for (r, first) in [(forward, gutter), (exterior, 2048 / 3)] {
+                assert_eq!(r.source_x, [first, 4096 / 3, gutter, 6144]);
+                assert_eq!(r.target_x, [gutter, 6144, first, 4096 / 3]);
+            }
+        }
         Ok(())
     }
     fn seg(source_x: i32, target_x: i32, decl: i32) -> RoutingSegment {

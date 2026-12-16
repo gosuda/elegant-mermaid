@@ -69,6 +69,10 @@ Elegant.Layered.RouteImpl.slotPriority_source_before
 Elegant.Layered.RouteImpl.numberGap_separates
 Elegant.Layered.RouteImpl.portCoord_aligns_sole_label
 Elegant.Layered.RouteImpl.portCoord_centers_sole_neighbour
+Elegant.Layered.RouteImpl.fanStep_candidate
+Elegant.Layered.RouteImpl.fanPortFor_candidate
+Elegant.Layered.RouteImpl.portCoord_bounds
+Elegant.Layered.RouteImpl.portCoord_fan_candidate_bounds
 Elegant.Layered.reverseRunMid_ne_of_slot_ne
 Elegant.Layered.midOf_eq_reverseRunMid
 Elegant.Text.Place.lineStart_inside_rect

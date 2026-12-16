@@ -256,6 +256,7 @@ def measuredGraph (P : Params) (inp : Input) (o : Options) (lines : List (List M
       pure { base with
         h := height
         loopExtent := extent.toNat
+        fanGap := if o.profile == .vector then P.portGap else 0
         centerPort := modelBox.any (fun box =>
           box.role == .node &&
           ((inp.kind == "state" &&
