@@ -190,7 +190,10 @@ func pinBands(in Input, s *scene.Scene) error {
 	if err = growCanvas(s, canvas, axis); err != nil {
 		return err
 	}
-	return attachLaneEnds(s, axis, frames)
+	if err = attachLaneEnds(s, axis, frames); err != nil {
+		return err
+	}
+	return improveLaneLabels(s, spacing.slot)
 }
 
 func layBands(in Input, s *scene.Scene, axis laneAxis, spacing laneSpacing, lanes []string) ([]laneBand, error) {
