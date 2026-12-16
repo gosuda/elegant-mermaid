@@ -27,7 +27,7 @@ theorem drawShapes_eq {m : Model} {s s' : Scene}
   | error e => simp [hf, bind, Except.bind] at h
   | ok res =>
     simp only [hf, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-    exact ⟨res.1, res.2, h.symm⟩
+    exact ⟨OutlinePorts.project m s res.1, res.2, h.symm⟩
 
 /-- The redraw keeps every box. -/
 theorem drawShapes_boxes {m : Model} {s s' : Scene}

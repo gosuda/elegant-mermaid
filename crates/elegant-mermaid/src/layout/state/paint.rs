@@ -45,6 +45,7 @@ pub(super) fn paint(input: &Input, scene: Scene) -> Result<Scene, LayoutError> {
         }
     }
     paint_regions(input, &scene, &mut groups)?;
+    crate::layout::outline_ports::apply(input, &scene, &mut groups)?;
     Ok(Scene::new(
         scene.canvas(),
         scene.dump_part().clone(),

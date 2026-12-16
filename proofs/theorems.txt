@@ -2296,6 +2296,12 @@ Elegant.Kinds.Usecase.drawShapes_C6
 Elegant.Kinds.Usecase.drawShapes_C7
 Elegant.Kinds.Usecase.drawShapes_C8a
 Elegant.Kinds.Usecase.drawShapes_C8b
+Elegant.Kinds.OutlinePorts.diamondReach_le
+Elegant.Kinds.OutlinePorts.diamondReach_mul_le
+Elegant.Kinds.OutlinePorts.diamondReach_lt
+Elegant.Kinds.OutlinePorts.ellipseReach_sq_le
+Elegant.Kinds.OutlinePorts.ellipseReach_lt_succ_sq
+Elegant.Kinds.OutlinePorts.ellipseReach_le
 Elegant.Kinds.Usecase.drawShapes_boxes
 Elegant.Kinds.Usecase.drawShapes_canvas
 Elegant.Kinds.Usecase.drawShapes_dump_boxes
