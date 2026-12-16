@@ -1,10 +1,11 @@
 stateDiagram-v2
+  state "Awaiting payment" as Pending
   [*] --> Draft
-  Draft --> Pending: Submit order
-  Pending --> Paid: Payment succeeds
-  Pending --> Cancelled: Payment expires
-  Paid --> Packed: Warehouse picks items
-  Packed --> Shipped: Carrier collects
-  Shipped --> Delivered: Customer receives
+  Draft --> Pending
+  Pending --> Paid
+  Pending --> Cancelled: Expired
+  Paid --> Packed
+  Packed --> Shipped
+  Shipped --> Delivered
   Delivered --> [*]
   Cancelled --> [*]

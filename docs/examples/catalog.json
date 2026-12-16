@@ -3,7 +3,7 @@
     "slug": "ci-pipeline",
     "title": "CI pipeline",
     "kind": "flowchart",
-    "description": "A commit moves through tests, build, security scanning, and staging."
+    "description": "If tests pass, the pipeline builds and scans the release before deploying it to staging. Otherwise, it reports the failure."
   },
   {
     "slug": "auth-flow",
@@ -15,7 +15,7 @@
     "slug": "order-state",
     "title": "Order lifecycle",
     "kind": "state",
-    "description": "An order moves from draft to delivery, with payment expiry leading to cancellation."
+    "description": "The warehouse packs and ships paid orders. An expired payment cancels the order."
   },
   {
     "slug": "store-schema",
@@ -39,7 +39,7 @@
     "slug": "billing-model",
     "title": "Billing model",
     "kind": "class",
-    "description": "Customers receive invoices and invoices are settled by payments."
+    "description": "A customer can receive multiple invoices. Each invoice can have multiple payments."
   },
   {
     "slug": "release-history",

@@ -32,39 +32,38 @@ The three diagram rows are the same bytes the repository ships as the text-rende
 
 <!-- examples:start -->
 
-Each example shows its SVG image. The Mermaid source and the terminal text sit inside collapsible blocks. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) to compare every example with the official Mermaid CLI, or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).
+[Live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) · [Playground](https://gosuda.github.io/elegant-mermaid/) · [Compare with Mermaid](#compared-with-mermaid)
 
 ### CI pipeline
 
-A commit moves through tests, build, security scanning, and staging.
+If tests pass, the pipeline builds and scans the release before deploying it to staging. Otherwise, it reports the failure.
 
 ![CI pipeline](../../docs/examples/ci-pipeline.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/ci-pipeline.mmd)
+
+```text
 flowchart LR
-  commit[Push commit] --> test[Run tests]
-  test -->|pass| build[Build release]
+  commit[Push] --> test[Run tests]
+  test -->|pass| build[Build]
   test -->|fail| report[Report failure]
-  build --> scan[Scan artifacts]
+  build --> scan[Scan]
   scan --> deploy[Deploy to staging]
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/ci-pipeline.txt)
 
 ```text
-                                 ┌──────┐ ┌───────────────┐    ┌────────────────┐   ┌───────────────────┐
-                                 │ pass └─▶ Build release ├────▶ Scan artifacts ├───▶ Deploy to staging │
- ┌─────────────┐   ┌───────────┐ │        └───────────────┘    └────────────────┘   └───────────────────┘
- │ Push commit ├───▶ Run tests ├─┘
- └─────────────┘   └───────────┴────────┐ ┌────────────────┐
-                                   fail └─▶ Report failure │
-                                          └────────────────┘
+                          ┌──────┐     ┌───────┐        ┌──────┐   ┌───────────────────┐
+                          │ pass └─────▶ Build ├────────▶ Scan ├───▶ Deploy to staging │
+ ┌──────┐   ┌───────────┐ │            └───────┘        └──────┘   └───────────────────┘
+ │ Push ├───▶ Run tests ├─┘
+ └──────┘   └───────────┴────────┐ ┌────────────────┐
+                            fail └─▶ Report failure │
+                                   └────────────────┘
 
 ```
 
@@ -77,9 +76,11 @@ A user, an application, and an authentication service complete a passkey challen
 ![Passkey sign-in](../../docs/examples/auth-flow.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/auth-flow.mmd)
+
+```text
 sequenceDiagram
   actor User
   participant App
@@ -94,10 +95,7 @@ sequenceDiagram
   App-->>User: Signed in
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/auth-flow.txt)
 
 ```text
   ╭──────────╮            ╭──────────╮                ╭────────────╮
@@ -134,96 +132,79 @@ sequenceDiagram
 
 </details>
 
+<details>
+<summary>Show 9 more examples</summary>
+
 ### Order lifecycle
 
-An order moves from draft to delivery, with payment expiry leading to cancellation.
+The warehouse packs and ships paid orders. An expired payment cancels the order.
 
 ![Order lifecycle](../../docs/examples/order-state.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/order-state.mmd)
+
+```text
 stateDiagram-v2
+  state "Awaiting payment" as Pending
   [*] --> Draft
-  Draft --> Pending: Submit order
-  Pending --> Paid: Payment succeeds
-  Pending --> Cancelled: Payment expires
-  Paid --> Packed: Warehouse picks items
-  Packed --> Shipped: Carrier collects
-  Shipped --> Delivered: Customer receives
+  Draft --> Pending
+  Pending --> Paid
+  Pending --> Cancelled: Expired
+  Paid --> Packed
+  Packed --> Shipped
+  Shipped --> Delivered
   Delivered --> [*]
   Cancelled --> [*]
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/order-state.txt)
 
 ```text
-                     ●
-                     │
-                     │
-                     │
-                 ┌───▼───┐
-                 │ Draft │
-                 └───┬───┘
-                     │
-               ┌─────┘
-               │
-               │Submit order
-               │
-               └─────┐
-                     │
-                ┌────▼────┐
-                │ Pending │
-                └──┬───┬──┘
-                   │   │
-    ┌──────────────┘  ┌┘
-    │                 │
-    │Payment succeeds │Payment expires
-    │                 │
-    └───────┐         └───────┐
-            │                 │
-        ┌───▼──┐        ┌─────▼─────┐
-        │ Paid │        │ Cancelled │
-        └───┬──┘        └─────┬─────┘
-            │                 │
- ┌──────────┘                 │
- │                            │
- │Warehouse picks items       │
- │                            │
- └──────────┐                 │
-            │                 │
-       ┌────▼───┐             │
-       │ Packed │             │
-       └────┬───┘             │
-            │                 │
-    ┌───────┘                 │
-    │                         │
-    │Carrier collects         │
-    │                         │
-    └───────┐                 │
-            │                 │
-       ┌────▼────┐            │
-       │ Shipped │            │
-       └────┬────┘            │
-            │                 │
-   ┌────────┘                 │
-   │                          │
-   │Customer receives         │
-   │                          │
-   └────────┐                 │
-            │                 │
-      ┌─────▼─────┐           │
-      │ Delivered │           │
-      └─────┬─────┘           │
-            │                 │
-            │        ┌────────┘
-            └────────┤
-                     │
-                     ◉
+             ●
+             │
+             │
+             │
+         ┌───▼───┐
+         │ Draft │
+         └───┬───┘
+             │
+             │
+             │
+   ┌─────────▼────────┐
+   │ Awaiting payment │
+   └─────┬──────┬─────┘
+         │      │
+         │      │
+         │      │
+   ┌─────▼┐     │
+   │ Paid │     │Expired
+   └───┬──┘     │
+       │        │
+       │        │
+       │        │
+  ┌────▼───┐  ┌─▼─────────┐
+  │ Packed │  │ Cancelled │
+  └────┬───┘  └─────┬─────┘
+       │            │
+       │            │
+       │            │
+  ┌────▼────┐       │
+  │ Shipped │       │
+  └────┬────┘       │
+       │            │
+       │            │
+       │            │
+ ┌─────▼─────┐      │
+ │ Delivered │      │
+ └─────┬─────┘      │
+       │            │
+       │     ┌──────┘
+       └─────┤
+             │
+             ◉
 
 ```
 
@@ -236,9 +217,11 @@ Customers, orders, line items, and products with keys and cardinalities.
 ![Store schema](../../docs/examples/store-schema.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/store-schema.mmd)
+
+```text
 erDiagram
   CUSTOMER ||--o{ ORDER : places
   ORDER ||--|{ LINE_ITEM : contains
@@ -265,10 +248,7 @@ erDiagram
   }
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/store-schema.txt)
 
 ```text
     ┌───────────────────┐
@@ -315,9 +295,11 @@ A fixed-date release schedule covering preparation, implementation, and verifica
 ![Release plan](../../docs/examples/release-plan.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/release-plan.mmd)
+
+```text
 gantt
   title Release 2.4 plan
   dateFormat YYYY-MM-DD
@@ -333,10 +315,7 @@ gantt
   Production launch  :milestone, launch, after rc, 0d
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/release-plan.txt)
 
 ```text
                                                                    Release 2.4 plan
@@ -385,9 +364,11 @@ Learning, building, and operating topics branch from a developer portal.
 ![Developer portal map](../../docs/examples/team-topics.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/team-topics.mmd)
+
+```text
 mindmap
   root((Developer portal))
     Learn
@@ -404,10 +385,7 @@ mindmap
       Incident reviews
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/team-topics.txt)
 
 ```text
 
@@ -440,15 +418,18 @@ mindmap
 
 ### Billing model
 
-Customers receive invoices and invoices are settled by payments.
+A customer can receive multiple invoices. Each invoice can have multiple payments.
 
 ![Billing model](../../docs/examples/billing-model.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/billing-model.mmd)
+
+```text
 classDiagram
+  direction LR
   class Invoice {
     +int id
     +Money total
@@ -457,7 +438,7 @@ classDiagram
   }
   class Payment {
     +Money amount
-    +paidAt DateTime
+    +DateTime paidAt
   }
   class Customer {
     +string email
@@ -467,47 +448,18 @@ classDiagram
   Invoice "1" --> "0..*" Payment : settled by
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/billing-model.txt)
 
 ```text
-     ┌───────────────┐
-     │ Customer      │
-     ├───────────────┤
-     │ +string email │
-     │ +string name  │
-     ├───────────────┤
-     │               │
-     └───┬───────────┘
-         │
-         │
-         │receives
-         │
-         │
- ┌───────▼───────────────┐
- │ Invoice               │
- ├───────────────────────┤
- │ +int id               │
- │ +Money total          │
- │ +InvoiceStatus status │
- ├───────────────────────┤
- │ +issue() : Receipt    │
- └──────┬────────────────┘
-        │
-        │
-        │settled by
-        │
-        │
-   ┌────▼─────────────┐
-   │ Payment          │
-   ├──────────────────┤
-   │ +Money amount    │
-   │ +paidAt DateTime │
-   ├──────────────────┤
-   │                  │
-   └──────────────────┘
+ ┌───────────────┐            ┌───────────────────────┐              ┌──────────────────┐
+ │ Customer      │            │ Invoice               │              │ Payment          │
+ ├───────────────┤            ├───────────────────────┤              ├──────────────────┤
+ │ +string email ├────────────▶ +int id               ├──────────────▶ +Money amount    │
+ │ +string name  │  receives  │ +Money total          │  settled by  │ +DateTime paidAt │
+ ├───────────────┤            │ +InvoiceStatus status │              ├──────────────────┤
+ │               │            ├───────────────────────┤              │                  │
+ └───────────────┘            │ +issue() : Receipt    │              └──────────────────┘
+                              └───────────────────────┘
 
 ```
 
@@ -520,9 +472,11 @@ A gallery branch joins the main release line with explicit commit labels.
 ![Release history](../../docs/examples/release-history.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/release-history.mmd)
+
+```text
 gitGraph
   commit id: "start"
   commit id: "parser"
@@ -535,10 +489,7 @@ gitGraph
   merge feature/gallery id: "release"
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/release-history.txt)
 
 ```text
             main╶─●───────●───┬────●──────────────┬───◉─╴
@@ -557,9 +508,11 @@ A customer and a support engineer move from a help article to a confirmed resolu
 ![Support journey](../../docs/examples/support-journey.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/support-journey.mmd)
+
+```text
 journey
   title Support request
   section Ask
@@ -573,10 +526,7 @@ journey
     Confirm resolution: 5: Customer
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/support-journey.txt)
 
 ```text
  Support request
@@ -615,9 +565,11 @@ Korean labels and an emoji exercise the bundled CJK and emoji fonts.
 ![Korean release timeline](../../docs/examples/ko-release.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/ko-release.mmd)
+
+```text
 timeline
   title 제품 출시 계획 🚀
   section 준비
@@ -631,10 +583,7 @@ timeline
          : 정식 공개
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/ko-release.txt)
 
 ```text
                                제품 출시 계획 🚀
@@ -670,9 +619,11 @@ Relative visits to four documentation areas with accessible labels.
 ![Documentation visits](../../docs/examples/usage-share.svg)
 
 <details>
-<summary>Mermaid source</summary>
+<summary>Source and terminal output</summary>
 
-```mermaid
+[Mermaid source](../../docs/examples/usage-share.mmd)
+
+```text
 pie
   title Documentation visits
   "Quick start" : 42
@@ -681,10 +632,7 @@ pie
   "Guides" : 12
 ```
 
-</details>
-
-<details>
-<summary>Terminal output</summary>
+[Terminal output](../../docs/examples/usage-share.txt)
 
 ```text
                   Documentation visits
@@ -720,59 +668,186 @@ pie
 
 </details>
 
+</details>
+
 <!-- examples:end -->
 
 ## Compared with Mermaid
 
 <!-- comparison:start -->
 
-The official Mermaid CLI 12.2.0 and `emd` rendered the same sources on linux/amd64 (Intel(R) Xeon(R) Gold 6138 CPU @ 2.00GHz; Linux 7.0.0-44-generic) with Google Chrome 158.0.8127.107 and Node.js v26.14.0. The reference outputs and measurements are in [`docs/examples/versus`](../../docs/examples/versus). Mermaid needs Node.js and Chromium at render time; `emd` needs its single native binary.
+Each pair uses one source file. Open either SVG at full size, or use the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) for a side-by-side view.
 
-Mermaid times include the npx launcher and its package resolution check. They measure that command end to end, not an isolated browser render.
+| CI pipeline · [Source](../../docs/examples/ci-pipeline.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/ci-pipeline.svg)<br><br>![CI pipeline rendered by elegant-mermaid](../../docs/examples/ci-pipeline.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/ci-pipeline.mermaid.svg)<br><br>![CI pipeline rendered by Mermaid](../../docs/examples/versus/ci-pipeline.mermaid.svg) |
 
-Each time below is the median wall-clock time of 5 renders after 2 warm-up runs, measured with hyperfine 2.0.0 on one host. SVG sizes are bytes. Deterministic means two runs produced identical files. These measurements describe this host, not every machine.
+<details>
+<summary>Passkey sign-in</summary>
 
-| Example | emd median (ms) | Mermaid median (ms) | emd SVG bytes | Mermaid SVG bytes | emd deterministic | Mermaid deterministic |
-|---|---:|---:|---:|---:|:---:|:---:|
-| CI pipeline | 222.266 | 3636.996 | 41127 | 201390 | yes | yes |
-| Passkey sign-in | 227.208 | 2567.768 | 72987 | 194274 | yes | yes |
-| Order lifecycle | 247.845 | 3560.313 | 73907 | 211399 | yes | yes |
-| Store schema | 228.404 | 3593.459 | 87879 | 226376 | yes | no |
-| Release plan | 252.815 | 2629.688 | 128587 | 12784 | yes | yes |
-| Developer portal map | 247.914 | 2937.823 | 77106 | 39501 | yes | yes |
-| Billing model | 264.749 | 3508.384 | 70690 | 194302 | yes | no |
-| Release history | 224.371 | 2901.790 | 33606 | 10373 | yes | yes |
-| Support journey | 242.595 | 2969.769 | 94269 | 370463 | yes | yes |
-| Korean release timeline | 275.530 | 3518.510 | 42279 | 16172 | yes | yes |
-| Documentation visits | 279.809 | 3301.253 | 36520 | 4694 | yes | yes |
+| Passkey sign-in · [Source](../../docs/examples/auth-flow.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/auth-flow.svg)<br><br>![Passkey sign-in rendered by elegant-mermaid](../../docs/examples/auth-flow.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/auth-flow.mermaid.svg)<br><br>![Passkey sign-in rendered by Mermaid](../../docs/examples/versus/auth-flow.mermaid.svg) |
 
-The [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) shows every example beside its Mermaid reference. Four pairs are below.
+</details>
 
-### CI pipeline
+<details>
+<summary>Order lifecycle</summary>
 
-| elegant-mermaid | Mermaid |
-|---|---|
-| ![CI pipeline rendered by elegant-mermaid](../../docs/examples/ci-pipeline.svg) | ![CI pipeline rendered by Mermaid](../../docs/examples/versus/ci-pipeline.mermaid.svg) |
+| Order lifecycle · [Source](../../docs/examples/order-state.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/order-state.svg)<br><br>![Order lifecycle rendered by elegant-mermaid](../../docs/examples/order-state.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/order-state.mermaid.svg)<br><br>![Order lifecycle rendered by Mermaid](../../docs/examples/versus/order-state.mermaid.svg) |
 
-### Passkey sign-in
+</details>
 
-| elegant-mermaid | Mermaid |
-|---|---|
-| ![Passkey sign-in rendered by elegant-mermaid](../../docs/examples/auth-flow.svg) | ![Passkey sign-in rendered by Mermaid](../../docs/examples/versus/auth-flow.mermaid.svg) |
+<details>
+<summary>Store schema</summary>
 
-### Release plan
+| Store schema · [Source](../../docs/examples/store-schema.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/store-schema.svg)<br><br>![Store schema rendered by elegant-mermaid](../../docs/examples/store-schema.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/store-schema.mermaid.svg)<br><br>![Store schema rendered by Mermaid](../../docs/examples/versus/store-schema.mermaid.svg) |
 
-| elegant-mermaid | Mermaid |
-|---|---|
-| ![Release plan rendered by elegant-mermaid](../../docs/examples/release-plan.svg) | ![Release plan rendered by Mermaid](../../docs/examples/versus/release-plan.mermaid.svg) |
+</details>
 
-### Korean release timeline
+<details>
+<summary>Release plan</summary>
 
-| elegant-mermaid | Mermaid |
-|---|---|
-| ![Korean release timeline rendered by elegant-mermaid](../../docs/examples/ko-release.svg) | ![Korean release timeline rendered by Mermaid](../../docs/examples/versus/ko-release.mermaid.svg) |
+| Release plan · [Source](../../docs/examples/release-plan.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/release-plan.svg)<br><br>![Release plan rendered by elegant-mermaid](../../docs/examples/release-plan.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/release-plan.mermaid.svg)<br><br>![Release plan rendered by Mermaid](../../docs/examples/versus/release-plan.mermaid.svg) |
 
-Run `just versus` to repeat the comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the timed runs:
+</details>
+
+<details>
+<summary>Developer portal map</summary>
+
+| Developer portal map · [Source](../../docs/examples/team-topics.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/team-topics.svg)<br><br>![Developer portal map rendered by elegant-mermaid](../../docs/examples/team-topics.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/team-topics.mermaid.svg)<br><br>![Developer portal map rendered by Mermaid](../../docs/examples/versus/team-topics.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Billing model</summary>
+
+| Billing model · [Source](../../docs/examples/billing-model.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/billing-model.svg)<br><br>![Billing model rendered by elegant-mermaid](../../docs/examples/billing-model.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/billing-model.mermaid.svg)<br><br>![Billing model rendered by Mermaid](../../docs/examples/versus/billing-model.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Release history</summary>
+
+| Release history · [Source](../../docs/examples/release-history.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/release-history.svg)<br><br>![Release history rendered by elegant-mermaid](../../docs/examples/release-history.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/release-history.mermaid.svg)<br><br>![Release history rendered by Mermaid](../../docs/examples/versus/release-history.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Support journey</summary>
+
+| Support journey · [Source](../../docs/examples/support-journey.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/support-journey.svg)<br><br>![Support journey rendered by elegant-mermaid](../../docs/examples/support-journey.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/support-journey.mermaid.svg)<br><br>![Support journey rendered by Mermaid](../../docs/examples/versus/support-journey.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Korean release timeline</summary>
+
+| Korean release timeline · [Source](../../docs/examples/ko-release.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/ko-release.svg)<br><br>![Korean release timeline rendered by elegant-mermaid](../../docs/examples/ko-release.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/ko-release.mermaid.svg)<br><br>![Korean release timeline rendered by Mermaid](../../docs/examples/versus/ko-release.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Documentation visits</summary>
+
+| Documentation visits · [Source](../../docs/examples/usage-share.mmd) |
+|:---|
+| [elegant-mermaid](../../docs/examples/usage-share.svg)<br><br>![Documentation visits rendered by elegant-mermaid](../../docs/examples/usage-share.svg) |
+| [Mermaid CLI 12.2.0](../../docs/examples/versus/usage-share.mermaid.svg)<br><br>![Documentation visits rendered by Mermaid](../../docs/examples/versus/usage-share.mermaid.svg) |
+
+</details>
+
+<details>
+<summary>Render times, SVG sizes and reproducibility</summary>
+
+The native `emd` binary and Mermaid CLI 12.2.0 rendered each source on linux/amd64 (Intel(R) Xeon(R) Gold 6138 CPU @ 2.00GHz; Linux 7.0.0-48-generic). Mermaid used Google Chrome 159.0.8154.107 and Node.js v26.13.1. Its times include the `npx` launcher and package resolution, not just browser rendering.
+
+Times are the median of 5 runs after 2 warm-ups with hyperfine 2.0.0 on this host. The repeat check compares two SVG files byte for byte. [Full measurements](../../docs/examples/versus/measurements.json) include the minimum and maximum times.
+
+[**CI pipeline**](../../docs/examples/ci-pipeline.mmd)
+
+- emd: 234.890 ms · 30219 bytes · identical files
+- Mermaid: 3833.117 ms · 201365 bytes · identical files
+
+[**Passkey sign-in**](../../docs/examples/auth-flow.mmd)
+
+- emd: 234.386 ms · 72987 bytes · identical files
+- Mermaid: 2713.059 ms · 194274 bytes · identical files
+
+[**Order lifecycle**](../../docs/examples/order-state.mmd)
+
+- emd: 213.563 ms · 34522 bytes · identical files
+- Mermaid: 3819.786 ms · 208916 bytes · identical files
+
+[**Store schema**](../../docs/examples/store-schema.mmd)
+
+- emd: 242.018 ms · 87547 bytes · identical files
+- Mermaid: 3637.744 ms · 226378 bytes · files differed
+
+[**Release plan**](../../docs/examples/release-plan.mmd)
+
+- emd: 253.994 ms · 124022 bytes · identical files
+- Mermaid: 2524.048 ms · 12784 bytes · identical files
+
+[**Developer portal map**](../../docs/examples/team-topics.mmd)
+
+- emd: 229.027 ms · 77106 bytes · identical files
+- Mermaid: 3092.848 ms · 39501 bytes · identical files
+
+[**Billing model**](../../docs/examples/billing-model.mmd)
+
+- emd: 243.237 ms · 68713 bytes · identical files
+- Mermaid: 3749.706 ms · 194343 bytes · files differed
+
+[**Release history**](../../docs/examples/release-history.mmd)
+
+- emd: 226.716 ms · 33606 bytes · identical files
+- Mermaid: 2869.274 ms · 10373 bytes · identical files
+
+[**Support journey**](../../docs/examples/support-journey.mmd)
+
+- emd: 251.731 ms · 94444 bytes · identical files
+- Mermaid: 2647.491 ms · 370463 bytes · identical files
+
+[**Korean release timeline**](../../docs/examples/ko-release.mmd)
+
+- emd: 227.657 ms · 42279 bytes · identical files
+- Mermaid: 2569.263 ms · 16172 bytes · identical files
+
+[**Documentation visits**](../../docs/examples/usage-share.mmd)
+
+- emd: 223.370 ms · 36520 bytes · identical files
+- Mermaid: 2811.407 ms · 4694 bytes · identical files
+
+Run `just versus` to refresh the [reference SVGs](../../docs/examples/versus) and measurements. It requires network access, Node.js, Chrome or Chromium, and Hyperfine. `just gen-check` uses the saved measurements and never runs the benchmark.
+
+The timed commands below use `OUTPUT` for the SVG file and `CONFIG` for the temporary browser configuration.
 
 ```sh
 hyperfine --warmup 2 --runs 5 -- \
@@ -781,7 +856,7 @@ hyperfine --warmup 2 --runs 5 -- \
   'npx -y @mermaid-js/mermaid-cli@12.2.0 -i docs/examples/ci-pipeline.mmd -o OUTPUT --puppeteerConfigFile CONFIG -b white'
 ```
 
-The comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.
+</details>
 
 <!-- comparison:end -->
 

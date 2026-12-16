@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,42 +76,51 @@ func comparisonMarkdown(report comparisonReport, examples []example) string {
 	}
 	var b strings.Builder
 	b.WriteString(comparisonStartMarker)
-	fmt.Fprintf(&b, "\n\nThe official Mermaid CLI %s and `emd` rendered the same sources on %s (%s; %s) with %s and Node.js %s. The reference outputs and measurements are in [`docs/examples/versus`](docs/examples/versus). Mermaid needs Node.js and Chromium at render time; `emd` needs its single native binary.\n\n", report.MermaidVersion, report.Platform, report.CPUModel, report.Kernel, report.ChromeVersion, report.NodeVersion)
-	b.WriteString("Mermaid times include the npx launcher and its package resolution check. They measure that command end to end, not an isolated browser render.\n\n")
-	fmt.Fprintf(&b, "Each time below is the median wall-clock time of %d renders after %d warm-up runs, measured with %s on one host. SVG sizes are bytes. Deterministic means two runs produced identical files. These measurements describe this host, not every machine.\n\n", report.MeasuredRuns, report.WarmupRuns, report.HyperfineVersion)
-	b.WriteString("| Example | emd median (ms) | Mermaid median (ms) | emd SVG bytes | Mermaid SVG bytes | emd deterministic | Mermaid deterministic |\n")
-	b.WriteString("|---|---:|---:|---:|---:|:---:|:---:|\n")
-	index := make(map[string]timingEntry, len(report.Examples))
-	for _, item := range report.Examples {
-		index[item.Slug] = item
+	b.WriteString("\n\nEach pair uses one source file. Open either SVG at full size, or use the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) for a side-by-side view.\n\n")
+	for i, item := range report.Examples {
+		if titles[item.Slug] == "" {
+			titles[item.Slug] = item.Slug
+		}
 		title := titles[item.Slug]
-		if title == "" {
-			title = item.Slug
+		if i != 0 {
+			fmt.Fprintf(&b, "<details>\n<summary>%s</summary>\n\n", html.EscapeString(title))
 		}
-		fmt.Fprintf(&b, "| %s | %.3f | %.3f | %d | %d | %s | %s |\n", title, item.Emd.MedianMS, item.Mermaid.MedianMS, item.Emd.SVGBytes, item.Mermaid.SVGBytes, yesNo(item.Emd.Deterministic), yesNo(item.Mermaid.Deterministic))
-	}
-	b.WriteString("\nThe [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) shows every example beside its Mermaid reference. Four pairs are below.\n")
-	for _, slug := range []string{"ci-pipeline", "auth-flow", "release-plan", "ko-release"} {
-		item, ok := index[slug]
-		if !ok {
-			continue
+		path := "docs/examples/" + item.Slug
+		ref := "docs/examples/versus/" + item.Slug + ".mermaid.svg"
+		fmt.Fprintf(&b, "| %s · [Source](%s.mmd) |\n|:---|\n", title, path)
+		fmt.Fprintf(&b, "| [elegant-mermaid](%s.svg)<br><br>![%s rendered by elegant-mermaid](%s.svg) |\n", path, title, path)
+		fmt.Fprintf(&b, "| [Mermaid CLI %s](%s)<br><br>![%s rendered by Mermaid](%s) |\n\n", report.MermaidVersion, ref, title, ref)
+		if i != 0 {
+			b.WriteString("</details>\n\n")
 		}
-		title := titles[slug]
-		fmt.Fprintf(&b, "\n### %s\n\n| elegant-mermaid | Mermaid |\n|---|---|\n| ![%s rendered by elegant-mermaid](docs/examples/%s.svg) | ![%s rendered by Mermaid](docs/examples/versus/%s.mermaid.svg) |\n", title, title, slug, title, item.Slug)
 	}
-	b.WriteString("\nRun `just versus` to repeat the comparison. It renders every example twice with each renderer, records the pinned Mermaid CLI version and host toolchain, and uses these commands for the timed runs:\n")
-	if len(report.Examples) > 0 {
-		first := report.Examples[0]
-		fmt.Fprintf(&b, "\n```sh\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\n```\n", report.WarmupRuns, report.MeasuredRuns, first.Emd.Command, report.WarmupRuns, report.MeasuredRuns, first.Mermaid.Command)
-	}
-	b.WriteString("\nThe comparison needs network access, Node.js, Chrome or Chromium, and Hyperfine. It is separate from `gen-check` and from the deterministic build.\n\n")
+	writeMeasurements(&b, report, titles)
 	b.WriteString(comparisonEndMarker)
 	return b.String()
 }
 
-func yesNo(value bool) string {
-	if value {
-		return "yes"
+func writeMeasurements(b *strings.Builder, report comparisonReport, titles map[string]string) {
+	b.WriteString("<details>\n<summary>Render times, SVG sizes and reproducibility</summary>\n\n")
+	fmt.Fprintf(b, "The native `emd` binary and Mermaid CLI %s rendered each source on %s (%s; %s). Mermaid used %s and Node.js %s. Its times include the `npx` launcher and package resolution, not just browser rendering.\n\n", report.MermaidVersion, report.Platform, report.CPUModel, report.Kernel, report.ChromeVersion, report.NodeVersion)
+	fmt.Fprintf(b, "Times are the median of %d runs after %d warm-ups with %s on this host. The repeat check compares two SVG files byte for byte. [Full measurements](docs/examples/versus/measurements.json) include the minimum and maximum times.\n", report.MeasuredRuns, report.WarmupRuns, report.HyperfineVersion)
+	for _, item := range report.Examples {
+		fmt.Fprintf(b, "\n[**%s**](docs/examples/%s.mmd)\n\n", titles[item.Slug], item.Slug)
+		writeTiming(b, "emd", item.Emd)
+		writeTiming(b, "Mermaid", item.Mermaid)
 	}
-	return "no"
+	b.WriteString("\nRun `just versus` to refresh the [reference SVGs](docs/examples/versus) and measurements. It requires network access, Node.js, Chrome or Chromium, and Hyperfine. `just gen-check` uses the saved measurements and never runs the benchmark.\n")
+	if len(report.Examples) > 0 {
+		b.WriteString("\nThe timed commands below use `OUTPUT` for the SVG file and `CONFIG` for the temporary browser configuration.\n")
+		first := report.Examples[0]
+		fmt.Fprintf(b, "\n```sh\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\nhyperfine --warmup %d --runs %d -- \\\n  '%s'\n```\n", report.WarmupRuns, report.MeasuredRuns, first.Emd.Command, report.WarmupRuns, report.MeasuredRuns, first.Mermaid.Command)
+	}
+	b.WriteString("\n</details>\n\n")
+}
+
+func writeTiming(b *strings.Builder, name string, timing rendererTiming) {
+	repeat := "files differed"
+	if timing.Deterministic {
+		repeat = "identical files"
+	}
+	fmt.Fprintf(b, "- %s: %.3f ms · %d bytes · %s\n", name, timing.MedianMS, timing.SVGBytes, repeat)
 }

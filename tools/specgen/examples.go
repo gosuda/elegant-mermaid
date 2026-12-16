@@ -40,22 +40,22 @@ func addExampleOutputs(root string, files []outFile) ([]outFile, error) {
 		return nil, fmt.Errorf("docs/examples/catalog.json: %w", err)
 	}
 	seen := make(map[string]struct{}, len(examples))
-	rendered := make(map[string][2][]byte, len(examples))
+	terminal := make(map[string][]byte, len(examples))
 	for _, item := range examples {
 		var err error
-		files, err = renderCatalogExample(root, item, seen, files, rendered)
+		files, err = renderCatalogExample(root, item, seen, files, terminal)
 		if err != nil {
 			return nil, err
 		}
 	}
-	files, err = replaceExamplesREADME(root, files, examples, rendered)
+	files, err = replaceExamplesREADME(root, files, examples, terminal)
 	if err != nil {
 		return nil, err
 	}
 	return replaceComparisonREADME(root, files, examples)
 }
 
-func renderCatalogExample(root string, item example, seen map[string]struct{}, files []outFile, rendered map[string][2][]byte) ([]outFile, error) {
+func renderCatalogExample(root string, item example, seen map[string]struct{}, files []outFile, terminal map[string][]byte) ([]outFile, error) {
 	if err := checkCatalogExample(item, seen); err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func renderCatalogExample(root string, item example, seen map[string]struct{}, f
 		outFile{path: "docs/examples/" + item.Slug + ".svg", content: svg},
 		outFile{path: "docs/examples/" + item.Slug + ".txt", content: text},
 	)
-	rendered[item.Slug] = [2][]byte{svg, text}
+	terminal[item.Slug] = text
 	return files, nil
 }
 
@@ -139,7 +139,7 @@ func renderExample(root, engine, source, format, svgText string) ([]byte, error)
 	return stdout.Bytes(), nil
 }
 
-func replaceExamplesREADME(root string, files []outFile, examples []example, rendered map[string][2][]byte) ([]outFile, error) {
+func replaceExamplesREADME(root string, files []outFile, examples []example, terminal map[string][]byte) ([]outFile, error) {
 	index := slices.IndexFunc(files, func(file outFile) bool { return file.path == "README.md" })
 	if index < 0 {
 		return files, nil
@@ -153,7 +153,7 @@ func replaceExamplesREADME(root string, files []outFile, examples []example, ren
 	if !start {
 		return files, nil
 	}
-	block, err := examplesMarkdown(root, examples, rendered)
+	block, err := examplesMarkdown(root, examples, terminal)
 	if err != nil {
 		return nil, err
 	}
@@ -161,22 +161,29 @@ func replaceExamplesREADME(root string, files []outFile, examples []example, ren
 	return files, nil
 }
 
-func examplesMarkdown(root string, examples []example, rendered map[string][2][]byte) (string, error) {
+func examplesMarkdown(root string, examples []example, terminal map[string][]byte) (string, error) {
 	var b strings.Builder
 	b.WriteString(examplesStartMarker)
-	b.WriteString("\n\nEach example shows its SVG image. The Mermaid source and the terminal text sit inside collapsible blocks. Open the [live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) to compare every example with the official Mermaid CLI, or change a diagram in the [playground](https://gosuda.github.io/elegant-mermaid/).\n")
-	for _, item := range examples {
+	b.WriteString("\n\n[Live gallery](https://gosuda.github.io/elegant-mermaid/gallery/) · [Playground](https://gosuda.github.io/elegant-mermaid/) · [Compare with Mermaid](#compared-with-mermaid)\n")
+	const featured = 2
+	for i, item := range examples {
+		if i == featured {
+			fmt.Fprintf(&b, "\n<details>\n<summary>Show %d more examples</summary>\n", len(examples)-featured)
+		}
 		source, err := os.ReadFile(filepath.Join(root, "docs", "examples", item.Slug+".mmd"))
 		if err != nil {
 			return "", err
 		}
-		output := rendered[item.Slug]
-		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n![%s](docs/examples/%s.svg)\n\n", item.Title, item.Description, item.Title, item.Slug)
-		b.WriteString("<details>\n<summary>Mermaid source</summary>\n\n```mermaid\n")
+		path := "docs/examples/" + item.Slug
+		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n![%s](%s.svg)\n\n", item.Title, item.Description, item.Title, path)
+		fmt.Fprintf(&b, "<details>\n<summary>Source and terminal output</summary>\n\n[Mermaid source](%s.mmd)\n\n```text\n", path)
 		b.Write(bytes.TrimSuffix(source, []byte("\n")))
-		b.WriteString("\n```\n\n</details>\n\n<details>\n<summary>Terminal output</summary>\n\n```text\n")
-		b.Write(bytes.TrimPrefix(output[1], []byte("\n")))
+		fmt.Fprintf(&b, "\n```\n\n[Terminal output](%s.txt)\n\n```text\n", path)
+		b.Write(bytes.TrimPrefix(terminal[item.Slug], []byte("\n")))
 		b.WriteString("```\n\n</details>\n")
+	}
+	if len(examples) > featured {
+		b.WriteString("\n</details>\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(examplesEndMarker)
