@@ -242,7 +242,16 @@ mod tests {
             .ok_or("title")?;
         assert_eq!(frame.w, child.canvas().w + title.w);
         assert_eq!(frame.h, child.canvas().h);
-        assert_eq!(title.x, frame.x + 1024);
+        let first_x = |s: &crate::scene::Scene| {
+            s.boxes()
+                .iter()
+                .find(|b| b.id == "A")
+                .map(|b| b.rect.x)
+                .ok_or("missing first child")
+        };
+        let first = first_x(&scene)?;
+        assert_eq!(first - frame.x, first_x(&child)? + title.w);
+        assert_eq!(first - (title.x + title.w), 4 * 64);
         Ok(())
     }
     #[test]
