@@ -123,6 +123,49 @@ fn step14_loop_and_reversed_cell_labels_fit() -> TestResult {
 }
 
 #[test]
+fn interleaved_returns_leave_two_planar_triangles_and_keep_authored_arrows() -> TestResult {
+    for back in ["D --> B\nC --> A\n", "D -->|to-b| B\nC -->|to-a| A\n"] {
+        let src = format!("flowchart TB\nA --> B\nB --> C\nC --> D\n{back}");
+        let mut graph = input(&src, Profile::Vector);
+        for direction in [Direction::Tb, Direction::Bt, Direction::Lr, Direction::Rl] {
+            graph.direction = direction;
+            let scene = layout::families::layout(&graph)?.0;
+            assert_eq!(scene.routes().len(), 5);
+            for (route, authored) in scene.routes().iter().zip(&graph.routes) {
+                assert_eq!(route.id, authored.id);
+                assert_eq!(route.from, authored.from);
+                assert_eq!(route.to, authored.to);
+                let edge = scene
+                    .items()
+                    .iter()
+                    .find(|g| g.role == scene::GroupRole::Edge && g.owner == route.id)
+                    .ok_or("missing visible edge")?;
+                assert!(edge.items.iter().any(|item| matches!(
+                    item,
+                    scene::Item::Polyline(p) if p.points == route.points
+                )));
+                let mut arrows = edge.items.iter().filter_map(|item| match item {
+                    scene::Item::MarkerRef(marker) => Some(marker.at),
+                    _ => None,
+                });
+                assert_eq!(
+                    arrows.next(),
+                    Some(*route.points.last().ok_or("empty edge")?)
+                );
+                assert_eq!(arrows.next(), None);
+            }
+            let metrics = scene::metrics::measure(&scene, 0)?;
+            assert!(metrics.hard_ok, "{direction:?}");
+            assert_eq!(
+                metrics.crossings, 0,
+                "{direction:?}: place returns on opposite sides"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn parallel_returns_stay_nested_across_directions() -> TestResult {
     for direction in [Direction::Tb, Direction::Bt, Direction::Lr, Direction::Rl] {
         let mut graph = input(

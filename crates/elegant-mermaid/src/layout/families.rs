@@ -3,6 +3,8 @@ use super::{
     layered::{LayoutError, pipeline},
 };
 use crate::scene::Scene;
+#[path = "flowchart_feedback.rs"]
+mod flowchart_feedback;
 
 pub struct Family {
     pub kind: &'static str,
@@ -246,6 +248,11 @@ fn check_limits(input: &Input) -> Result<(), crate::error::RenderError> {
 }
 
 fn flowchart(input: &Input) -> Result<(Scene, bool), LayoutError> {
+    let (scene, budget) = flowchart_family(input)?;
+    Ok(flowchart_feedback::improve(input, scene, budget))
+}
+
+fn flowchart_family(input: &Input) -> Result<(Scene, bool), LayoutError> {
     let edges = input
         .routes
         .iter()

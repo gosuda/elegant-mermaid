@@ -2,6 +2,8 @@ import Elegant.Model
 import Elegant.Layered.Pipeline
 import Elegant.Layered.LayeredAdmission
 import Elegant.Kinds.FlowchartIcons
+import Elegant.Kinds.FlowchartFeedback
+import Elegant.Layered.RouteOrientation
 
 set_option autoImplicit false
 /-! Flowchart model adapter. Box-owned labels provide node text; route-owned label records
@@ -37,11 +39,36 @@ def input (m : Model) : Layered.Input :=
     edges := m.routes.map edgeOptions
     labels := m.labels }
 
-def layout (m : Model) : Except LayoutFailure Layered.FamilyResult := do
+def family (m : Model) : Except LayoutFailure Layered.FamilyResult := do
   let result ← Layered.admit (input m) (Layered.layoutFamily (input m) m.options)
   let markers : List RouteMarkers := m.routes.map fun r =>
     ⟨r.id, sceneMarker r.markerStart, sceneMarker r.markerEnd⟩
   pure { result with scene := placeIcons m (result.scene.projectCellAttachments markers) }
+
+def restore (ids : Std.HashSet String) (s : Scene) : Scene :=
+  { s with
+    routes := s.routes.map (Layered.orientFeedbackRoute ids.contains)
+    items := restoreItems ids s.items }
+
+def choose (m : Model) (base : Layered.FamilyResult) : Layered.FamilyResult :=
+  if m.options.profile == .cell || m.options.thoroughness == 1 then base
+  else
+    let ids := feedbackIds m
+    if ids.isEmpty then base
+    else
+      let crossings := crossingCount base.scene
+      if crossings = 0 then base
+      else
+        match family (reverseModel ids m) with
+        | .error _ => base
+        | .ok alternative =>
+          let trial := restore ids alternative.scene
+          let best := if feedbackImproves base.scene trial crossings then
+            { alternative with scene := trial } else base
+          { best with budgetExhausted := base.budgetExhausted || alternative.budgetExhausted }
+
+def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
+  (family m).map (choose m)
 
 end Flowchart
 end Kinds

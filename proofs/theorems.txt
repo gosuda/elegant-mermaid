@@ -2690,6 +2690,8 @@ Elegant.Layered.layeredAdmissibleB_positive
 Elegant.Layered.layeredAdmissibleB_spec
 Elegant.Layered.admit_ok
 Elegant.Kinds.flowchart_layout_spec
+Elegant.Layered.orientFeedbackRoute_valid
+Elegant.Kinds.Flowchart.feedbackImproves_spec
 Elegant.Kinds.Class.noBlank_cons
 Elegant.Kinds.Class.noBlank_cons_newline
 Elegant.Kinds.Class.noBlank_noNewline
