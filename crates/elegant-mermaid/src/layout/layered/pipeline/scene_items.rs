@@ -1,6 +1,15 @@
 use super::*;
 use crate::geom::GeomError;
 use crate::math::vector::scene::{LabelText, label_items};
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+pub(crate) struct LabelSpan {
+    pub(crate) shapes: Range<usize>,
+    pub(crate) texts: Range<usize>,
+}
+
+pub(crate) type LabelSpans = BTreeMap<String, LabelSpan>;
 
 pub(super) fn assemble(
     dump: &Dump,
@@ -9,6 +18,7 @@ pub(super) fn assemble(
     lines: &[Vec<measure::StyledLine<'_>>],
     route_lines: &[Vec<measure::StyledLine<'_>>],
     edges: &[EdgeOptions<'_>],
+    spans: Option<&mut LabelSpans>,
 ) -> Result<Vec<Group>, GeomError> {
     let mut groups = Vec::new();
     let mut measured = input.labels.iter().zip(route_lines).peekable();
@@ -25,7 +35,7 @@ pub(super) fn assemble(
             None
         })
         .collect::<Vec<_>>();
-    append_edges(&mut groups, dump, &route_lines, edges)?;
+    append_edges(&mut groups, dump, &route_lines, edges, spans)?;
     append_boxes(&mut groups, dump, placed_titles, lines)?;
     groups.sort_by_key(|group| match group.role {
         GroupRole::Group => 0,
@@ -59,6 +69,7 @@ fn append_edges(
     dump: &Dump,
     route_lines: &[Option<&[measure::StyledLine<'_>]>],
     edges: &[EdgeOptions<'_>],
+    mut spans: Option<&mut LabelSpans>,
 ) -> Result<(), GeomError> {
     for (r, edge) in dump.routes.iter().zip(edges) {
         let mut shapes = Vec::new();
@@ -67,10 +78,19 @@ fn append_edges(
             if label.owner != r.id {
                 continue;
             }
-            let empty: Vec<measure::StyledLine<'_>> = Vec::new();
-            let lines = lines.unwrap_or(&empty);
-            let (label_shapes, label_texts) =
-                split_classes(label_items(label_text(label.rect, lines))?);
+            let lines = lines.unwrap_or_default();
+            let parts = label_items(label_text(label.rect, lines))?;
+            let split = !matches!(parts.as_slice(), [Item::Text(t)] if t.rect == label.rect);
+            let (label_shapes, label_texts) = split_classes(parts);
+            if split && let Some(index) = &mut spans {
+                index.insert(
+                    label.id.clone(),
+                    LabelSpan {
+                        shapes: shapes.len()..shapes.len() + label_shapes.len(),
+                        texts: texts.len()..texts.len() + label_texts.len(),
+                    },
+                );
+            }
             shapes.extend(label_shapes);
             texts.extend(label_texts);
         }

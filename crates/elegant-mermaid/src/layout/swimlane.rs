@@ -37,8 +37,9 @@ pub fn layout(input: &Input) -> Result<(Scene, bool), LayoutError> {
             })
         })
         .collect::<Result<Vec<_>, LayoutError>>()?;
-    let (scene, budget) = pipeline::layout_family(input, &edges)?;
-    let scene = pin_bands(input, scene)?;
+    let mut spans = pipeline::LabelSpans::new();
+    let (scene, budget) = pipeline::layout_with_spans(input, &edges, Some(&mut spans))?;
+    let scene = pin_bands(input, scene, &spans)?;
     Ok((scene, budget))
 }
 
@@ -286,7 +287,11 @@ fn lane_of<'a>(input: &'a Input, id: &'a str) -> Option<&'a str> {
     }
 }
 
-fn pin_bands(input: &Input, scene: Scene) -> Result<Scene, LayoutError> {
+fn pin_bands(
+    input: &Input,
+    scene: Scene,
+    spans: &pipeline::LabelSpans,
+) -> Result<Scene, LayoutError> {
     let axis = cross_axis(input.direction);
     let title = i64::from(constant(input.profile, "line_h")?);
     let clear = i64::from(constant(input.profile, "cluster_pad")?)
@@ -375,7 +380,7 @@ fn pin_bands(input: &Input, scene: Scene) -> Result<Scene, LayoutError> {
     if origin < 0 {
         apply_extra(&mut dump, &mut items, axis, -i64::from(origin))?;
     }
-    relocate_labels(&mut dump, &mut items, axis, labels.moving)?;
+    relocate_labels(&mut dump, &mut items, axis, labels.moving, spans)?;
     let mut canvas = scene.canvas();
     let extent = geometry_max(&dump, &items, axis)?;
     canvas = match axis {
@@ -660,6 +665,7 @@ fn relocate_labels(
     items: &mut [scene::Group],
     axis: Axis,
     offenders: Vec<usize>,
+    spans: &pipeline::LabelSpans,
 ) -> Result<(), LayoutError> {
     let gap = i64::from(constant(dump.options.profile, "slot")?);
     let strip = narrow(checked_add(geometry_max(dump, items, axis)?, gap)?)?;
@@ -674,17 +680,43 @@ fn relocate_labels(
         });
         label.rect = after;
     }
-    if moves.is_empty() {
-        return Ok(());
+    for change in moves {
+        let label = &dump.labels[change.index];
+        move_caption(items, spans, label, change.before)?;
     }
-    for group in items.iter_mut() {
+    Ok(())
+}
+
+fn move_caption(
+    items: &mut [scene::Group],
+    spans: &pipeline::LabelSpans,
+    label: &scene::SceneLabel,
+    before: Rect,
+) -> Result<(), LayoutError> {
+    let Some(group) = items.iter_mut().find(|g| g.owner == label.owner) else {
+        return Ok(());
+    };
+    let Some(span) = spans.get(&label.id) else {
         for item in &mut group.items {
             if let Item::Text(text) = item
-                && let Some(change) = moves.iter().find(|change| {
-                    group.owner == dump.labels[change.index].owner && text.rect == change.before
-                })
+                && text.rect == before
             {
-                text.rect = change.after;
+                text.rect = label.rect;
+                break;
+            }
+        }
+        return Ok(());
+    };
+    let start = group
+        .items
+        .partition_point(|item| !matches!(item, Item::Text(_)));
+    let texts = span.texts.clone().map(|i| start + i);
+    for axis in [Axis::X, Axis::Y] {
+        let delta = i64::from(axis.start(label.rect)) - i64::from(axis.start(before));
+        if delta != 0 {
+            let shift = Move::Constant { axis, delta };
+            for index in span.shapes.clone().chain(texts.clone()) {
+                shift.item(&mut group.items[index])?;
             }
         }
     }
@@ -721,6 +753,15 @@ fn vacant_label_strip(
     }
 }
 
+fn label_ink(item: &Item) -> bool {
+    match item {
+        Item::Text(_) => true,
+        Item::Polyline(line) => line.shape.style == scene::ShapeStyle::Rule,
+        Item::Rect(rect) => rect.shape.style == scene::ShapeStyle::Rule,
+        _ => false,
+    }
+}
+
 fn move_group(group: &mut scene::Group, pin: &Pin) -> Result<(), LayoutError> {
     let move_ = match group.role {
         GroupRole::Edge => {
@@ -747,6 +788,9 @@ fn move_group(group: &mut scene::Group, pin: &Pin) -> Result<(), LayoutError> {
         },
     };
     for item in &mut group.items {
+        if matches!(move_, Move::Route { .. }) && label_ink(item) {
+            continue;
+        }
         move_.item(item)?;
     }
     Ok(())
@@ -767,7 +811,9 @@ fn replace_frame(
         return Ok(());
     };
     for item in &mut group.items {
-        if let Item::Rect(shape) = item {
+        if let Item::Rect(shape) = item
+            && shape.shape.style == scene::ShapeStyle::Group
+        {
             axis.set_start(&mut shape.rect, narrow(band.start)?);
             axis.set_len(&mut shape.rect, narrow(band.thickness)?);
         }

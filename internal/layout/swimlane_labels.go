@@ -167,7 +167,9 @@ func (plan bandLabels) relocate(s *scene.Scene, axis laneAxis, gap int64) error 
 	if err != nil {
 		return err
 	}
-	moveMatchingTexts(s, moved)
+	for _, change := range moved {
+		moveCaption(s, change)
+	}
 	return nil
 }
 
@@ -215,18 +217,15 @@ func vacantLabelStrip(rect geom.Rect, axis laneAxis, strip int32, gap int64, mov
 	}
 }
 
-func moveMatchingTexts(s *scene.Scene, moved []labelRelocation) {
+func moveCaption(s *scene.Scene, change labelRelocation) {
 	for _, group := range s.Groups {
+		if group.Owner != change.owner {
+			continue
+		}
 		for _, item := range group.Items {
-			text, ok := item.(*scene.Text)
-			if !ok {
-				continue
-			}
-			for _, change := range moved {
-				if group.Owner == change.owner && text.Rect == change.before {
-					text.Rect = change.after
-					break
-				}
+			if text, ok := item.(*scene.Text); ok && text.Rect == change.before {
+				text.Rect = change.after
+				return
 			}
 		}
 	}

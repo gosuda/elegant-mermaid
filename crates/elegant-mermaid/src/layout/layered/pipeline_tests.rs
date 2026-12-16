@@ -452,7 +452,7 @@ fn family_wrap_target_beats_max_width_at_scene_and_dump_level() -> Result<(), La
         stroke: "",
         min_length: 2,
     }];
-    let (scene, _) = layout_unisolated(&input, &edges, &[])?;
+    let (scene, _) = layout_unisolated(&input, &edges, &[], None)?;
     let expected = ["alpha beta", "gamma delta", "epsilon zeta"];
     let scene_lines = scene
         .items()
@@ -521,7 +521,7 @@ fn cell_pipeline_parses_before_replacing_controls() -> Result<(), LayoutError> {
         stroke: "",
         min_length: 2,
     }];
-    let (scene, _) = layout_unisolated(&input, &edges, &[])?;
+    let (scene, _) = layout_unisolated(&input, &edges, &[], None)?;
     let node_text = scene
         .items()
         .iter()

@@ -312,6 +312,9 @@ func moveGroup(group *scene.Group, pin *lanePin) error {
 		move = routeMove(pin.axis, route)
 	}
 	for _, item := range group.Items {
+		if _, text := item.(*scene.Text); move.ends != nil && text {
+			continue
+		}
 		if err := move.primitive(item); err != nil {
 			return err
 		}
@@ -341,7 +344,7 @@ func replaceFrame(s *scene.Scene, band *laneBand, axis laneAxis) error {
 			continue
 		}
 		for _, item := range group.Items {
-			if frame, ok := item.(*scene.Rect); ok {
+			if frame, ok := item.(*scene.Rect); ok && frame.Style == "group" {
 				place(&frame.Rect)
 			}
 		}

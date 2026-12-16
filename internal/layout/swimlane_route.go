@@ -539,7 +539,8 @@ func (r *bandRouter) route(route *scene.Route, ends routeEnds, reserved []reserv
 			return err
 		}
 		if clear {
-			r.replace(route, points)
+			retargetEdgeItems(r.scene, route.ID, route.Points, points)
+			route.Points = points
 			return nil
 		}
 	}
@@ -608,27 +609,4 @@ func (r *bandRouter) clearSegments(points []geom.Point, grid *routeGrid) bool {
 		}
 	}
 	return true
-}
-
-func (r *bandRouter) replace(route *scene.Route, points []geom.Point) {
-	previous := route.Points
-	route.Points = slices.Clone(points)
-	for _, group := range r.scene.Groups {
-		if group.Role != scene.GroupRoleEdge || group.Owner != route.ID {
-			continue
-		}
-		for _, item := range group.Items {
-			switch shape := item.(type) {
-			case *scene.Polyline:
-				shape.Points = slices.Clone(points)
-			case *scene.MarkerRef:
-				switch shape.At {
-				case previous[0]:
-					shape.At = points[0]
-				case previous[len(previous)-1]:
-					shape.At = points[len(points)-1]
-				}
-			}
-		}
-	}
 }

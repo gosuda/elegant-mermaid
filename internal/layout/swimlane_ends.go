@@ -127,7 +127,9 @@ func retargetEdgeItems(s *scene.Scene, owner string, previous, points []geom.Poi
 func retargetEdgeItem(item scene.Primitive, previous, points []geom.Point) {
 	switch shape := item.(type) {
 	case *scene.Polyline:
-		shape.Points = slices.Clone(points)
+		if shape.Style == "edge" {
+			shape.Points = slices.Clone(points)
+		}
 	case *scene.MarkerRef:
 		retargetMarker(shape, previous, points)
 	}

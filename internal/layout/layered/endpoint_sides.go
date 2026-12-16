@@ -284,6 +284,9 @@ func updateEdgeGroup(group *scene.Group, points []geom.Point, edge EdgeOptions) 
 	for i, item := range group.Items {
 		switch primitive := item.(type) {
 		case *scene.Polyline:
+			if primitive.Style != "edge" {
+				continue
+			}
 			line := *primitive
 			line.Points = points
 			group.Items[i] = &line

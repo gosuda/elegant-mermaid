@@ -17,13 +17,14 @@ pub struct Fixed<'a> {
 pub fn layout(
     input: &Input,
     edges: &[EdgeOptions<'_>],
+    mut spans: Option<&mut pipeline::LabelSpans>,
 ) -> Result<Option<(Scene, bool)>, LayoutError> {
     let metadata = super::regions::Metadata::validate(input)?;
     let selected = select_isolated_groups(input, &metadata.parents);
     if selected.is_empty() {
         return Ok(None);
     }
-    let (children, child_budget) = layout_children(input, edges, &selected)?;
+    let (children, child_budget) = layout_children(input, edges, &selected, spans.as_deref_mut())?;
     let (parent, parent_edges) = parent_input(input, edges, &selected, &children)?;
     let fixed: Vec<_> = children
         .iter()
@@ -38,7 +39,7 @@ pub fn layout(
                 .unwrap_or_default(),
         })
         .collect();
-    let (scene, exhausted) = pipeline::layout_unisolated(&parent, &parent_edges, &fixed)?;
+    let (scene, exhausted) = pipeline::layout_unisolated(&parent, &parent_edges, &fixed, spans)?;
     drop(fixed);
     let scene = compose_children(input, scene, children)?;
     Ok(Some((scene, child_budget | exhausted)))
@@ -48,12 +49,14 @@ fn layout_children(
     input: &Input,
     edges: &[EdgeOptions<'_>],
     selected: &[(&crate::layout::input::Group, Vec<String>)],
+    mut spans: Option<&mut pipeline::LabelSpans>,
 ) -> Result<(Vec<(String, Scene)>, bool), LayoutError> {
     let mut children = Vec::new();
     let mut budget = false;
     for (group, ids) in selected {
         let (child, child_edges) = child_input(input, edges, group, ids)?;
-        let (scene, exhausted) = pipeline::layout_family(&child, &child_edges)?;
+        let (scene, exhausted) =
+            pipeline::layout_with_spans(&child, &child_edges, spans.as_deref_mut())?;
         budget |= exhausted;
         let scene = without_margin(scene, pipeline::margin(input))?;
         let scene = strip_isolated_region_root(scene, &group.id);

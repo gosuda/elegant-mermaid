@@ -112,7 +112,9 @@ def rerouteItems (edge : Layered.EdgeOptions) (points : List Point) (items : Lis
   let (_, out) ← items.foldlM
     (fun (acc : Nat × List Primitive) item =>
       match item with
-      | .polyline _ corner paint => pure (acc.1, acc.2 ++ [.polyline points corner paint])
+      | .polyline path corner paint =>
+        let line := if paint.style == "edge" then points else path
+        pure (acc.1, acc.2 ++ [.polyline line corner paint])
       | .markerRef name _ _ =>
         match markerEnds edge points acc.1 with
         | some (a, b) => pure (acc.1 + 1, acc.2 ++ [.markerRef name b (sideAxis a b)])

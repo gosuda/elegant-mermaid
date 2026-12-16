@@ -14,8 +14,7 @@ clearances (cluster padding plus routing gutter) and the content extent of its b
 routes with both ends in the lane, all read from the unpinned layout. Root nodes share one band
 after the last lane, without title band or outer clearance. Every box, label, route point and
 display-list primitive moves by its band's shift; a route between two lanes moves each endpoint
-with its own lane (`Move.ends`), and a primitive coordinate equal to the route's first or last
-point follows it. The frames are then stretched to their bands, the origin is restored, labels
+with its own lane (`Move.ends`), and only the wire and its markers follow the individual endpoints. The frames are then stretched to their bands, the origin is restored, labels
 that now meet a foreign frame or an unrelated node move to a strip past the geometry, and the
 canvas grows along the cross axis. Mirrors `pinBands` of the Go swimlane layout. -/
 
@@ -258,6 +257,11 @@ def buildPin (axis : Axis) (bands : List Band) (s : Scene) : Pin :=
           axis.point last⟩
       | _, _ => none }
 
+def labelInk : Primitive → Bool
+  | .text _ => true
+  | .rect _ paint | .polyline _ _ paint => paint.style == "rule"
+  | _ => false
+
 def moveGroup (pin : Pin) (g : Group) : Except LayoutError Group := do
   let move := match g.role with
     | .edge =>
@@ -265,14 +269,26 @@ def moveGroup (pin : Pin) (g : Group) : Except LayoutError Group := do
       | some d => routeMove d
       | none => Move.constant 0
     | _ => Move.constant (pin.boxDelta g.owner)
-  pure { g with items := ← g.items.mapM (move.primitive pin.axis) }
+  let label := Move.constant (pin.labelDelta g.owner)
+  let items ← g.items.mapM fun item =>
+    (if labelInk item then label else move).primitive pin.axis item
+  pure { g with items := items }
+
+theorem labelInk_rule (r : Rect) (points : List Point) (corner : Int) (p : Paint)
+    (h : p.style = "rule") :
+    labelInk (.rect r p) = true ∧ labelInk (.polyline points corner p) = true := by
+  simp [labelInk, h]
 
 def placeRect (axis : Axis) (start thickness : Int) (r : Rect) : Rect :=
   axis.withLength (axis.withStart r start) thickness
 
 def placeItem (place : Rect → Rect) : Primitive → Primitive
-  | .rect r p => .rect (place r) p
+  | .rect r p => .rect (if p.style == "group" then place r else r) p
   | item => item
+
+theorem placeItem_preserves_rule (place : Rect → Rect) (r : Rect) (p : Paint)
+    (h : p.style = "rule") : placeItem place (.rect r p) = .rect r p := by
+  simp [placeItem, h]
 
 def replaceFrame (axis : Axis) (band : Band) (s : Scene) : Except LayoutError Scene :=
   match s.boxes.findIdx? (fun b => b.id == band.id) with
@@ -948,12 +964,22 @@ theorem findRoute_clear {axis : Axis} {ends : RouteEnds} {obs : List Obstacle}
         · exact ih h
 
 def replaceRouteItem (old points : List Point) : Primitive → Primitive
-  | .polyline _ corner paint => .polyline points corner paint
-  | .markerRef name pt axis =>
-    if some pt = old.head? then .markerRef name (points.headD pt) axis
-    else if some pt = old.getLast? then .markerRef name (points.getLast?.getD pt) axis
-    else .markerRef name pt axis
+  | .polyline path corner paint =>
+    .polyline (if paint.style == "edge" then points else path) corner paint
+  | .markerRef name pt ax =>
+    if some pt = old.head? then
+      let a := points.headD pt
+      .markerRef name a (PipelineImpl.markerAxis (points.getD 1 a) a)
+    else if some pt = old.getLast? then
+      let b := points.getLast?.getD pt
+      .markerRef name b (PipelineImpl.markerAxis (points.getD (points.length - 2) b) b)
+    else .markerRef name pt ax
   | item => item
+
+theorem replaceRouteItem_preserves_rule (old points path : List Point) (corner : Int)
+    (paint : Paint) (h : paint.style = "rule") :
+    replaceRouteItem old points (.polyline path corner paint) = .polyline path corner paint := by
+  simp [replaceRouteItem, h]
 
 /-- The band ends of a route the router rebuilds, or `none` for a route it keeps. -/
 def routePlan (axis : Axis) (sp : Spacing) (bands : List Band) (pin : Pin) (s : Scene)

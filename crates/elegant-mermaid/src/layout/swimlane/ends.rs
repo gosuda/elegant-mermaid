@@ -89,21 +89,26 @@ pub(super) fn attach_lane_ends(
         if points == dump.routes[index].points {
             continue;
         }
-        let owner = dump.routes[index].id.clone();
-        let previous = std::mem::replace(&mut dump.routes[index].points, points);
-        retarget(items, &owner, &previous, &dump.routes[index].points);
+        let route = &mut dump.routes[index];
+        retarget(items, &route.id, &route.points, &points);
+        route.points = points;
     }
     Ok(())
 }
 
-fn retarget(items: &mut [scene::Group], owner: &str, previous: &[Point], points: &[Point]) {
+pub(super) fn retarget(
+    items: &mut [scene::Group],
+    owner: &str,
+    previous: &[Point],
+    points: &[Point],
+) {
     for group in items.iter_mut() {
         if group.role != GroupRole::Edge || group.owner != owner {
             continue;
         }
         for item in &mut group.items {
             match item {
-                Item::Polyline(line) => {
+                Item::Polyline(line) if line.shape.style == scene::ShapeStyle::Edge => {
                     line.points.clear();
                     line.points.extend_from_slice(points);
                 }
