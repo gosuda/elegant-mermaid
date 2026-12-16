@@ -283,6 +283,8 @@ Elegant.Layered.LaneBands.relocateLabels_canvas
 Elegant.Layered.LaneBands.growCanvas_covers
 Elegant.Layered.LaneBands.replaceFrame_places_lane
 Elegant.Layered.LaneBands.pinBands_canvas_grows
+Elegant.Kinds.Swimlane.nearCaptions_valid
+Elegant.Kinds.Swimlane.finishCaptions_valid
 Elegant.Kinds.Swimlane.layout_dump
 Elegant.Kinds.Swimlane.layout_no_lanes
 Elegant.Kinds.Agentflow.shapeScene_layoutDump

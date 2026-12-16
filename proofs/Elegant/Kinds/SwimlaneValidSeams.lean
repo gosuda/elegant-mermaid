@@ -518,7 +518,7 @@ theorem swimlane_valid
   have hfinal : HardConstraints pinned.layoutDump :=
     ⟨hC1, hC2, hC3, hC4, hC5, hC6, hC7, hC8a, hC8b⟩
   rw [hdump]
-  exact hfinal
+  exact Swimlane.finishCaptions_valid m pinned hfinal
 
 end Kinds
 end Elegant

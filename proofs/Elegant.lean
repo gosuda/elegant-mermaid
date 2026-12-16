@@ -70,6 +70,7 @@ import Elegant.Kinds.Er
 import Elegant.Kinds.C4
 import Elegant.Kinds.Usecase
 import Elegant.Kinds.Agentflow
+import Elegant.Kinds.SwimlaneProximity
 import Elegant.Kinds.Swimlane
 import Elegant.Sequence
 import Elegant.SequenceFacts

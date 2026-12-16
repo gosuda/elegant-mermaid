@@ -14,6 +14,7 @@ use crate::model::swimlane::Model;
 use crate::scene::{self, BoxRole, DumpOptions, GroupRole, Item, PathCommand, Profile, Scene};
 
 mod ends;
+mod proximity;
 mod routing;
 
 /// Builds the layered-family input for a swimlane model.
@@ -394,6 +395,7 @@ fn pin_bands(
         },
     };
     ends::attach_lane_ends(&mut dump, &mut items, axis, &frames)?;
+    proximity::improve_labels(&mut dump, &mut items, canvas, spans)?;
     Ok(Scene::new(canvas, dump, items))
 }
 
