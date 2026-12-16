@@ -380,7 +380,91 @@ impl LabelRails<'_> {
             }
             x[v] = narrow(shifted)?;
         }
+        self.reach_outside_gutter(layers, x)
+    }
+    fn reach_outside_gutter(
+        &self,
+        layers: &[Vec<usize>],
+        x: &mut [i32],
+    ) -> Result<(), LayoutError> {
+        let p = self.source;
+        if self.input.profile != Profile::Vector
+            || p.params.port_gap <= 0
+            || p.nodes.iter().any(|n| n.edge < -1)
+            || self.semantic.edges.iter().any(|e| e.tail == e.head)
+        {
+            return Ok(());
+        }
+        let right = p
+            .nodes
+            .iter()
+            .zip(x.iter())
+            .filter(|(n, _)| !n.dummy)
+            .map(|(n, &at)| i64::from(at) + i64::from(n.node.w - n.node.w / 2))
+            .max()
+            .unwrap_or(0);
+        for layer in layers {
+            let &[v] = layer.as_slice() else {
+                continue;
+            };
+            if let Some(dx) = self.junction_offset(v, x, right)? {
+                x[v] = narrow(add(i64::from(x[v]), dx)?)?;
+            }
+        }
         Ok(())
+    }
+
+    fn junction_offset(&self, v: usize, x: &[i32], right: i64) -> Result<Option<i64>, LayoutError> {
+        let p = self.source;
+        let node = &p.nodes[v];
+        if node.dummy || node.node.h <= 0 || centered(self.input, node) {
+            return Ok(None);
+        }
+        let edges = match (
+            p.r#in.get(v).map(Vec::as_slice),
+            p.out.get(v).map(Vec::as_slice),
+        ) {
+            (Some([]), Some(es)) | (Some(es), Some([])) if es.len() >= 2 => es,
+            _ => return Ok(None),
+        };
+        let w = i64::from(node.node.w);
+        let left = i64::from(x[v]) - w / 2;
+        let inset = (w / 8).max(1);
+        let (lo, hi) = (left + inset, left + w - inset);
+        let k = i64::try_from(edges.len()).map_err(|_| LayoutError::Overflow)?;
+        let previous = left + (k - 1).checked_mul(w).ok_or(LayoutError::Overflow)? / (k + 1);
+        if hi - previous < i64::from(p.params.port_gap) {
+            return Ok(None);
+        }
+        let dx = self.outside_gutter(v, x, edges, lo..=hi);
+        Ok(dx.filter(|&d| d <= w - w / 2 && left + w + d <= right))
+    }
+
+    fn outside_gutter(
+        &self,
+        v: usize,
+        x: &[i32],
+        edges: &[usize],
+        span: std::ops::RangeInclusive<i64>,
+    ) -> Option<i64> {
+        let mut dx = None;
+        for &i in edges {
+            let e = self.source.edges[i];
+            let u = if e.tail == v { e.head } else { e.tail };
+            let next = &self.source.nodes[u];
+            if !next.label || self.semantic.edges.get(e.original)?.reversed {
+                return None;
+            }
+            let anchor = i64::from(x[u]) - i64::from(next.node.w) / 2;
+            if anchor < *span.start() {
+                continue;
+            }
+            if anchor <= *span.end() || dx.is_some() {
+                return None;
+            }
+            dx = Some(anchor - *span.end());
+        }
+        dx
     }
 }
 pub fn cross_coords(p: &Proper, layers: &[Vec<usize>]) -> Result<Vec<i32>, LayoutError> {

@@ -2865,4 +2865,6 @@ Elegant.layered_valid_of_nonstate_members
 Elegant.layered_valid_nonstate
 Elegant.Layered.CoordsImpl.biasRails_adjacent
 Elegant.Layered.CoordsImpl.biasRails_border
+Elegant.Layered.CoordsImpl.biasRails_ge
+Elegant.Layered.CoordsImpl.fitJunction_bounds
 Elegant.Layered.border_chain_straight
