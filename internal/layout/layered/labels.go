@@ -169,7 +169,7 @@ func shiftTrailingLabels(p *Proper, layers [][]int32, x []int32) error {
 		}
 		x[v] = checked
 	}
-	return reachOutsideGutter(p, layers, x)
+	return nil
 }
 
 func trailingLabelTarget(p *Proper, n *ProperNode, v int32, x []int32, half int64) (int64, error) {
