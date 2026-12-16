@@ -220,28 +220,6 @@ func lowerMathGroup(group *scene.Group, lines [][]measure.StyledLine) error {
 	return nil
 }
 
-func measuredMathLines(g *Graph, in Input, lines [][]measure.StyledLine) (map[string][]measure.StyledLine, map[string][]measure.StyledLine) {
-	boxes := make(map[string][]measure.StyledLine, len(in.Boxes))
-	labels := make(map[string][]measure.StyledLine, len(in.Labels))
-	for i, box := range in.Boxes {
-		boxes[box.ID] = lines[i]
-	}
-	for _, edge := range g.Edges {
-		if edge.Label == nil {
-			continue
-		}
-		for _, label := range edge.Label.Items {
-			labels[label.ID] = label.Lines
-		}
-	}
-	for _, label := range in.Labels {
-		if lines, ok := boxes[label.Owner]; ok {
-			labels[label.ID] = lines
-		}
-	}
-	return boxes, labels
-}
-
 func hasGroupMath(lines [][]measure.StyledLine) bool {
 	for _, line := range lines {
 		if hasMeasuredMath(line) {

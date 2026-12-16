@@ -47,12 +47,13 @@ type Options struct {
 	IgnoredDirections *[]string
 	PlaceLabels       func(*scene.Scene) error
 	capturePacking    *packingReservations
+	measured          *measuredText
 }
-type scenePreparation struct {
-	layout    Layout
-	labelRuns map[string][][]scene.Run
-	boxRuns   map[string][][]scene.Run
+type measuredText struct {
+	boxes  map[string][]measure.StyledLine
+	labels map[string][]measure.StyledLine
 }
+
 type packingReservations struct {
 	loops  []Box
 	labels []LabelReservation
@@ -75,6 +76,13 @@ func LayoutFamily(in Input, opts Options) (scene.Scene, error) {
 	if err := validateAttachments(in); err != nil {
 		return s, err
 	}
+	outermost := opts.measured == nil
+	if outermost {
+		opts.measured = &measuredText{
+			boxes:  make(map[string][]measure.StyledLine, len(in.Boxes)),
+			labels: make(map[string][]measure.StyledLine, len(in.Labels)),
+		}
+	}
 	child := opts
 	child.PlaceLabels = nil
 	prepared, err := prepareSubgraphs(in, child)
@@ -85,18 +93,15 @@ func LayoutFamily(in Input, opts Options) (scene.Scene, error) {
 	if err != nil {
 		return s, err
 	}
+	opts.measured.collect(g, prepared, lines)
 	part, err := layoutComponents(g, int(opts.Scene.Thoroughness))
 	if err != nil {
 		return s, err
 	}
 	opts.recordLayout(part)
-	s, err = layoutScene(in, opts, scenePreparation{
-		layout:    part,
-		boxRuns:   measuredBoxRuns(prepared, lines),
-		labelRuns: measuredLabelRuns(g, prepared, lines),
-	})
-	if err == nil {
-		err = lowerVectorMath(&s, g, prepared, lines)
+	s, err = layoutScene(in, opts, part)
+	if err == nil && outermost && s.Options.Profile == scene.ProfileVector {
+		err = lowerMeasuredMath(&s, opts.measured.boxes, opts.measured.labels)
 	}
 	return s, err
 }
@@ -110,33 +115,24 @@ func (opts Options) recordLayout(part Layout) {
 	}
 }
 
-func lowerVectorMath(s *scene.Scene, g *Graph, in Input, lines [][]measure.StyledLine) error {
-	if s.Options.Profile != scene.ProfileVector {
-		return nil
-	}
-	boxes, labels := measuredMathLines(g, in, lines)
-	return lowerMeasuredMath(s, boxes, labels)
-}
-
-func layoutScene(in Input, opts Options, prepared scenePreparation) (scene.Scene, error) {
+func layoutScene(in Input, opts Options, part Layout) (scene.Scene, error) {
 	o := opts.Scene
 	s := scene.Scene{Dump: scene.Dump{Kind: in.Kind, Options: o}}
 	s.Boxes = slices.Clone(in.Boxes)
 	s.Routes = slices.Clone(in.Routes)
 	s.Labels = slices.Clone(in.Labels)
-	applyLayout(&s, prepared.layout)
+	applyLayout(&s, part)
 	orientScene(&s)
 	margin := canvasMargin(o.Profile, in.Kind)
 	if err := addMargin(&s, margin); err != nil {
 		return s, err
 	}
-	lines := prepared.boxRuns
-	fillLabelLines(&s, prepared.labelRuns)
-	titles, err := sceneTitles(prepared.layout, o, margin)
+	fillLabelLines(&s, opts.measured.labels)
+	titles, err := sceneTitles(part, o, margin)
 	if err != nil {
 		return s, err
 	}
-	assembleScene(&s, lines, in.Edges, titles, prepared.labelRuns)
+	assembleScene(&s, opts.measured, in.Edges, titles)
 	if opts.PlaceLabels != nil {
 		err = opts.PlaceLabels(&s)
 	}
@@ -515,76 +511,31 @@ func addMargin(s *scene.Scene, margin int32) error {
 	return nil
 }
 
-func measuredBoxRuns(in Input, lines [][]measure.StyledLine) map[string][][]scene.Run {
-	runs := make(map[string][][]scene.Run, len(in.Boxes))
+func (store *measuredText) collect(g *Graph, in Input, boxLines [][]measure.StyledLine) {
 	for i, box := range in.Boxes {
-		runs[box.ID] = textRuns(lines[i])
+		store.boxes[box.ID] = boxLines[i]
 	}
-	for _, fixed := range in.Fixed {
-		for _, group := range fixed.Scene.Groups {
-			if group.Role != scene.GroupRoleNode && group.Role != scene.GroupRoleGroup {
-				continue
-			}
-			for _, item := range group.Items {
-				if text, ok := item.(*scene.Text); ok {
-					runs[group.Owner] = text.Lines
-					break
-				}
-			}
-		}
-	}
-	return runs
-}
-
-func measuredLabelRuns(g *Graph, in Input, lines [][]measure.StyledLine) map[string][][]scene.Run {
-	runs := make(map[string][][]scene.Run, len(in.Labels))
 	for _, edge := range g.Edges {
 		if edge.Label != nil {
 			for _, item := range edge.Label.Items {
-				runs[item.ID] = textRuns(item.Lines)
+				store.labels[item.ID] = item.Lines
 			}
 		}
 	}
 	for _, label := range in.Labels {
-		for i, box := range in.Boxes {
-			if label.Owner == box.ID {
-				runs[label.ID] = textRuns(lines[i])
-			}
-		}
-	}
-	for _, fixed := range in.Fixed {
-		appendFixedLabelRuns(runs, fixed.Scene)
-	}
-	return runs
-}
-
-func appendFixedLabelRuns(runs map[string][][]scene.Run, s scene.Scene) {
-	for _, group := range s.Groups {
-		var labels []scene.Label
-		for _, label := range s.Labels {
-			if label.Owner == group.Owner {
-				labels = append(labels, label)
-			}
-		}
-		index := 0
-		for _, item := range group.Items {
-			text, ok := item.(*scene.Text)
-			if !ok || index >= len(labels) {
-				continue
-			}
-			runs[labels[index].ID] = text.Lines
-			index++
+		if lines, ok := store.boxes[label.Owner]; ok {
+			store.labels[label.ID] = lines
 		}
 	}
 }
 
-func fillLabelLines(s *scene.Scene, runs map[string][][]scene.Run) {
+func fillLabelLines(s *scene.Scene, runs map[string][]measure.StyledLine) {
 	for i := range s.Labels {
 		lines := runs[s.Labels[i].ID]
 		s.Labels[i].Lines = make([]string, 0, len(lines))
 		for _, line := range lines {
 			var text strings.Builder
-			for _, run := range line {
+			for _, run := range line.Runs {
 				text.WriteString(run.Text)
 			}
 			s.Labels[i].Lines = append(s.Labels[i].Lines, text.String())
@@ -592,10 +543,10 @@ func fillLabelLines(s *scene.Scene, runs map[string][][]scene.Run) {
 	}
 }
 
-func assembleScene(s *scene.Scene, lines map[string][][]scene.Run, edges []EdgeOptions, titles []Box, labelRuns map[string][][]scene.Run) {
+func assembleScene(s *scene.Scene, measured *measuredText, edges []EdgeOptions, titles []Box) {
 	for _, b := range s.Boxes {
 		if b.Role == scene.RoleGroup {
-			s.Groups = append(s.Groups, clusterGroup(s, b, lines[b.ID], titles))
+			s.Groups = append(s.Groups, clusterGroup(s, b, textRuns(measured.boxes[b.ID]), titles))
 		}
 	}
 	for i, r := range s.Routes {
@@ -606,14 +557,14 @@ func assembleScene(s *scene.Scene, lines map[string][][]scene.Run, edges []EdgeO
 		group := &scene.Group{Role: scene.GroupRoleEdge, Owner: r.ID, Items: edgeItems(r, options, s.Options.Profile)}
 		for _, l := range s.Labels {
 			if l.Owner == r.ID {
-				group.Items = append(group.Items, labelPrimitive(l, labelRuns[l.ID]))
+				group.Items = append(group.Items, labelPrimitive(l, textRuns(measured.labels[l.ID])))
 			}
 		}
 		s.Groups = append(s.Groups, group)
 	}
 	for _, b := range s.Boxes {
 		if b.Role == scene.RoleNode {
-			s.Groups = append(s.Groups, boxGroup(b, lines[b.ID], s.Options.Profile))
+			s.Groups = append(s.Groups, boxGroup(b, textRuns(measured.boxes[b.ID]), s.Options.Profile))
 		}
 	}
 }

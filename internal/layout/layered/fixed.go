@@ -48,7 +48,7 @@ func frameSubgraph(in Input, id string, contents fixedContents, o scene.Options)
 	if err := shiftScene(&s, int64(pad), int64(titleSize.H)+int64(pad)); err != nil {
 		return FixedGroup{}, err
 	}
-	title := geom.Rect{X: (w - titleSize.W) / 2, Y: pad, W: titleSize.W, H: titleSize.H}
+	title := geom.Rect{X: (w - titleSize.W) / 2, Y: pad - pad/4, W: titleSize.W, H: titleSize.H}
 	s.Canvas = geom.Size{W: w, H: h}
 	s.Options.Direction = o.Direction
 	title = orientRect(title, o.Direction, h)

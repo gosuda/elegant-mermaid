@@ -227,14 +227,8 @@ fn expand_fixed<'a>(
             continue;
         };
         let frame = transform.rect(part.boxes[index])?;
-        let title = part
-            .titles
-            .iter()
-            .find(|(node, _)| *node == index)
-            .ok_or(LayoutError::Domain)?
-            .1;
         let offset =
-            super::isolate::content_offset(frame, transform.rect(title)?, fixed.direction, pad)?;
+            super::isolate::content_offset(frame, fixed.scene.canvas(), fixed.direction, pad)?;
         let child_transform = Transform {
             direction: Direction::Tb,
             offset,
