@@ -21,6 +21,7 @@ pub mod lanes;
 pub mod layered;
 pub mod mindmap;
 pub mod modeldump;
+mod outline_ports;
 pub mod packet;
 pub mod pie;
 pub mod quadrant;

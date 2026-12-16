@@ -23,6 +23,8 @@ func layoutState(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	if err != nil {
 		return s, ds, err
 	}
-	err = paintState(in, &s)
-	return s, ds, err
+	if err := paintState(in, &s); err != nil {
+		return s, ds, err
+	}
+	return s, ds, outlinePorts(in, &s)
 }

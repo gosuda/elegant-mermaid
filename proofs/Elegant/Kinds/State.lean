@@ -1,4 +1,5 @@
 import Elegant.Kinds.Common
+import Elegant.Kinds.OutlinePorts
 import Elegant.Layered.LayeredAdmission
 import Elegant.Layered.StatePipeline
 import Elegant.Kinds.StateRegions
@@ -145,7 +146,7 @@ def decorateGroup (m : Model) (s : Scene) (group : Group) : Except LayoutError G
 def decorate (m : Model) (s : Scene) : Except LayoutError Scene :=
   match s.items.mapM (decorateGroup m s) with
   | .error e => .error e
-  | .ok items => .ok { s with items := items }
+  | .ok items => .ok { s with items := OutlinePorts.project m s items }
 
 def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
   match Layered.admit (input m (sizes m))

@@ -362,6 +362,7 @@ fn draw_shapes(input: &Input, scene: scene::Scene) -> Result<scene::Scene, Layou
         group.items = outline(&shape, bounds, input.profile)?;
         group.items.extend(text.into_iter().map(scene::Item::Text));
     }
+    crate::layout::outline_ports::apply(input, &scene, &mut groups)?;
     Ok(scene::Scene::new(scene.canvas(), dump, groups))
 }
 fn position_caption(

@@ -241,5 +241,8 @@ func layoutUsecase(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	if err != nil {
 		return s, ds, err
 	}
-	return s, ds, usecaseDrawShapes(in, &s)
+	if err := usecaseDrawShapes(in, &s); err != nil {
+		return s, ds, err
+	}
+	return s, ds, outlinePorts(in, &s)
 }

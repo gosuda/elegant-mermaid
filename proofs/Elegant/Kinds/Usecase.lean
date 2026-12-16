@@ -1,4 +1,5 @@
 import Elegant.Kinds.Common
+import Elegant.Kinds.OutlinePorts
 import Elegant.Layered.ExactPipeline
 import Elegant.Layered.LayeredAdmission
 
@@ -247,7 +248,7 @@ def drawStep (m : Model) (s : Scene) (acc : List Group × List SceneLabel) (grou
 
 def drawShapes (m : Model) (s : Scene) : Except LayoutError Scene := do
   let result ← s.items.foldlM (drawStep m s) ([], s.labels)
-  pure { s with items := result.1, labels := result.2 }
+  pure { s with items := OutlinePorts.project m s result.1, labels := result.2 }
 
  /-- Adapter entry: the family run (and the draw post-pass) execute only when the
  user-approved admission guard `Layered.layeredAdmissibleB` holds on the built
