@@ -43,6 +43,7 @@ import Elegant.Text.Place
 import Elegant.Text.Render
 import Elegant.Layered.Pipeline
 import Elegant.Layered.RouteTransport
+import Elegant.Layered.RouteOrientation
 import Elegant.Layered.Reachability
 import Elegant.Layered.FramePorts
 import Elegant.Layered.LaneMetadata
@@ -59,6 +60,7 @@ import Elegant.Layered.PipelineFacts
 import Elegant.Layered.SceneBounds
 import Elegant.Layered.StraightenFacts
 import Elegant.Layered.LaneBands
+import Elegant.Kinds.FlowchartFeedback
 import Elegant.Kinds.Flowchart
 import Elegant.Kinds.Class
 import Elegant.Kinds.ClassFacts
@@ -68,6 +70,7 @@ import Elegant.Kinds.Er
 import Elegant.Kinds.C4
 import Elegant.Kinds.Usecase
 import Elegant.Kinds.Agentflow
+import Elegant.Kinds.SwimlaneProximity
 import Elegant.Kinds.Swimlane
 import Elegant.Sequence
 import Elegant.SequenceFacts

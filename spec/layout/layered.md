@@ -234,6 +234,7 @@ This file defines the layered layout family: its conventions, its pipeline phase
 
 - layered-65: At the limits of 2000 nodes and 5000 edges, the phases MUST stay within these bounds. [just proofs]
     Ranking runs at most `pivot_factor * nodes` pivots. Ordering runs at most `sweep_max` sweeps of `O(edges * log nodes)`. Coordinates and routing are linear in nodes plus dummy nodes. The portfolio multiplies the total by `thoroughness`, at most `portfolio_max`.
+    A vector flowchart with feedback can run the family at most twice, with the same per-component fuel on both runs (layered-76). The adapter scores at most two complete scenes. Checking crossings compares segments from distinct routes.
 - layered-66: Every iterative phase MUST take a `fuel` argument, decrement it each iteration, and return its current state at zero as a normal return, never an error. [just lean-parity]
     Go, Rust, and Lean stop at the same iteration. Where a rule emits `layout/budget-exhausted` (info) on a cap, the Lean function returns the same diagnostic in its result, and `geomcheck layout` writes it to stderr as Go and Rust do. `lean-parity` compares stdout and the exit status only, so it does not compare the diagnostic.
 - layered-67: The network simplex fuel MUST be `pivot_factor * nodes`, with `pivot_factor` = 50. [just lean-parity]
@@ -260,6 +261,9 @@ This file defines the layered layout family: its conventions, its pipeline phase
     Scoring MUST use the fully expanded candidate component, including independent child nodes, routes, labels, and groups. Synthetic graph items MUST NOT count as model items. Child contributions MUST remain in every cost term and denominator even when unchanged across candidates, because the replacement threshold applies to total cost.
 - layered-76: Both profiles MUST use this pipeline. [just lean-parity]
     Under the cell profile the spacing constants are in cells, every slot is one cell wide, and every route is drawn with box-drawing glyphs. Under the vector profile the SVG back end draws the orthogonal route with rounded corners by default and maps upstream `curve` values to path commands over the same points. The corner rule is in spec/layout/routing.md.
+    A vector flowchart with thoroughness greater than one MUST first run the ordinary family. A failure of that run MUST remain an error. For a successful scene with crossings, the adapter MUST test the eligibility of a second orientation as follows.
+    Run declaration-order DFS over the original non-loop edges between real nodes only. Select the back edges, except for an unlabelled edge with an unlabelled opposite edge. If none qualify, keep the first layout. Otherwise the adapter MUST swap the endpoints, sides, and markers of the selected edges for one family run. Both runs use the same component portfolio and options. The trial MUST restore the authored direction of each route, its polyline and its markers before scoring. It MUST retain the edge identifiers, labels, stroke and order.
+    The trial MUST replace the original only if it succeeds, both scenes satisfy the vector hard constraints, the total crossing count strictly decreases and the total soft cost does not increase. Use the complete restored scenes and the formulas of `spec/quality-metrics.md`. A tie or unavailable trial score MUST keep the original. The budget diagnostic MUST include either successful run. No other kind and no cell diagram uses this second run.
 
 ## Files
 

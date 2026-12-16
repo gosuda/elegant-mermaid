@@ -283,6 +283,8 @@ Elegant.Layered.LaneBands.relocateLabels_canvas
 Elegant.Layered.LaneBands.growCanvas_covers
 Elegant.Layered.LaneBands.replaceFrame_places_lane
 Elegant.Layered.LaneBands.pinBands_canvas_grows
+Elegant.Kinds.Swimlane.nearCaptions_valid
+Elegant.Kinds.Swimlane.finishCaptions_valid
 Elegant.Kinds.Swimlane.layout_dump
 Elegant.Kinds.Swimlane.layout_no_lanes
 Elegant.Kinds.Agentflow.shapeScene_layoutDump
@@ -2690,6 +2692,8 @@ Elegant.Layered.layeredAdmissibleB_positive
 Elegant.Layered.layeredAdmissibleB_spec
 Elegant.Layered.admit_ok
 Elegant.Kinds.flowchart_layout_spec
+Elegant.Layered.orientFeedbackRoute_valid
+Elegant.Kinds.Flowchart.feedbackImproves_spec
 Elegant.Kinds.Class.noBlank_cons
 Elegant.Kinds.Class.noBlank_cons_newline
 Elegant.Kinds.Class.noBlank_noNewline

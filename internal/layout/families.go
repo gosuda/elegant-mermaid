@@ -22,6 +22,9 @@ func Layout(in Input) (scene.Scene, []diag.Diagnostic, error) {
 
 func layoutFlowchart(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	s, budget, ignored, err := layoutLayered(in)
+	if err == nil {
+		s, budget = layoutFlowchartFamily(in, s, budget)
+	}
 	var ds []diag.Diagnostic
 	if budget {
 		ds = append(ds, diag.Diagnostic{Code: "layout/budget-exhausted", Severity: diag.SeverityInfo, Message: "layout stopped at its iteration cap"})

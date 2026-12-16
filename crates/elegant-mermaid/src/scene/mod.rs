@@ -353,6 +353,10 @@ impl Scene {
         &self.items
     }
 
+    pub(crate) fn routes_mut(&mut self) -> &mut [SceneRoute] {
+        &mut self.dump.routes
+    }
+
     pub(crate) fn items_mut(&mut self) -> &mut [Group] {
         &mut self.items
     }

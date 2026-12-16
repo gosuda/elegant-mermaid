@@ -1,4 +1,5 @@
 import Elegant.Kinds.Common
+import Elegant.Kinds.SwimlaneProximity
 import Elegant.Layered.LaneEnds
 import Elegant.Layered.LayeredAdmission
 
@@ -8,7 +9,7 @@ set_option autoImplicit false
 top-level subgraph is a lane cluster. The layered family lays the whole model out with the
 flowchart sizes, labelled edges asking for the minimum length the dump gives; the lane-band pass
 (`Layered.LaneBands.pinLanes`) then pins each lane to its cross-axis band, as the Go swimlane
-layout does, before the one cell projection of the adapter.
+layout does, before placing captions beside the final vector routes or projecting cell attachments.
 
 Admission guards (parity-neutral on real inputs; both answer
 `.error (.geometry .domain)`): `nestedInLaneB` rejects a model whose nested boxes do
@@ -42,6 +43,17 @@ def nestedInLaneB (boxes : List ModelBox) : Bool :=
     (Layered.LaneBands.lanesOf boxes).any fun lane =>
       Layered.LaneBands.inLane boxes b.id lane
 
+def finishCaptions (m : Model) (s : Scene) : Scene :=
+  if (Layered.LaneBands.lanesOf m.boxes).isEmpty || m.options.profile != .vector then s
+  else nearCaptions s
+
+theorem finishCaptions_valid (m : Model) (s : Scene) (h : HardConstraints s.layoutDump) :
+    HardConstraints (finishCaptions m s).layoutDump := by
+  unfold finishCaptions
+  split
+  · exact h
+  · exact nearCaptions_valid s h
+
 def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
   match nestedInLaneB m.boxes with
   | true =>
@@ -51,7 +63,7 @@ def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
       match Layered.LaneBands.pinLanes m.boxes m.options base.scene with
       | .error e => .error (.geometry e)
       | .ok scene =>
-        .ok { base with scene := scene.projectCellAttachments (routeMarkers m) }
+        .ok { base with scene := (finishCaptions m scene).projectCellAttachments (routeMarkers m) }
   | false => .error (.geometry .domain)
 
 /-- A successful layout passed lane admission. -/
@@ -72,13 +84,13 @@ theorem layout_admissible {m : Model} {r : Layered.FamilyResult}
   | error e => simp [ha] at h
   | ok base => exact (Layered.admit_ok ha).1
 
-/-- The dump of a swimlane layout is the dump of the attached pinned family scene: the
+/-- The dump of a swimlane layout is the dump after final caption placement: the
 adapter's cell projection only changes the display list. -/
 theorem layout_dump {m : Model} {r : Layered.FamilyResult} (h : layout m = .ok r) :
     ∃ base : Layered.FamilyResult, ∃ pinned : Scene,
       Layered.layoutFamily (input m) m.options = .ok base ∧
       Layered.LaneBands.pinLanes m.boxes m.options base.scene = .ok pinned ∧
-      r.scene.layoutDump = pinned.layoutDump := by
+      r.scene.layoutDump = (finishCaptions m pinned).layoutDump := by
   have hn := layout_nested h
   unfold layout at h
   simp only [hn] at h
@@ -110,7 +122,7 @@ theorem layout_no_lanes {m : Model} (h : Layered.LaneBands.lanesOf m.boxes = [])
   simp only [hn, hadm]
   cases hf : Layered.layoutFamily (input m) m.options with
   | error e => rfl
-  | ok base => simp [Layered.LaneBands.pinLanes_no_lanes h, Except.map]
+  | ok base => simp [Layered.LaneBands.pinLanes_no_lanes h, Except.map, finishCaptions, h]
 
 end Swimlane
 end Kinds
