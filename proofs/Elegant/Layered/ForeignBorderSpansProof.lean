@@ -420,20 +420,12 @@ theorem fbs_balanceOffsets_nonneg (x0 x1 x2 x3 : Array Int) :
   dsimp only
   refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
 
-/-- Every cross-coordinate centre of an executed run is nonnegative: each of
-the four Brandes-Köpf passes is normalized by its lowest placement, the
-balancing offsets are nonnegative, and `bal4` averages four nonnegative
-values. -/
-theorem fbs_coordinate_centers_nonneg {P : Params} {cg : Graph} {run : Run}
-    {labels : List MeasuredLabel} {orderOptions : OrderOptions}
-    (hrun : componentRun P cg labels orderOptions = .ok run) :
-    ∀ v : Nat, 0 ≤ run.coordinateXs.getD v 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, hcross, _, _, _, _, _, _, _⟩ :=
-    componentRun_spec hrun
+theorem fbs_crossCenters_nonneg {ng cp : Int} {p : Proper} {layers : List (List Nat)}
+    {xs : List Int} (hcross : crossCoordsClusterWith ng cp p layers = .ok xs) (v : Nat) :
+    0 ≤ xs.getD v 0 := by
   obtain ⟨-, -, -, -, hcase⟩ := crossCoordsClusterWith_spec hcross
   rcases hcase with ⟨-, hxs⟩ | ⟨x0, x1, x2, x3, hpass, hxs⟩
   · rw [hxs]
-    intro v
     simp
   · rw [hxs]
     unfold crossClusterPasses at hpass
@@ -457,31 +449,43 @@ theorem fbs_coordinate_centers_nonneg {P : Params} {cg : Graph} {run : Run}
               · next y3 h3 =>
                 simp only [Except.ok.injEq, Prod.mk.injEq] at hpass
                 obtain ⟨rfl, rfl, rfl, rfl⟩ := hpass
-                have hsz0 : y0.size = run.coordinateProper.nodes.length :=
+                have hsz0 : y0.size = p.nodes.length :=
                   (fbs_cluster_pass_nonneg h0).1
-                have hsz1 : y1.size = run.coordinateProper.nodes.length :=
+                have hsz1 : y1.size = p.nodes.length :=
                   (fbs_cluster_pass_nonneg h1).1
-                have hsz2 : y2.size = run.coordinateProper.nodes.length :=
+                have hsz2 : y2.size = p.nodes.length :=
                   (fbs_cluster_pass_nonneg h2).1
-                have hsz3 : y3.size = run.coordinateProper.nodes.length :=
+                have hsz3 : y3.size = p.nodes.length :=
                   (fbs_cluster_pass_nonneg h3).1
                 have hnn0 := (fbs_cluster_pass_nonneg h0).2
                 have hnn1 := (fbs_cluster_pass_nonneg h1).2
                 have hnn2 := (fbs_cluster_pass_nonneg h2).2
                 have hnn3 := (fbs_cluster_pass_nonneg h3).2
                 obtain ⟨o0, o1, o2, o3⟩ := fbs_balanceOffsets_nonneg y0 y1 y2 y3
-                intro v
-                by_cases hv : v < run.coordinateProper.nodes.length
+                refine Int.le_trans ?_ (CoordsImpl.biasRails_ge p layers _ v)
+                by_cases hv : v < p.nodes.length
                 · rw [balanceValues_getD _ _ _ _ _ hv]
                   exact fbs_bal4_nonneg (by have := hnn0 v (by omega); omega)
                     (by have := hnn1 v (by omega); omega)
                     (by have := hnn2 v (by omega); omega)
                     (by have := hnn3 v (by omega); omega)
-                · have hlen : (balanceValues run.coordinateProper.nodes.length y0 y1 y2
-                        y3).length = run.coordinateProper.nodes.length := by
+                · have hlen : (balanceValues p.nodes.length y0 y1 y2 y3).length = p.nodes.length := by
                     simp [balanceValues]
                   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
                   exact Int.le_refl 0
+
+/-- Every cross-coordinate centre of an executed run is nonnegative: each of
+the four Brandes-Köpf passes is normalized by its lowest placement, the
+balancing offsets are nonnegative, and `bal4` averages four nonnegative
+values. -/
+theorem fbs_coordinate_centers_nonneg {P : Params} {cg : Graph} {run : Run}
+    {labels : List MeasuredLabel} {orderOptions : OrderOptions}
+    (hrun : componentRun P cg labels orderOptions = .ok run) :
+    ∀ v : Nat, 0 ≤ run.coordinateXs.getD v 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, hcross, _, _, _, _, _, _, _⟩ :=
+    componentRun_spec hrun
+  intro v
+  exact fbs_crossCenters_nonneg hcross v
 
 /-! ### Every node rect lies inside its rank band -/
 

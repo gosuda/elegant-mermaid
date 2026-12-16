@@ -63,17 +63,18 @@ func labelledGoldenArithmetic(t *testing.T) goldenExpectations {
 	center := max(wa/2, wb/2, label/2) + margin
 	labelTop := h + labelGap
 	targetTop := labelTop + lh + labelGap
-	left := center - label/2
+	wire := center - label/2
+	const gutter = 4 * 64
 	for _, w := range []int32{wa, wb} {
-		if left < center-w/2+w/8 || left > center-w/2+w-w/8 {
-			t.Fatal("label gutter outside the usable port span", left, w)
+		if wire < center-w/2+w/8 || wire > center-w/2+w-w/8 {
+			t.Fatal("label gutter outside the usable port span", wire, w)
 		}
 	}
 	return goldenExpectations{
 		canvas: geom.Size{W: wa + 2*margin, H: targetTop + h + 2*margin},
 		boxes:  [][4]int32{{center - wa/2, margin, wa, h}, {center - wb/2, targetTop + margin, wb, h}},
-		label:  [4]int32{left, labelTop + margin, label, lh},
-		route:  [][2]int32{{left, h + margin}, {left, labelTop + margin}, {left, labelTop + lh + margin}, {left, targetTop + margin}},
+		label:  [4]int32{wire + gutter, labelTop + margin, label, lh},
+		route:  [][2]int32{{wire, h + margin}, {wire, labelTop + margin}, {wire, labelTop + lh + margin}, {wire, targetTop + margin}},
 	}
 }
 

@@ -101,11 +101,7 @@ pub(super) fn component_core(
         proper: &drawn,
         layers: &ordered.layers,
         x: &x,
-        state_boxes: if input.kind == crate::DiagramKind::State.id() {
-            input.boxes.as_slice()
-        } else {
-            &[]
-        },
+        model: Some(input),
     };
     let all = route::route_edges(&routing, &[])?;
     let reversed: Vec<_> = semantic.edges.iter().map(|edge| edge.reversed).collect();
@@ -288,8 +284,14 @@ fn place_cross(
     } = context;
     let mut proper = proper;
     let mut ordered = order::order_compound(&proper, options, paths, boundary)?;
+    let rails = coords::LabelRails {
+        source: &proper,
+        semantic,
+        input,
+    };
     let (x, reserved_lanes) = if region_sets.sets.is_empty() {
         let mut x = coords::cross_coords_compound(separated, &ordered.layers, paths)?;
+        rails.shift_label_rails(&ordered.layers, &mut x)?;
         clusters::ports(clusters, &mut proper, &mut x)?;
         (x, None)
     } else {
@@ -307,6 +309,7 @@ fn place_cross(
                 loop_extents: extents,
                 label_sizes,
             },
+            &rails,
         )?;
         clusters::reserved_ports(clusters, &mut proper, &mut placement)?;
         (placement.x, Some(placement.lane_x))

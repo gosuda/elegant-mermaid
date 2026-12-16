@@ -3,6 +3,7 @@ import Elegant.Gen.Layoutconst
 import Elegant.Layered.Cycles
 import Elegant.Layered.Rank
 import Elegant.Layered.Normalize
+import Elegant.Layered.LabelRails
 
 set_option autoImplicit false
 
@@ -3556,7 +3557,14 @@ def crossCoordsClusterWith (nodeGap clusterPad : Int) (p : Proper)
   else
     match crossClusterPasses nodeGap clusterPad aligned layers with
     | .error e => .error e
-    | .ok (x0, x1, x2, x3) => balance p.nodes.length x0 x1 x2 x3
+    | .ok (x0, x1, x2, x3) =>
+      match balance p.nodes.length x0 x1 x2 x3 with
+      | .error e => .error e
+      | .ok ys =>
+        let shifted := biasRails p layers ys
+        if shifted.any (fun y => decide (I32_MAX < y)) then
+          .error .overflow
+        else .ok shifted
 
 def crossCoords (p : Proper) (layers : List (List Nat)) : Except LayoutError (List Int) :=
   match defaultNodeGap, defaultRankGap, NormalizeImpl.defaultSlot with
@@ -4346,7 +4354,7 @@ theorem crossCoordsClusterWith_spec {ng cp : Int} {p : Proper} {layers : List (L
     1 ≤ ng ∧ 1 ≤ cp ∧ layersInRange p layers = true ∧ sizesNonneg p = true ∧
       ((p.nodes.length = 0 ∧ xs = []) ∨
         ∃ x0 x1 x2 x3, crossClusterPasses ng cp (borderAlignment p layers) layers = .ok (x0,x1,x2,x3) ∧
-          xs = balanceValues p.nodes.length x0 x1 x2 x3) := by
+          xs = biasRails p layers (balanceValues p.nodes.length x0 x1 x2 x3)) := by
   unfold crossCoordsClusterWith at h
   dsimp only at h
   split at h
@@ -4365,8 +4373,16 @@ theorem crossCoordsClusterWith_spec {ng cp : Int} {p : Proper} {layers : List (L
     · simp at h
     · next x0 x1 x2 x3 hp =>
       have hs := crossClusterPasses_spec hp
-      exact ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1,
-        Or.inr ⟨x0, x1, x2, x3, hp, balance_ok h⟩⟩
+      split at h
+      · simp at h
+      · next ys hbal =>
+        split at h
+        · simp at h
+        · next hovf =>
+          simp only [Except.ok.injEq] at h
+          exact ⟨hs.1, hs.2.1, hs.2.2.1, hs.2.2.2.1,
+            Or.inr ⟨x0, x1, x2, x3, hp,
+              h.symm.trans (congrArg (biasRails p layers) (balance_ok hbal))⟩⟩
 
 theorem cluster_balance_separated {ng cp : Int} {p : Proper} {layers : List (List Nat)} {xs : List Int}
     (h : crossCoordsClusterWith ng cp p layers = .ok xs) :
@@ -4380,18 +4396,24 @@ theorem cluster_balance_separated {ng cp : Int} {p : Proper} {layers : List (Lis
   · omega
   · obtain ⟨_, _, _, _, s0, s1, s2, s3⟩ := crossClusterPasses_spec hp
     subst hx
-    rw [balanceValues_getD _ _ _ _ _ ha', balanceValues_getD _ _ _ _ _ hb']
-    have d0 := s0 layer hl i a b ha hb
-    have d1 := s1 layer hl i a b ha hb
-    have d2 := s2 layer hl i a b ha hb
-    have d3 := s3 layer hl i a b ha hb
-    change clusterSep ng cp p a b ≤ _ at d0 d1 d2 d3
-    have key := bal4_mono (clusterSep ng cp p a b)
-      (x0[a]! + (balanceOffsets x0 x1 x2 x3).o0) (x1[a]! + (balanceOffsets x0 x1 x2 x3).o1)
-      (x2[a]! + (balanceOffsets x0 x1 x2 x3).o2) (x3[a]! + (balanceOffsets x0 x1 x2 x3).o3)
-      (x0[b]! + (balanceOffsets x0 x1 x2 x3).o0) (x1[b]! + (balanceOffsets x0 x1 x2 x3).o1)
-      (x2[b]! + (balanceOffsets x0 x1 x2 x3).o2) (x3[b]! + (balanceOffsets x0 x1 x2 x3).o3)
-      (by omega) (by omega) (by omega) (by omega)
+    have hys : clusterSep ng cp p a b ≤
+        (balanceValues p.nodes.length x0 x1 x2 x3).getD b 0 -
+          (balanceValues p.nodes.length x0 x1 x2 x3).getD a 0 := by
+      rw [balanceValues_getD _ _ _ _ _ ha', balanceValues_getD _ _ _ _ _ hb']
+      have d0 := s0 layer hl i a b ha hb
+      have d1 := s1 layer hl i a b ha hb
+      have d2 := s2 layer hl i a b ha hb
+      have d3 := s3 layer hl i a b ha hb
+      change clusterSep ng cp p a b ≤ _ at d0 d1 d2 d3
+      have key := bal4_mono (clusterSep ng cp p a b)
+        (x0[a]! + (balanceOffsets x0 x1 x2 x3).o0) (x1[a]! + (balanceOffsets x0 x1 x2 x3).o1)
+        (x2[a]! + (balanceOffsets x0 x1 x2 x3).o2) (x3[a]! + (balanceOffsets x0 x1 x2 x3).o3)
+        (x0[b]! + (balanceOffsets x0 x1 x2 x3).o0) (x1[b]! + (balanceOffsets x0 x1 x2 x3).o1)
+        (x2[b]! + (balanceOffsets x0 x1 x2 x3).o2) (x3[b]! + (balanceOffsets x0 x1 x2 x3).o3)
+        (by omega) (by omega) (by omega) (by omega)
+      omega
+    have hadj := biasRails_adjacent (p := p) (layers := layers)
+      (xs := balanceValues p.nodes.length x0 x1 x2 x3) layer hl i a b ha hb
     omega
 
 theorem crossCoordsClusterWith_length {ng cp : Int} {p : Proper} {layers : List (List Nat)} {xs : List Int}
@@ -4401,6 +4423,7 @@ theorem crossCoordsClusterWith_length {ng cp : Int} {p : Proper} {layers : List 
   · subst hx
     simp [h0]
   · subst hx
+    rw [biasRails_length]
     simp [balanceValues]
 
 theorem clusterSep_pos {ng cp : Int} {p : Proper} (hn : 1 ≤ ng) (hp : 1 ≤ cp)

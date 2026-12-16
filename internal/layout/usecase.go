@@ -168,6 +168,7 @@ func usecaseFamilyInput(in Input) (layered.Input, error) {
 	input.Sizes = make([]geom.Size, len(in.Boxes))
 	input.Exact = make([]bool, len(in.Boxes))
 	for i, b := range in.Boxes {
+		input.Boxes[i].Shape = b.Shape
 		size, exact, err := usecaseNodeSize(b, in.Profile, in.Options.FontFamily)
 		if err != nil {
 			return layered.Input{}, err

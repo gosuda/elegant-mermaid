@@ -427,140 +427,14 @@ private theorem xbf_border_record {P : Params} {exact : List Nat} {cg : Graph}
     exact hnode
   · simp only [List.getD_eq_getElem?_getD, hx, Option.getD_some]
 
-/-! ### Nonnegative cross-coordinate centres (copies of the `fbs_*` chain) -/
-
-private theorem xbf_foldl_min_le_of_mem {f : Nat → Int} : ∀ {L : List Nat} {v : Nat}, v ∈ L →
-    ∀ (init : Int), L.foldl (fun m x => min m (f x)) init ≤ f v := by
-  intro L
-  induction L with
-  | nil => intro v hv; cases hv
-  | cons a as ih =>
-    intro v hv init
-    rcases List.mem_cons.mp hv with rfl | hm
-    · have hle : ∀ (L : List Nat) (m : Int), L.foldl (fun x y => min x (f y)) m ≤ m := by
-        intro L
-        induction L with
-        | nil => intro m; exact Int.le_refl m
-        | cons b bs ihb =>
-            intro m
-            simp only [List.foldl_cons]
-            exact Int.le_trans (ihb (min m (f b))) (Int.min_le_left _ _)
-      simp only [List.foldl_cons]
-      exact Int.le_trans (hle as (min init (f v))) (Int.min_le_right _ _)
-    · simp only [List.foldl_cons]
-      exact ih hm _
-
-private theorem xbf_cluster_pass_nonneg {ng cp : Int} {q : Proper} {layers : List (List Nat)}
-    {marked : Array Bool} {k : Nat} {x : Array Int}
-    (h : clusterPass ng cp q layers marked k = .ok x) :
-    x.size = q.nodes.length ∧ ∀ v, v < x.size → 0 ≤ x[v]! := by
-  have hn : (clusterCtx ng cp q layers marked k).n = q.nodes.length := rfl
-  unfold clusterPass runPass at h
-  split at h
-  · simp at h
-  · rename_i st _
-    dsimp only at h
-    split at h
-    · simp at h
-    · have hinj : (List.range (clusterCtx ng cp q layers marked k).n).toArray.map
-          (fun v => finalX st (offsetsOf (clusterCtx ng cp q layers marked k) st)
-              (k % 2 == 1) v -
-            lowest (clusterCtx ng cp q layers marked k) st
-              (offsetsOf (clusterCtx ng cp q layers marked k) st) (k % 2 == 1)) = x := by
-        exact Except.ok.inj h
-      subst hinj
-      refine ⟨by simp [Array.size_map, hn], ?_⟩
-      intro v hv
-      have hvn : v < (clusterCtx ng cp q layers marked k).n := by
-        simpa [Array.size_map] using hv
-      have h1 : v < (List.range (clusterCtx ng cp q layers marked k).n).toArray.size := by
-        simpa using hvn
-      have h2 : v < (List.range (clusterCtx ng cp q layers marked k).n).length := by
-        simpa using h1
-      have h5 : v < ((List.range (clusterCtx ng cp q layers marked k).n).toArray.map
-          (fun v => finalX st (offsetsOf (clusterCtx ng cp q layers marked k) st)
-              (k % 2 == 1) v -
-            lowest (clusterCtx ng cp q layers marked k) st
-              (offsetsOf (clusterCtx ng cp q layers marked k) st) (k % 2 == 1))).size := by
-        simpa [Array.size_map] using h1
-      rw [getElem!_pos _ v h5, Array.getElem_map _ h5, List.getElem_toArray h1,
-        List.getElem_range h2]
-      have hlow : lowest (clusterCtx ng cp q layers marked k) st
-          (offsetsOf (clusterCtx ng cp q layers marked k) st) (k % 2 == 1) ≤
-          finalX st (offsetsOf (clusterCtx ng cp q layers marked k) st) (k % 2 == 1) v :=
-        xbf_foldl_min_le_of_mem (List.mem_range.mpr hvn) _
-      omega
-
-private theorem xbf_bal4_nonneg {a b c d : Int} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
-    (hd : 0 ≤ d) : 0 ≤ bal4 a b c d := by
-  simp only [bal4, sort4]
-  exact Int.fdiv_nonneg (by omega) (by decide)
-
-private theorem xbf_balanceOffsets_nonneg (x0 x1 x2 x3 : Array Int) :
-    0 ≤ (balanceOffsets x0 x1 x2 x3).o0 ∧ 0 ≤ (balanceOffsets x0 x1 x2 x3).o1 ∧
-      0 ≤ (balanceOffsets x0 x1 x2 x3).o2 ∧ 0 ≤ (balanceOffsets x0 x1 x2 x3).o3 := by
-  unfold balanceOffsets
-  dsimp only
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
-
 private theorem xbf_coordinate_centers_nonneg {P : Params} {exact : List Nat} {cg : Graph}
     {run : Run} {labels : List MeasuredLabel} {orderOptions : OrderOptions}
     (hrun : componentRunX P exact cg labels orderOptions = .ok run) :
     ∀ v : Nat, 0 ≤ run.coordinateXs.getD v 0 := by
   obtain ⟨_, _, _, _, _, _, _, _, hcross, _, _, _, _, _⟩ :=
     componentRunX_spec hrun
-  obtain ⟨-, -, -, -, hcase⟩ := crossCoordsClusterWith_spec hcross
-  rcases hcase with ⟨-, hxs⟩ | ⟨x0, x1, x2, x3, hpass, hxs⟩
-  · rw [hxs]
-    intro v
-    simp
-  · rw [hxs]
-    unfold crossClusterPasses at hpass
-    split at hpass
-    · simp at hpass
-    · next _ _ =>
-      split at hpass
-      · simp at hpass
-      · dsimp only at hpass
-        split at hpass
-        · simp at hpass
-        · next y0 h0 =>
-          split at hpass
-          · simp at hpass
-          · next y1 h1 =>
-            split at hpass
-            · simp at hpass
-            · next y2 h2 =>
-              split at hpass
-              · simp at hpass
-              · next y3 h3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq] at hpass
-                obtain ⟨rfl, rfl, rfl, rfl⟩ := hpass
-                have hsz0 : y0.size = run.coordinateProper.nodes.length :=
-                  (xbf_cluster_pass_nonneg h0).1
-                have hsz1 : y1.size = run.coordinateProper.nodes.length :=
-                  (xbf_cluster_pass_nonneg h1).1
-                have hsz2 : y2.size = run.coordinateProper.nodes.length :=
-                  (xbf_cluster_pass_nonneg h2).1
-                have hsz3 : y3.size = run.coordinateProper.nodes.length :=
-                  (xbf_cluster_pass_nonneg h3).1
-                have hnn0 := (xbf_cluster_pass_nonneg h0).2
-                have hnn1 := (xbf_cluster_pass_nonneg h1).2
-                have hnn2 := (xbf_cluster_pass_nonneg h2).2
-                have hnn3 := (xbf_cluster_pass_nonneg h3).2
-                obtain ⟨o0, o1, o2, o3⟩ := xbf_balanceOffsets_nonneg y0 y1 y2 y3
-                intro v
-                by_cases hv : v < run.coordinateProper.nodes.length
-                · rw [balanceValues_getD _ _ _ _ _ hv]
-                  exact xbf_bal4_nonneg (by have := hnn0 v (by omega); omega)
-                    (by have := hnn1 v (by omega); omega)
-                    (by have := hnn2 v (by omega); omega)
-                    (by have := hnn3 v (by omega); omega)
-                · have hlen : (balanceValues run.coordinateProper.nodes.length y0 y1 y2
-                        y3).length = run.coordinateProper.nodes.length := by
-                    simp [balanceValues]
-                  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-                  exact Int.le_refl 0
+  intro v
+  exact fbs_crossCenters_nonneg hcross v
 
 /-! ### The `y` alternative over exact bands -/
 

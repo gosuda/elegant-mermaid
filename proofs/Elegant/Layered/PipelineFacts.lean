@@ -751,9 +751,11 @@ theorem addLabelNode_selected_size {g : Graph} {p q : Proper}
             simp only [hnd] at h
             have he := Except.ok.inj h
             subst q
-            refine ⟨anchor.2, { old with
-              node := { old.node with w := label.width, h := label.height }, label := true },
-              ?_, ?_, rfl, rfl⟩
+            let sized := { old.node with
+              w := label.width
+              h := label.height
+              railBias := if edge.reversed then 0 else Int.fdiv g.slot 6 }
+            refine ⟨anchor.2, { old with node := sized, label := true }, ?_, ?_, rfl, rfl⟩
             · rw [labelAnchorIndex_eq, ha]
               rfl
             · exact List.getElem?_set_self (List.getElem?_eq_some_iff.mp hnd).1

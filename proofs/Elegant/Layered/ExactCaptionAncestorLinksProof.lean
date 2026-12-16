@@ -1187,58 +1187,8 @@ private theorem xal_centers_nonneg {P : Params} {exact : List Nat} {cg : Graph}
     ∀ v : Nat, 0 ≤ run.coordinateXs.getD v 0 := by
   obtain ⟨_, _, _, _, _, _, _, _, hcross, _, _, _, _, _⟩ :=
     componentRunX_spec hrun
-  obtain ⟨-, -, -, -, hcase⟩ := crossCoordsClusterWith_spec hcross
-  rcases hcase with ⟨-, hxs⟩ | ⟨x0, x1, x2, x3, hpass, hxs⟩
-  · rw [hxs]
-    intro v
-    simp
-  · rw [hxs]
-    unfold CoordsImpl.crossClusterPasses at hpass
-    split at hpass
-    · simp at hpass
-    · next _ _ =>
-      split at hpass
-      · simp at hpass
-      · dsimp only at hpass
-        split at hpass
-        · simp at hpass
-        · next y0 h0 =>
-          split at hpass
-          · simp at hpass
-          · next y1 h1 =>
-            split at hpass
-            · simp at hpass
-            · next y2 h2 =>
-              split at hpass
-              · simp at hpass
-              · next y3 h3 =>
-                simp only [Except.ok.injEq, Prod.mk.injEq] at hpass
-                obtain ⟨rfl, rfl, rfl, rfl⟩ := hpass
-                have hsz0 : y0.size = run.coordinateProper.nodes.length :=
-                  (fbs_cluster_pass_nonneg h0).1
-                have hsz1 : y1.size = run.coordinateProper.nodes.length :=
-                  (fbs_cluster_pass_nonneg h1).1
-                have hsz2 : y2.size = run.coordinateProper.nodes.length :=
-                  (fbs_cluster_pass_nonneg h2).1
-                have hsz3 : y3.size = run.coordinateProper.nodes.length :=
-                  (fbs_cluster_pass_nonneg h3).1
-                have hnn0 := (fbs_cluster_pass_nonneg h0).2
-                have hnn1 := (fbs_cluster_pass_nonneg h1).2
-                have hnn2 := (fbs_cluster_pass_nonneg h2).2
-                have hnn3 := (fbs_cluster_pass_nonneg h3).2
-                obtain ⟨o0, o1, o2, o3⟩ := fbs_balanceOffsets_nonneg y0 y1 y2 y3
-                intro v
-                by_cases hv : v < run.coordinateProper.nodes.length
-                · rw [CoordsImpl.balanceValues_getD _ _ _ _ _ hv]
-                  exact fbs_bal4_nonneg (by have := hnn0 v (by omega); omega)
-                    (by have := hnn1 v (by omega); omega)
-                    (by have := hnn2 v (by omega); omega)
-                    (by have := hnn3 v (by omega); omega)
-                · have hlen : (CoordsImpl.balanceValues run.coordinateProper.nodes.length y0 y1 y2
-                        y3).length = run.coordinateProper.nodes.length := by
-                    simp [CoordsImpl.balanceValues]
-                  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-                  exact Int.le_refl 0
+  intro v
+  exact fbs_crossCenters_nonneg hcross v
 private theorem xal_parent_right_pos {exactIds : List String} {inp : Input}
     {o : Options} (execution : ExactFramePrefix exactIds inp o)
     (hwf : WellFormed (inputModel inp o))

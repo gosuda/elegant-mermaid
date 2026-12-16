@@ -64,6 +64,10 @@ impl Params {
         })
     }
 
+    pub(super) fn label_gutter(self) -> i32 {
+        (self.slot / 3).max(1)
+    }
+
     pub fn spaced(mut self, spacing: crate::layout::input::Spacing) -> Self {
         if spacing.node_gap != 0 {
             self.node_gap = spacing.node_gap;

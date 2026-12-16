@@ -152,16 +152,8 @@ theorem foreignBorderChainXAligned (hups : ForeignBorderSideUps) :
       have e1 := hpass (k := 1) (by decide) (x := x1) hp1
       have e2 := hpass (k := 2) (by decide) (x := x2) hp2
       have e3 := hpass (k := 3) (by decide) (x := x3) hp3
-      have hbal' : run.coordinateXs[a]! = run.coordinateXs[b]! :=
-        Elegant.Layered.balance_block_x_eq hbal halt hblt e0 e1 e2 e3
-      have hxs : run.coordinateXs.getD a 0 = run.coordinateXs.getD b 0 := by
-        have ea' : run.coordinateXs[a]! = run.coordinateXs.getD a 0 := by
-          rw [List.getElem!_eq_getElem?_getD, List.getD_eq_getElem?_getD]
-          rfl
-        have eb' : run.coordinateXs[b]! = run.coordinateXs.getD b 0 := by
-          rw [List.getElem!_eq_getElem?_getD, List.getD_eq_getElem?_getD]
-          rfl
-        rw [← ea', ← eb', hbal']
+      have hxs : run.coordinateXs.getD a 0 = run.coordinateXs.getD b 0 :=
+        Elegant.Layered.balance_block_x_eq hbal ha hb (by omega) (by omega) e0 e1 e2 e3
       have hnW : RouteImpl.nodeW run.proper a = RouteImpl.nodeW run.proper b := by
         simp only [RouteImpl.nodeW, hproperA, hproperB, hwA, hwB]
       have hleft : RouteImpl.leftOf run.proper run.xs a =

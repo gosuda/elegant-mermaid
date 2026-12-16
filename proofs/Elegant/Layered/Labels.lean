@@ -35,7 +35,7 @@ def addLabelNode (g : Graph) (p : Proper) (label : EdgeLabelSize) :
           | none => .error .domain
           | some nd =>
             .ok { p with nodes := p.nodes.set q.2 ({ nd with
-              node := { nd.node with w := label.width, h := label.height }, label := true }) }
+              node := { nd.node with w := label.width, h := label.height, railBias := if edge.reversed then 0 else Int.fdiv g.slot 6 }, label := true }) }
 
 def addLabelNodes (g : Graph) (p : Proper) (labels : List EdgeLabelSize) :
     Except LayoutError Proper :=

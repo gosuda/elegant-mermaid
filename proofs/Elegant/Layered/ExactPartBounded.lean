@@ -357,9 +357,8 @@ theorem componentRunX_original_nodes_covered {P : Params} {exact : List Nat}
      {o : Options} {res : FamilyResult}
      (execution : SceneExecutionX exactIds inp o res) :
      ∀ l ∈ execution.measured, 0 ≤ l.width ∧ 0 ≤ l.height ∧ 0 ≤ l.gutter := by
-   have hs := (checkedParams_valid execution.checked).2.2.1
    have hline := (checkedParams_sizing_nonneg execution.checked).1
-   exact measureLabels_nonneg hline (by omega) execution.measured_eq
+   exact measureLabels_nonneg hline execution.measured_eq
 
  /-- Index a component candidate node through its component entry. -/
  private theorem candidate_nodes_getElem? {g : Graph} {comp : List Nat} {index i : Nat}

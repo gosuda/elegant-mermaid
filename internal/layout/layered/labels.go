@@ -138,3 +138,64 @@ func (out *labelPlacement) stack(label *EdgeLabel, actual, reserved geom.Rect, s
 	out.reservations = append(out.reservations, LabelReservation{Label: label, Rect: reserved})
 	return nil
 }
+
+func shiftTrailingLabels(p *Proper, layers [][]int32, x []int32) error {
+	half := int64(p.LabelGutter) / 2
+	if half <= 0 {
+		return nil
+	}
+	for _, layer := range layers {
+		if len(layer) == 0 {
+			continue
+		}
+		v := layer[len(layer)-1]
+		n := &p.Nodes[v]
+		if n.Label == nil {
+			continue
+		}
+		if !validIndex(n.Edge, len(p.Original)) || !validIndex(n.Edge, len(p.Chains)) {
+			return ErrGraph
+		}
+		if p.Original[n.Edge].Reversed {
+			continue
+		}
+		target, err := trailingLabelTarget(p, n, v, x, half)
+		if err != nil {
+			return err
+		}
+		checked, err := coordinate(target)
+		if err != nil {
+			return err
+		}
+		x[v] = checked
+	}
+	return nil
+}
+
+func trailingLabelTarget(p *Proper, n *ProperNode, v int32, x []int32, half int64) (int64, error) {
+	target := int64(x[v]) + half
+	chain := p.Chains[n.Edge]
+	if len(chain) != 3 || chain[1] != v {
+		return target, nil
+	}
+	a, b := chain[0], chain[2]
+	if !validIndex(a, len(p.Nodes)) || !validIndex(b, len(p.Nodes)) {
+		return 0, ErrGraph
+	}
+	if x[a] == x[v] && x[b] == x[v] {
+		target = max(target, int64(x[v])+int64(n.W)/2-min(labelPortReach(&p.Nodes[a]), labelPortReach(&p.Nodes[b])))
+	}
+	return target, nil
+}
+
+func validIndex(i int32, count int) bool {
+	return i >= 0 && int(i) < count
+}
+
+func labelPortReach(n *ProperNode) int64 {
+	if n.CenterPort {
+		return 0
+	}
+	w := int64(n.W)
+	return max(int64(0), w/2-max(int64(1), w/8))
+}

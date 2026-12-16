@@ -274,12 +274,26 @@ func inputNode(in Input, o scene.Options, i int, lines []measure.StyledLine) (No
 	}
 	node.Parent = b.Parent
 	node.Role = b.Role
-	node.CenterPort = in.Kind == "state" && (b.Shape == "choice" || b.Shape == "sm-circ" || b.Shape == "fr-circ")
+	node.CenterPort = centeredLabelPort(in.Kind, o.Profile, b)
 	if fixed := fixedGroup(in.Fixed, b.ID); fixed != nil {
 		node.W = fixed.W
 		node.H = fixed.H
 	}
 	return node, nil
+}
+
+func centeredLabelPort(kind string, profile scene.Profile, b scene.Box) bool {
+	if b.Role != scene.RoleNode {
+		return false
+	}
+	switch kind {
+	case "state":
+		return b.Shape == "choice" || b.Shape == "sm-circ" || b.Shape == "fr-circ"
+	case "usecase":
+		return profile == scene.ProfileVector && (b.Shape == "usecaseEllipse" || b.Shape == "usecaseBusiness")
+	default:
+		return false
+	}
 }
 
 func applyInputSize(node *Node, in Input, i int, profile scene.Profile) error {

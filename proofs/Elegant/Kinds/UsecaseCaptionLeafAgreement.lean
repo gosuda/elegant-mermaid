@@ -41,9 +41,9 @@ private theorem measuredLabel_route_source {P : Params} {metric : Measure.Metric
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 ∨
         I32_MAX < (lines.length : Int) * P.lineH ∨
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 +
-          (if metric.profile == .cell then P.slot else 0) ∨
+          labelGutter P.slot ∨
         I32_MAX < (lines.length : Int) * P.lineH +
-          (if metric.profile == .cell then P.slot else 0)
+          labelGutter P.slot
     · simp only [hover, ↓reduceIte] at hstep
       simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hstep
     · simp only [hover, ↓reduceIte] at hstep

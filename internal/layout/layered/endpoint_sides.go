@@ -20,11 +20,15 @@ func RerouteEndpoints(in Input, s scene.Scene) (scene.Scene, error) {
 	if err != nil {
 		return scene.Scene{}, err
 	}
+	labels, err := sceneTextRects(s, g.LabelGutter)
+	if err != nil {
+		return scene.Scene{}, err
+	}
 	search := forcedSearch{
 		in:     in,
 		g:      g,
 		boxes:  boxes,
-		labels: sceneTextRects(s),
+		labels: labels,
 		bound:  geom.Rect{W: s.Canvas.W, H: s.Canvas.H},
 	}
 	out := s
@@ -386,16 +390,41 @@ func sceneRect(s scene.Scene, id string) (geom.Rect, bool) {
 	return geom.Rect{}, false
 }
 
-func sceneTextRects(s scene.Scene) []geom.Rect {
+func sceneTextRects(s scene.Scene, gap int32) ([]geom.Rect, error) {
 	var rects []geom.Rect
+	vector := s.Options.Profile == scene.ProfileVector
 	for _, group := range s.Groups {
+		if vector && group.Role == scene.GroupRoleEdge {
+			continue
+		}
 		for _, item := range group.Items {
 			if text, ok := item.(*scene.Text); ok {
 				rects = append(rects, text.Rect)
 			}
 		}
 	}
-	return rects
+	if !vector || len(s.Labels) == 0 {
+		return rects, nil
+	}
+	return appendRelationshipObstacles(rects, s, gap)
+}
+
+func appendRelationshipObstacles(rects []geom.Rect, s scene.Scene, gap int32) ([]geom.Rect, error) {
+	owners := make(map[string]struct{}, len(s.Routes))
+	for _, route := range s.Routes {
+		owners[route.ID] = struct{}{}
+	}
+	for _, label := range s.Labels {
+		if _, ok := owners[label.Owner]; !ok {
+			continue
+		}
+		rect, err := textObstacle(label.Rect, gap)
+		if err != nil {
+			return nil, err
+		}
+		rects = append(rects, rect)
+	}
+	return rects, nil
 }
 
 func cloneGroups(groups []*scene.Group) []*scene.Group {

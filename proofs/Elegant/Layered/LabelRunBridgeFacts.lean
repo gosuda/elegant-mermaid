@@ -98,9 +98,9 @@ theorem measureLabels_source {P : Params} {m : Measure.Metric} {target : Int}
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 ∨
         I32_MAX < (lines.length : Int) * P.lineH ∨
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 +
-          (if m.profile == .cell then P.slot else 0) ∨
+          labelGutter P.slot ∨
         I32_MAX < (lines.length : Int) * P.lineH +
-          (if m.profile == .cell then P.slot else 0)
+          labelGutter P.slot
     · simp only [hover, ↓reduceIte] at hr
       simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hr
     · simp only [hover, ↓reduceIte] at hr
@@ -146,9 +146,9 @@ theorem measureLabels_position {P : Params} {m : Measure.Metric} {target : Int}
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 ∨
         I32_MAX < (lines.length : Int) * P.lineH ∨
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 +
-          (if m.profile == .cell then P.slot else 0) ∨
+          labelGutter P.slot ∨
         I32_MAX < (lines.length : Int) * P.lineH +
-          (if m.profile == .cell then P.slot else 0)
+          labelGutter P.slot
     · simp only [hover, ↓reduceIte] at hr
       simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hr
     · simp only [hover, ↓reduceIte] at hr

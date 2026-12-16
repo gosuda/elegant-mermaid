@@ -100,7 +100,7 @@ func newAttachmentRouting(g *Graph, result Layout) (attachmentRouting, error) {
 	labels, titles := fixedInnerText(g)
 	for _, label := range result.Labels {
 		if !labels[label.ID] {
-			rect, err := attachmentTextObstacle(g, label.Rect)
+			rect, err := textObstacle(label.Rect, g.LabelGutter)
 			if err != nil {
 				return attachmentRouting{}, err
 			}
@@ -109,7 +109,7 @@ func newAttachmentRouting(g *Graph, result Layout) (attachmentRouting, error) {
 	}
 	for _, title := range result.Titles {
 		if !titles[title.ID] {
-			rect, err := attachmentTextObstacle(g, title.Rect)
+			rect, err := textObstacle(title.Rect, g.LabelGutter)
 			if err != nil {
 				return attachmentRouting{}, err
 			}
@@ -119,13 +119,11 @@ func newAttachmentRouting(g *Graph, result Layout) (attachmentRouting, error) {
 	return routing, nil
 }
 
-func attachmentTextObstacle(g *Graph, rect geom.Rect) (geom.Rect, error) {
-	if g.LabelGutter == 0 || rect.W == 0 || rect.H == 0 {
+func textObstacle(rect geom.Rect, gap int32) (geom.Rect, error) {
+	if gap == 0 || rect.W == 0 || rect.H == 0 {
 		return rect, nil
 	}
-	// Visibility edges may lie on an obstacle boundary. Reserve one cell
-	// around text so that boundary routes cannot overwrite a glyph.
-	return rectangle(int64(rect.X)-1, int64(rect.Y)-1, int64(rect.W)+2, int64(rect.H)+2)
+	return geom.Inflate(rect, gap)
 }
 
 func fixedInnerText(g *Graph) (map[string]bool, map[string]bool) {

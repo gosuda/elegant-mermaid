@@ -81,10 +81,14 @@ def obstacleRects (m : Model) (s : Scene) (r : ModelRoute) : Except LayoutError 
     | some box => .ok box.rect
     | none => .error .domain
 
-def textRects (s : Scene) : List Rect :=
-  s.items.flatMap fun g => g.items.filterMap fun
-    | .text t => some t.rect
+def textRects (s : Scene) : Except LayoutError (List Rect) := do
+  let texts := s.items.flatMap fun g => g.items.filterMap fun
+    | .text t => some (g.role, t.rect)
     | _ => none
+  texts.mapM fun (role, rect) =>
+    if s.profile == .vector && role == .edge && rect.w != 0 && rect.h != 0 then
+      rect.inflate (Layered.PipelineImpl.labelGutter (LayoutConst.slot.get .vector))
+    else pure rect
 
 def sideAxis (a b : Point) : MarkerAxis :=
   if b.x < a.x then .negativeX
@@ -122,7 +126,8 @@ def rerouteOne (m : Model) (r : ModelRoute) (s : Scene) : Except LayoutError Sce
   let some target := s.boxes.find? (·.id == r.toId) | throw .domain
   let obstacles ← obstacleRects m s r
   let bound : Rect := ⟨0, 0, s.canvas.w, s.canvas.h⟩
-  let points ← forcedRoute (obstacles ++ textRects s) bound source.rect target.rect
+  let labels ← textRects s
+  let points ← forcedRoute (obstacles ++ labels) bound source.rect target.rect
     r.fromSide r.toSide
   let items ← s.items.mapM fun g =>
     if g.role == .edge && g.owner == r.id then do

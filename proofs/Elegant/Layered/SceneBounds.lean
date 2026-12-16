@@ -1087,7 +1087,7 @@ theorem componentRun_dims_nonneg {P : Params} {cg : Graph} {run : Run}
 swaps the two axes. No condition on the source text is required. -/
 theorem measureLabels_nonneg {P : Params} {m : Measure.Metric} {target : Int}
     {inp : Input} {direction : Direction} {labels : List MeasuredLabel}
-    (hline : 0 ≤ P.lineH) (hslot : 0 ≤ P.slot)
+    (hline : 0 ≤ P.lineH)
     (h : measureLabels P m target inp direction = .ok labels) :
     ∀ l ∈ labels, 0 ≤ l.width ∧ 0 ≤ l.height ∧ 0 ≤ l.gutter := by
   unfold measureLabels at h
@@ -1126,15 +1126,16 @@ theorem measureLabels_nonneg {P : Params} {m : Measure.Metric} {target : Int}
     have hw := width_nonneg lines 0 (by omega)
     have hh : 0 ≤ (lines.length : Int) * P.lineH :=
       Int.mul_nonneg (by omega) hline
-    have hg : 0 ≤ (if m.profile == .cell then P.slot else 0) := by
-      split <;> omega
+    have hg : 0 ≤ labelGutter P.slot := by
+      unfold labelGutter
+      omega
     by_cases hover :
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 ∨
         I32_MAX < (lines.length : Int) * P.lineH ∨
         I32_MAX < lines.foldl (fun w line => max w line.width) 0 +
-          (if m.profile == .cell then P.slot else 0) ∨
+          labelGutter P.slot ∨
         I32_MAX < (lines.length : Int) * P.lineH +
-          (if m.profile == .cell then P.slot else 0)
+          labelGutter P.slot
     · simp only [hover, ↓reduceIte] at hr
       simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hr
     · simp only [hover, ↓reduceIte] at hr
@@ -1148,8 +1149,7 @@ phase and checked constants, rather than a hypothesis on arbitrary labels. -/
 theorem SceneExecution.measured_nonneg {inp : Input} {o : Options} {res : FamilyResult}
     (execution : SceneExecution inp o res) :
     ∀ l ∈ execution.measured, 0 ≤ l.width ∧ 0 ≤ l.height ∧ 0 ≤ l.gutter := by
-  have hs := (checkedParams_valid execution.checked).2.2.1
-  exact measureLabels_nonneg execution.parameter_signs.1 (by omega) execution.measured_eq
+  exact measureLabels_nonneg execution.parameter_signs.1 execution.measured_eq
 
 /-- Recover all non-envelope sizing premises from the component execution that
 actually emitted the part. In particular no unsuccessful portfolio run is
@@ -1385,8 +1385,7 @@ theorem labelEnvelope_reversed_size {P : Params} {cg : Graph} {run : Run}
   rw [← he]
   exact ⟨rfl, rfl⟩
 
-/-- The non-loop bound expands to the left by the measured gutter, so any
-envelope that reserves its stack yields the exact entry needed by placement. -/
+/-- A non-loop bound expands to the left by the measured gutter for a forward edge and uses the envelope itself for a reversed edge, so any envelope that reserves its stack yields the exact entry needed by placement. -/
 theorem labelEnvelope_nonloop_fits {P : Params} {cg : Graph} {run : Run}
     {labels : List MeasuredLabel} {k : Nat} {e : Edge} {env : Rect}
     (hk : cg.edges[k]? = some e) (hloop : e.tail ≠ e.head)
@@ -1406,28 +1405,35 @@ theorem labelEnvelope_nonloop_fits {P : Params} {cg : Graph} {run : Run}
         env.y + Labels.stackHeight cg.slot
             ((routeLabels labels e.decl).map fun l => (l.width, l.height)) ≤
           entry.y + entry.h := by
-  have hfirst : ∃ first, (routeLabels labels e.decl).head? = some first := by
+  obtain ⟨first, hf⟩ : ∃ first, (routeLabels labels e.decl).head? = some first := by
     unfold labelEnvelope at henv
     obtain ⟨first, hf, _⟩ := Option.bind_eq_some_iff.mp henv
     exact ⟨first, hf⟩
-  obtain ⟨first, hf⟩ := hfirst
   have hmem : first ∈ routeLabels labels e.decl :=
     List.mem_of_mem_head? (by rw [hf]; simp)
-  have hg := (hlab first (List.mem_filter.mp hmem).1).2.2
+  have hg : 0 ≤ first.gutter :=
+    (hlab first (List.mem_filter.mp hmem).1).2.2
   have hw0 := Labels.stackWidth_nonneg
-    ((routeLabels labels e.decl).map fun l => (l.width, l.height))
+      ((routeLabels labels e.decl).map fun l => (l.width, l.height))
   have hh0 : 0 ≤ Labels.stackHeight cg.slot
       ((routeLabels labels e.decl).map fun l => (l.width, l.height)) := by
     apply Labels.stackHeight_nonneg _ hslot
     intro size hs
     obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hs
     exact (hlab l (List.mem_filter.mp hl).1).2.1
-  let entry : Rect := { env with x := env.x - first.gutter, w := env.w + first.gutter }
+  have hb : (e.tail == e.head) = false := by simp [hloop]
+  let gutter : Int := if e.reversed then 0 else first.gutter
+  have hgutter : 0 ≤ gutter := by
+    unfold gutter
+    split <;> omega
+  let entry : Rect := { env with x := env.x - gutter, w := env.w + gutter }
   refine ⟨by omega, by omega, entry, ?_, ?_, ?_, ?_, ?_⟩
   · unfold labelBounds
     apply List.mem_filterMap.mpr
     refine ⟨(e, k), List.mem_zipIdx_iff_getElem?.mpr hk, ?_⟩
-    simp [henv, hloop, hf, entry]
+    cases he : e.reversed with
+    | false => simp [henv, hb, he, hf, entry, gutter]
+    | true => simp [henv, hb, he, entry, gutter]
   · dsimp only [entry]; omega
   · exact Int.le_refl _
   · dsimp only [entry]; omega

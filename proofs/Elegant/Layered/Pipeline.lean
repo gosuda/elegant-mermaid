@@ -164,6 +164,8 @@ structure MeasuredLabel where
   height : Int
   gutter : Int
 
+def labelGutter (slot : Int) : Int := max 1 (Int.fdiv slot 3)
+
 def measureLabels (P : Params) (m : Measure.Metric) (target : Int) (inp : Input) (direction : Direction) :
     Except LayoutError (List MeasuredLabel) := do
   let labels : List (Option MeasuredLabel) ← inp.labels.zipIdx.mapM fun q => do
@@ -173,7 +175,7 @@ def measureLabels (P : Params) (m : Measure.Metric) (target : Int) (inp : Input)
       let lines ← StyledMeasure.wrap m target q.1.text.toList
       let width := lines.foldl (fun w l => max w l.width) 0
       let height := (lines.length : Int) * P.lineH
-      let gutter := if m.profile == .cell then P.slot else 0
+      let gutter := labelGutter P.slot
       if I32_MAX < width ∨ I32_MAX < height ∨ I32_MAX < width + gutter ∨
           I32_MAX < height + gutter then throw .overflow
       let (width, height) := match direction with
@@ -254,8 +256,12 @@ def measuredGraph (P : Params) (inp : Input) (o : Options) (lines : List (List M
       pure { base with
         h := height
         loopExtent := extent.toNat
-        centerPort := inp.kind == "state" && modelBox.any (fun box =>
-          box.shape == "choice" || box.shape == "sm-circ" || box.shape == "fr-circ")
+        centerPort := modelBox.any (fun box =>
+          box.role == .node &&
+          ((inp.kind == "state" &&
+             (box.shape == "choice" || box.shape == "sm-circ" || box.shape == "fr-circ")) ||
+           (inp.kind == "usecase" && o.profile == .vector &&
+             (box.shape == "usecaseEllipse" || box.shape == "usecaseBusiness"))))
         clusterPath := match modelBox with
           | none => []
           | some box => Compound.path inp.boxes box }
@@ -483,7 +489,7 @@ def placedLabels (P : Params) (cg : Graph) (run : Run) (labels : List MeasuredLa
 def labelBounds (P : Params) (cg : Graph) (run : Run) (labels : List MeasuredLabel) : List Rect :=
   cg.edges.zipIdx.filterMap fun q => do
     let envelope ← labelEnvelope P cg run labels q.2 q.1
-    if q.1.tail == q.1.head then pure envelope
+    if q.1.tail == q.1.head || q.1.reversed then pure envelope
     else
       let first ← (routeLabels labels q.1.decl).head?
       pure { envelope with
