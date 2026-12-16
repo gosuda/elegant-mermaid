@@ -197,11 +197,10 @@ func stageComparisonWorkspace(root string) (string, string, error) {
 func compareOne(root, temporary, config, browser, slug string) (measurement, error) {
 	source := filepath.Join("docs", "examples", slug+".mmd")
 	mermaid, err := benchmarkRenderer(root, temporary, rendererBenchmark{
-		name:     slug + ".mermaid",
-		first:    filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg"),
-		repeat:   filepath.Join(temporary, slug+".mermaid-repeat.svg"),
-		sizePath: filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg"),
-		command:  "npx -y " + mermaidPackage + " -i " + source + " -o OUTPUT --puppeteerConfigFile CONFIG -b white",
+		name:    slug + ".mermaid",
+		first:   filepath.Join(root, "docs", "examples", "versus", slug+".mermaid.svg"),
+		repeat:  filepath.Join(temporary, slug+".mermaid-repeat.svg"),
+		command: "npx -y " + mermaidPackage + " -i " + source + " -o OUTPUT --puppeteerConfigFile CONFIG -b white",
 		build: func(target string) (string, []string, runOptions) {
 			return "npx", []string{"-y", mermaidPackage, "-i", filepath.Join(root, source), "-o", target, "--puppeteerConfigFile", config, "-b", "white"}, runOptions{root: root, browser: browser}
 		},
@@ -210,11 +209,10 @@ func compareOne(root, temporary, config, browser, slug string) (measurement, err
 		return measurement{}, err
 	}
 	emd, err := benchmarkRenderer(root, temporary, rendererBenchmark{
-		name:     slug + ".emd",
-		first:    filepath.Join(temporary, slug+".emd.svg"),
-		repeat:   filepath.Join(temporary, slug+".emd-repeat.svg"),
-		sizePath: filepath.Join(root, "docs", "examples", slug+".svg"),
-		command:  "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT " + source,
+		name:    slug + ".emd",
+		first:   filepath.Join(temporary, slug+".emd.svg"),
+		repeat:  filepath.Join(temporary, slug+".emd-repeat.svg"),
+		command: "bin/emd-go render -e svg --svg-text paths -t elegant-light -o OUTPUT " + source,
 		build: func(target string) (string, []string, runOptions) {
 			return filepath.Join(root, "bin", "emd-go"), []string{"render", "-e", "svg", "--svg-text", "paths", "-t", "elegant-light", "-o", target, filepath.Join(root, source)}, runOptions{root: root}
 		},
@@ -226,12 +224,11 @@ func compareOne(root, temporary, config, browser, slug string) (measurement, err
 }
 
 type rendererBenchmark struct {
-	name     string
-	first    string
-	repeat   string
-	sizePath string
-	command  string
-	build    func(target string) (string, []string, runOptions)
+	name    string
+	first   string
+	repeat  string
+	command string
+	build   func(target string) (string, []string, runOptions)
 }
 
 func benchmarkRenderer(root, temporary string, target rendererBenchmark) (renderer, error) {
@@ -243,7 +240,11 @@ func benchmarkRenderer(root, temporary string, target rendererBenchmark) (render
 	if _, err := output(timedOptions, timedName, timedArgs...); err != nil {
 		return renderer{}, err
 	}
-	deterministic, err := identicalFiles(target.first, target.repeat)
+	first, err := os.ReadFile(target.first)
+	if err != nil {
+		return renderer{}, err
+	}
+	repeat, err := os.ReadFile(target.repeat)
 	if err != nil {
 		return renderer{}, err
 	}
@@ -252,12 +253,8 @@ func benchmarkRenderer(root, temporary string, target rendererBenchmark) (render
 		return renderer{}, err
 	}
 	timing.Command = target.command
-	timing.Deterministic = deterministic
-	sized, err := os.ReadFile(target.sizePath)
-	if err != nil {
-		return renderer{}, err
-	}
-	timing.SVGBytes = len(sized)
+	timing.Deterministic = bytes.Equal(first, repeat)
+	timing.SVGBytes = len(first)
 	return timing, nil
 }
 
@@ -344,16 +341,4 @@ func browserExecutable() (string, error) {
 		}
 	}
 	return "", errors.New("set PUPPETEER_EXECUTABLE_PATH to an installed Chromium or Chrome binary")
-}
-
-func identicalFiles(first, second string) (bool, error) {
-	left, err := os.ReadFile(first)
-	if err != nil {
-		return false, err
-	}
-	right, err := os.ReadFile(second)
-	if err != nil {
-		return false, err
-	}
-	return bytes.Equal(left, right), nil
 }
