@@ -45,6 +45,7 @@ type Options struct {
 	Scene             scene.Options
 	BudgetExhausted   *bool
 	IgnoredDirections *[]string
+	PlaceLabels       func(*scene.Scene) error
 	capturePacking    *packingReservations
 }
 type scenePreparation struct {
@@ -74,7 +75,9 @@ func LayoutFamily(in Input, opts Options) (scene.Scene, error) {
 	if err := validateAttachments(in); err != nil {
 		return s, err
 	}
-	prepared, err := prepareSubgraphs(in, opts)
+	child := opts
+	child.PlaceLabels = nil
+	prepared, err := prepareSubgraphs(in, child)
 	if err != nil {
 		return s, err
 	}
@@ -86,17 +89,25 @@ func LayoutFamily(in Input, opts Options) (scene.Scene, error) {
 	if err != nil {
 		return s, err
 	}
-	if opts.capturePacking != nil {
-		*opts.capturePacking = packingReservations{loops: part.Extents, labels: part.LabelReservations}
-	}
-	s, err = layoutScene(in, opts.Scene, scenePreparation{layout: part, boxRuns: measuredBoxRuns(prepared, lines), labelRuns: measuredLabelRuns(g, prepared, lines)})
+	opts.recordLayout(part)
+	s, err = layoutScene(in, opts, scenePreparation{
+		layout:    part,
+		boxRuns:   measuredBoxRuns(prepared, lines),
+		labelRuns: measuredLabelRuns(g, prepared, lines),
+	})
 	if err == nil {
 		err = lowerVectorMath(&s, g, prepared, lines)
+	}
+	return s, err
+}
+
+func (opts Options) recordLayout(part Layout) {
+	if opts.capturePacking != nil {
+		*opts.capturePacking = packingReservations{loops: part.Extents, labels: part.LabelReservations}
 	}
 	if part.BudgetExhausted && opts.BudgetExhausted != nil {
 		*opts.BudgetExhausted = true
 	}
-	return s, err
 }
 
 func lowerVectorMath(s *scene.Scene, g *Graph, in Input, lines [][]measure.StyledLine) error {
@@ -107,7 +118,8 @@ func lowerVectorMath(s *scene.Scene, g *Graph, in Input, lines [][]measure.Style
 	return lowerMeasuredMath(s, boxes, labels)
 }
 
-func layoutScene(in Input, o scene.Options, prepared scenePreparation) (scene.Scene, error) {
+func layoutScene(in Input, opts Options, prepared scenePreparation) (scene.Scene, error) {
+	o := opts.Scene
 	s := scene.Scene{Dump: scene.Dump{Kind: in.Kind, Options: o}}
 	s.Boxes = slices.Clone(in.Boxes)
 	s.Routes = slices.Clone(in.Routes)
@@ -125,7 +137,10 @@ func layoutScene(in Input, o scene.Options, prepared scenePreparation) (scene.Sc
 		return s, err
 	}
 	assembleScene(&s, lines, in.Edges, titles, prepared.labelRuns)
-	return s, nil
+	if opts.PlaceLabels != nil {
+		err = opts.PlaceLabels(&s)
+	}
+	return s, err
 }
 
 func layoutComponents(g *Graph, thoroughness int) (Layout, error) {

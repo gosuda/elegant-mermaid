@@ -12,6 +12,7 @@ use crate::{
 
 #[path = "pipeline/scene_items.rs"]
 mod scene_items;
+pub(crate) use scene_items::LabelSpans;
 use scene_items::assemble;
 pub(crate) use scene_items::marker_axis;
 #[path = "pipeline/attachment_geometry.rs"]
@@ -290,20 +291,29 @@ pub fn layout_family(
     input: &Input,
     edges: &[EdgeOptions<'_>],
 ) -> Result<(Scene, bool), LayoutError> {
+    layout_with_spans(input, edges, None)
+}
+
+pub(crate) fn layout_with_spans(
+    input: &Input,
+    edges: &[EdgeOptions<'_>],
+    mut spans: Option<&mut LabelSpans>,
+) -> Result<(Scene, bool), LayoutError> {
     if edges.len() != input.routes.len() {
         return Err(LayoutError::Domain);
     }
     attachment_metadata::validate(input)?;
-    if let Some(scene) = super::isolate::layout(input, edges)? {
+    if let Some(scene) = super::isolate::layout(input, edges, spans.as_deref_mut())? {
         return Ok(scene);
     }
-    layout_unisolated(input, edges, &[])
+    layout_unisolated(input, edges, &[], spans)
 }
 
 pub(super) fn layout_unisolated(
     input: &Input,
     edges: &[EdgeOptions<'_>],
     fixed: &[super::isolate::Fixed<'_>],
+    spans: Option<&mut LabelSpans>,
 ) -> Result<(Scene, bool), LayoutError> {
     let route_lines = measure_route_labels(input)?;
     let (mut g, lines) = measured(input, edges)?;
@@ -373,6 +383,7 @@ pub(super) fn layout_unisolated(
         &lines,
         &measurements.route_lines,
         edges,
+        spans,
     )?;
     Ok((Scene::new(canvas, dump, items), budget))
 }

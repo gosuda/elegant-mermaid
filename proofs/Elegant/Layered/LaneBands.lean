@@ -257,6 +257,11 @@ def buildPin (axis : Axis) (bands : List Band) (s : Scene) : Pin :=
           axis.point last⟩
       | _, _ => none }
 
+def labelInk : Primitive → Bool
+  | .text _ => true
+  | .rect _ paint | .polyline _ _ paint => paint.style == "rule"
+  | _ => false
+
 def moveGroup (pin : Pin) (g : Group) : Except LayoutError Group := do
   let move := match g.role with
     | .edge =>
@@ -264,11 +269,15 @@ def moveGroup (pin : Pin) (g : Group) : Except LayoutError Group := do
       | some d => routeMove d
       | none => Move.constant 0
     | _ => Move.constant (pin.boxDelta g.owner)
+  let label := Move.constant (pin.labelDelta g.owner)
   let items ← g.items.mapM fun item =>
-    match item with
-    | .text _ => (Move.constant (pin.labelDelta g.owner)).primitive pin.axis item
-    | _ => move.primitive pin.axis item
+    (if labelInk item then label else move).primitive pin.axis item
   pure { g with items := items }
+
+theorem labelInk_rule (r : Rect) (points : List Point) (corner : Int) (p : Paint)
+    (h : p.style = "rule") :
+    labelInk (.rect r p) = true ∧ labelInk (.polyline points corner p) = true := by
+  simp [labelInk, h]
 
 def placeRect (axis : Axis) (start thickness : Int) (r : Rect) : Rect :=
   axis.withLength (axis.withStart r start) thickness

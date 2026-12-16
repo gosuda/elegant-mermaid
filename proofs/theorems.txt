@@ -1726,6 +1726,7 @@ Elegant.Layered.LaneBands.spacing_slot_pos
 Elegant.Layered.LaneBands.strip_disjoint
 Elegant.Layered.LaneBands.placeItem_text
 Elegant.Layered.LaneBands.placeItem_preserves_rule
+Elegant.Layered.LaneBands.labelInk_rule
 Elegant.Layered.LaneBands.replaceRouteItem_preserves_rule
 Elegant.Layered.LaneBands.dump_ignores_items
 Elegant.Layered.LaneBands.c7_c8b_no_label_pair

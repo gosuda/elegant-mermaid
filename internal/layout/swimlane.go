@@ -6,6 +6,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/diag"
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/geom"
+	"github.com/gosuda/elegant-mermaid/internal/layout/layered"
 	swimlanemodel "github.com/gosuda/elegant-mermaid/internal/model/swimlane"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
@@ -22,13 +23,17 @@ func FromSwimlane(m *swimlanemodel.Model, profile scene.Profile, options scene.O
 }
 
 func layoutSwimlane(in Input) (scene.Scene, []diag.Diagnostic, error) {
-	s, budget, _, err := layoutLayered(in)
+	options := resolveOptions(in.Options)
+	options.Profile, options.Direction = in.Profile, in.Direction
+	var budget bool
+	s, err := layered.LayoutFamily(familyInput(in), layered.Options{
+		Scene:           options,
+		BudgetExhausted: &budget,
+		PlaceLabels:     func(s *scene.Scene) error { return pinBands(in, s) },
+	})
 	var ds []diag.Diagnostic
 	if budget {
 		ds = append(ds, diag.Diagnostic{Code: "layout/budget-exhausted", Severity: diag.SeverityInfo, Message: "layout stopped at its iteration cap"})
-	}
-	if err == nil {
-		err = pinBands(in, &s)
 	}
 	return s, ds, err
 }
