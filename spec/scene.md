@@ -10,6 +10,14 @@ This file fixes the parts of a scene, the closed primitive set, the shape and te
 - scene-04: `items` MUST be an ordered list of `Group` values, and draw order MUST be list order, so a later item is drawn over an earlier one. [just go-check]
 - scene-05: Validators, metrics, and Lean theorems MUST read only the dump part, and back ends MUST read only `profile`, `canvas`, and `items`. [just validate]
 
+## Clear channels
+
+- scene-58: After family layout, the final scene MUST use a single straight segment when the conditions below hold. Evaluate the candidates against the original scene. Keep the path when a condition fails. Preserve the boxes, labels, declared direction, orthogonality and group order. Apply the cell attachment rule to the chosen path. [just lean-parity]
+    Only consider unlabelled orthogonal links with a bend between distinct nodes. The two ports must align strictly between the corners of the facing sides. Keep self-loops, shared trunks, branches with offset ports, and the structural paths of sequence, Git graph, railroad, tree view and timeline diagrams. Remove intermediate points, not the attachment positions on the painted outlines. Keep formula strokes and marker ends separate from the wire.
+    For two otherwise isolated rectangular nodes with one unlabelled link in each direction, reserve two lanes together. This applies to flowchart, state, class, requirement, agent flow and swimlane links. Both paths must use the same centred ports in opposite directions, and at least one must turn. Offset each by 4 px or one cell from the common axis. Use the lower cross coordinate for the direction of increasing coordinates. Both lanes must fit strictly inside both faces. Check the whole strip before moving either line.
+- scene-59: A candidate line or strip MUST clear other boxes by at least 4 px and other route bounds and nonempty labels by at least 8 px. In cell output keep at least one cell. [just parity]
+    Ignore a nonexclusive group that contains both ends. Architecture links may also cross other nonexclusive frames, but must keep 4 px or one cell from their headings. Compute distances on each axis: separation on either axis suffices. The bounds of a route include all its original points.
+
 ## Groups
 
 - scene-06: Groups MUST NOT nest, and a `Group` MUST have `role`, `owner`, and `items`. [just go-check]

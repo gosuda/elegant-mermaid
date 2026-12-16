@@ -14,10 +14,14 @@ func Layout(in Input) (scene.Scene, []diag.Diagnostic, error) {
 		return scene.Scene{}, nil, fmt.Errorf("unsupported layout kind %q", in.Kind)
 	}
 	s, ds, err := binding.layout(in)
-	if err == nil && in.Profile == scene.ProfileCell {
+	if err != nil {
+		return s, ds, err
+	}
+	preferDirect(in, &s)
+	if in.Profile == scene.ProfileCell {
 		scene.ProjectCellAttachments(&s)
 	}
-	return s, ds, err
+	return s, ds, nil
 }
 
 func layoutFlowchart(in Input) (scene.Scene, []diag.Diagnostic, error) {

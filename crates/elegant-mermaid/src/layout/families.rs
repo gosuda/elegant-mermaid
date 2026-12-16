@@ -163,6 +163,7 @@ pub fn layout(
         LayoutError::Overflow => crate::error::RenderError::Overflow,
         LayoutError::Domain => crate::error::RenderError::InvalidConfig { errors: 1 },
     })?;
+    super::direct::apply(input, &mut scene);
     crate::scene::project_cell_attachments(&mut scene);
     let mut diagnostics = if budget {
         vec![crate::diag::Diagnostic {

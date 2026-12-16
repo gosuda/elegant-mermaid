@@ -99,6 +99,12 @@ impl PortSpan {
         (self.left + inset..=self.left + self.width - inset).contains(&column)
     }
 
+    fn fits(&self, index: i64, previous: i64, c: i64) -> Result<bool, LayoutError> {
+        Ok(self.usable(c)
+            && (index == 0 || c - previous >= self.gap)
+            && (index + 1 == self.count || self.column(index + 1)? - c >= self.gap))
+    }
+
     fn choose(
         &self,
         index: i64,
@@ -106,9 +112,7 @@ impl PortSpan {
         candidate: Option<i64>,
     ) -> Result<i64, LayoutError> {
         if let Some(c) = candidate
-            && self.usable(c)
-            && (index == 0 || c - previous >= self.gap)
-            && (index + 1 == self.count || self.column(index + 1)? - c >= self.gap)
+            && self.fits(index, previous, c)?
         {
             return Ok(c);
         }
@@ -131,6 +135,56 @@ impl PortSide<'_, '_> {
         }
         (self.input.neighbour(u, first) == v && self.input.neighbour(u, *edges.last()?) == v)
             .then(|| i64::from(self.input.x[u]))
+    }
+
+    fn peer(&self, v: usize, edge: usize) -> Result<usize, LayoutError> {
+        let p = self.input.proper;
+        let chain = p
+            .chains
+            .get(p.edges[edge].original)
+            .ok_or(LayoutError::Domain)?;
+        let [first, .., last] = chain.as_slice() else {
+            return Err(LayoutError::Domain);
+        };
+        let other = if *first == v { *last } else { *first };
+        if other >= p.nodes.len() {
+            return Err(LayoutError::Domain);
+        }
+        Ok(other)
+    }
+
+    fn paired_rails(
+        &self,
+        v: usize,
+        edges: &[usize],
+        span: &PortSpan,
+    ) -> Result<bool, LayoutError> {
+        let [first, .., last] = edges else {
+            return Ok(true);
+        };
+        let (a, b) = (
+            self.input.neighbour(v, *first),
+            self.input.neighbour(v, *last),
+        );
+        let p = self.input.proper;
+        if span.count != 2 || !p.nodes[a].label || !p.nodes[b].label {
+            return Ok(true);
+        }
+        let (left, right) = (self.peer(v, *first)?, self.peer(v, *last)?);
+        let (l, r) = (&p.nodes[left].node, &p.nodes[right].node);
+        let x = self.input.x;
+        let offset = i64::from(x[left]) + i64::from(x[right]) - 2 * i64::from(x[v]);
+        if left == right
+            || p.rank[left] != p.rank[right]
+            || (l.w, l.h) != (r.w, r.h)
+            || offset.abs() > 1
+        {
+            return Ok(true);
+        }
+        let (Some(start), Some(end)) = (self.facing_column(v, a), self.facing_column(v, b)) else {
+            return Ok(false);
+        };
+        Ok(span.fits(0, span.left, start)? && span.fits(1, start, end)?)
     }
 
     fn assign(&self, v: usize, edges: &[usize], out: &mut [i32]) -> Result<(), LayoutError> {
@@ -161,7 +215,10 @@ impl PortSide<'_, '_> {
             };
             return uniform_port(column, edges, out);
         }
-        let align = p.params.label_gutter() > 1 && span.gap > 0 && input.can_align(v);
+        let align = p.params.label_gutter() > 1
+            && span.gap > 0
+            && input.can_align(v)
+            && self.paired_rails(v, edges, &span)?;
         let mut previous = left;
         for (j, group) in groups().enumerate() {
             let offer = if align {

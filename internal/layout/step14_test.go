@@ -89,6 +89,15 @@ func TestReversedLanes(t *testing.T) {
 	in.Routes = append(in.Routes, Route{ID: "e1", From: "B", To: "A", Orthogonal: true})
 	in.Options.Thoroughness = 1
 	s := step14Scene(t, in)
+	for _, r := range s.Routes {
+		assertUnbent(t, r)
+	}
+	if s.Routes[0].Points[0].X == s.Routes[1].Points[0].X {
+		t.Fatal("the return hides the forward route")
+	}
+	in.Labels = []Label{{ID: "e1.label", Owner: "e1", Text: "return"}}
+	s = step14Scene(t, in)
+	assertCellText(t, s, "return")
 	points := s.Routes[1].Points
 	if len(points) != 6 {
 		t.Fatalf("reversed route: %v", points)

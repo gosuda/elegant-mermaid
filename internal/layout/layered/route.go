@@ -156,9 +156,67 @@ func (side portSide) assign(v int32, edges, out []int32) error {
 	return side.spread(v, edges, out, span)
 }
 
+func (side portSide) peer(v, edge int32) (int32, error) {
+	id := side.p.Edges[edge].Original
+	if !validIndex(id, len(side.p.Chains)) || len(side.p.Chains[id]) < 2 {
+		return 0, ErrGraph
+	}
+	chain := side.p.Chains[id]
+	other := chain[0]
+	if other == v {
+		other = chain[len(chain)-1]
+	}
+	if !validIndex(other, len(side.p.Nodes)) {
+		return 0, ErrGraph
+	}
+	return other, nil
+}
+
+func (side portSide) matchingPeers(v, a, b int32) bool {
+	p := side.p
+	left, right := &p.Nodes[a], &p.Nodes[b]
+	delta := int64(side.x[a]) + int64(side.x[b]) - 2*int64(side.x[v])
+	return a != b && p.Rank[a] == p.Rank[b] && left.W == right.W && left.H == right.H && delta >= -1 && delta <= 1
+}
+
+func (side portSide) alignFace(v int32, edges []int32, span portSpan) (bool, error) {
+	if side.p.LabelGutter <= 1 || span.gap <= 0 || !side.p.Nodes[v].alignsPorts() {
+		return false, nil
+	}
+	if span.count != 2 {
+		return true, nil
+	}
+	p := side.p
+	a := portNeighbour(p, v, edges[0])
+	b := portNeighbour(p, v, edges[len(edges)-1])
+	if p.Nodes[a].Label == nil || p.Nodes[b].Label == nil {
+		return true, nil
+	}
+	left, err := side.peer(v, edges[0])
+	if err != nil {
+		return false, err
+	}
+	right, err := side.peer(v, edges[len(edges)-1])
+	if err != nil {
+		return false, err
+	}
+	if !side.matchingPeers(v, left, right) {
+		return true, nil
+	}
+	return side.bothFit(v, a, b, span), nil
+}
+
+func (side portSide) bothFit(v, a, b int32, span portSpan) bool {
+	first, ok := side.facingColumn(v, a)
+	last, offered := side.facingColumn(v, b)
+	return ok && offered && span.fits(0, span.left, first) && span.fits(1, first, last)
+}
+
 func (side portSide) spread(v int32, edges, out []int32, span portSpan) error {
-	node := &side.p.Nodes[v]
-	align := side.p.LabelGutter > 1 && span.gap > 0 && node.alignsPorts()
+	align, err := side.alignFace(v, edges, span)
+	if err != nil {
+		return err
+	}
 	previous := span.left
 	for j := int64(0); len(edges) != 0; j++ {
 		u := portNeighbour(side.p, v, edges[0])
