@@ -374,13 +374,14 @@ impl Router {
         profile: Profile,
     ) -> Result<Vec<Point>, LayoutError> {
         let cross_cost = match profile {
-            Profile::Vector => 5 * self.bend,
+            Profile::Vector => 10 * self.bend,
             Profile::Cell => 0,
         };
+        let gutter = (self.slot / 3).max(1);
         let attempts = [
-            (self.slot, Channel::Separate),
+            (gutter, Channel::Separate),
             (0, Channel::Separate),
-            (self.slot, Channel::AllowOverlap),
+            (gutter, Channel::AllowOverlap),
             (0, Channel::AllowOverlap),
         ];
         for (inflate, channel) in attempts {

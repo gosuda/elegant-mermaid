@@ -1,10 +1,10 @@
 use super::{Axis, LayoutError, constant, meets_interior, move_caption, pipeline};
 use crate::geom::{Point, Rect, Size, contains, inflate};
-use crate::scene::{BoxRole, Dump, Group, GroupRole, Item, Profile};
+use crate::scene::{BoxRole, Dump, Group, Profile};
 
 struct Caption<'a> {
     dump: &'a Dump,
-    items: &'a [Group],
+    headings: &'a [Rect],
     canvas: Rect,
     owner: usize,
     label: usize,
@@ -16,6 +16,7 @@ pub(super) fn improve_labels(
     items: &mut [Group],
     size: Size,
     spans: &pipeline::LabelSpans,
+    headings: &[Rect],
 ) -> Result<(), LayoutError> {
     if dump.options.profile != Profile::Vector {
         return Ok(());
@@ -38,7 +39,7 @@ pub(super) fn improve_labels(
         };
         let caption = Caption {
             dump,
-            items,
+            headings,
             canvas,
             owner,
             label,
@@ -133,14 +134,9 @@ impl Caption<'_> {
         {
             return false;
         }
-        self.items
+        self.headings
             .iter()
-            .filter(|g| g.role == GroupRole::Group)
-            .all(|g| {
-                !g.items
-                    .iter()
-                    .any(|item| matches!(item, Item::Text(t) if meets_interior(&t.rect, &padded)))
-            })
+            .all(|rect| !meets_interior(rect, &padded))
     }
 
     fn clear_of_wires(&self, rect: Rect) -> bool {

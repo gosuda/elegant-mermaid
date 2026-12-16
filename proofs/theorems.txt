@@ -307,6 +307,7 @@ Elegant.Layered.LaneBands.vacantStrip_spec
 Elegant.Layered.LaneBands.vacantLabelStrip_preserves_and_clears
 Elegant.Layered.LaneBands.textObstacle_contains_closed
 Elegant.Layered.LaneBands.textObstacle_vector_clearance
+Elegant.Layered.LaneBands.heading_reserved
 Elegant.Layered.LaneBands.goalCrossPrice_eq_zero_of_ne
 Elegant.Layered.LaneBands.blocksRoute_vector_node
 Elegant.Layered.LaneBands.RouteGrid.free_bounded
