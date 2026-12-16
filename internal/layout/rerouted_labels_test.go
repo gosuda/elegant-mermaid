@@ -17,6 +17,10 @@ func TestReroutedConnectorsClearTheirVectorLabels(t *testing.T) {
 		"state/mermaid/state-diagram-v2~nightly-check~elk~elk-notes-keep-their-layout.mmd",
 		"state/mermaid/state-diagram-v2~nightly-check~v2-should-render-a-state-with-a-note-together-with-another-state.mmd",
 		"state/mermaid/state-diagram~pr-check~should-render-a-state-with-a-note-together-with-another-state.mmd",
+		"swimlane/mermaid/swimlanes~pr-check~14-messy-layout.mmd",
+		"swimlane/mermaid/swimlanes~pr-check~8-query-process-2.mmd",
+		"swimlane/mermaid/swimlanes~pr-check~query-process.mmd",
+		"swimlane/mermaid/swimlanes~pr-check~sales-process.mmd",
 	} {
 		t.Run(path, func(t *testing.T) {
 			source, err := os.ReadFile(filepath.Join("..", "..", "corpus", path))

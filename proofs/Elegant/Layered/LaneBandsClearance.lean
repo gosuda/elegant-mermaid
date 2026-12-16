@@ -35,7 +35,7 @@ by real stages:
   the Bool test the search applies). The obstacle list contains every
   exclusive box outside the route's scope (proved as `obstacle_cover`
   below). Scope note: `obstacleOf` selection in `rerouteBands` keeps every
-  box with `b.exclusive && b.id != r.fromId && b.id != r.toId`, while C6
+  exclusive non-endpoint box and all exclusive vector nodes, while C6
   exempts the whole scope (endpoints plus ancestors). The obstacle list
   is therefore a superset of the C6-relevant boxes: ancestors stay in the
   obstacle list, which is conservative (more obstacles, never fewer).
@@ -650,14 +650,14 @@ theorem restoreOrigin_C6 (axis : Axis) (s s' : Scene)
 
 /-- The `rerouteBands` obstacle list contains every exclusive box outside
 the route's scope. C6 exempts endpoints plus ancestors while the filter
-keeps every box except the two endpoints, so the obstacle list is a
+keeps every exclusive non-endpoint box, so the obstacle list is a
 superset of the C6-relevant boxes (conservative for soundness). -/
 theorem obstacle_cover (s : Scene) (axis : Axis) (r : Route) (b : Box)
     (hb : b ∈ s.boxes)
     (hex : b.exclusive = true)
     (hscope : b.id ∉ s.layoutDump.routeScope r) :
     obstacleOf axis b.rect ∈
-      (s.boxes.filter (fun b => b.exclusive && b.id != r.fromId && b.id != r.toId)).map
+      (s.boxes.filter (blocksRoute s.options.profile r)).map
         (fun b => obstacleOf axis b.rect) := by
   have hfrom : r.fromId ∈ s.layoutDump.routeScope r := by
     simp [LayoutDump.routeScope]
@@ -666,11 +666,10 @@ theorem obstacle_cover (s : Scene) (axis : Axis) (r : Route) (b : Box)
   have hne_from : b.id ≠ r.fromId := fun heq => hscope (heq.symm ▸ hfrom)
   have hne_to : b.id ≠ r.toId := fun heq => hscope (heq.symm ▸ hto)
   have hmem : b ∈ s.boxes.filter
-      (fun b => b.exclusive && b.id != r.fromId && b.id != r.toId) := by
+      (blocksRoute s.options.profile r) := by
     rw [List.mem_filter]
     refine ⟨hb, ?_⟩
-    simp only [Bool.and_eq_true, bne_iff_ne]
-    exact ⟨⟨hex, hne_from⟩, hne_to⟩
+    simp [blocksRoute, hex, hne_from, hne_to]
   exact List.mem_map.mpr ⟨b, hmem, rfl⟩
 
 /-- `replaceFrame` never changes the route list. -/
@@ -829,9 +828,7 @@ theorem rerouteBands_mem (axis : Axis) (sp : Spacing) (bend : Int)
         s.boxes.find? (fun b => b.id == r.fromId) = some fb ∧
         s.boxes.find? (fun b => b.id == r.toId) = some tb ∧
         routeEnds axis sp pin fb tb old.points = .ok ends ∧
-        obs = ((s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
-          b.id != r.toId)).map (fun b => obstacleOf axis b.rect) ++
-          textObstacles axis s) ∧
+        obs = routeObstacles axis s r ∧
         BandRoute axis sp ends obs bend pts ∧ r'.points = pts)) := by
   have hconv : ∀ x : String, (fun b : Band => b.id == x || b.members.contains x) =
       (fun b : Band => b.id == x || decide (x ∈ b.members)) := by

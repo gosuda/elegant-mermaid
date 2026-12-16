@@ -45,6 +45,10 @@ func newObstacle(axis laneAxis, r geom.Rect) obstacle {
 	return obstacle{cross0, cross0 + int64(*axis.length(&r)), rank0, rank0 + int64(*rank.length(&r))}
 }
 
+func (o obstacle) padded(gap int64) obstacle {
+	return obstacle{o.cross0 - gap, o.cross1 + gap, o.rank0 - gap, o.rank1 + gap}
+}
+
 func (o obstacle) crossesRankLine(rank, cross0, cross1 int64) bool {
 	return o.rank0 < rank && rank < o.rank1 && cross0 < o.cross1 && o.cross0 < cross1
 }
@@ -53,9 +57,10 @@ func (o obstacle) crossesCrossLine(cross, rank0, rank1 int64) bool {
 	return o.cross0 < cross && cross < o.cross1 && rank0 < o.rank1 && o.rank0 < rank1
 }
 
-// A reservation is a segment of another route. A candidate segment may cross it
-// but may not run along it: collinear overlap merges two routes into one line.
-type reservation struct{ a, b gridPoint }
+type reservation struct {
+	a, b   gridPoint
+	shared bool
+}
 
 func (r reservation) overlaps(a, b gridPoint) bool {
 	if a.rank == b.rank && r.a.rank == r.b.rank && a.rank == r.a.rank {
@@ -67,10 +72,28 @@ func (r reservation) overlaps(a, b gridPoint) bool {
 	return false
 }
 
+func (p gridPoint) along(move int) (int64, int64) {
+	if move < moveRankUp {
+		return p.cross, p.rank
+	}
+	return p.rank, p.cross
+}
+
+func (r reservation) crossed(a, b gridPoint, last, move int) bool {
+	start, line := a.along(move)
+	end, _ := b.along(move)
+	at, lo := r.a.along(move)
+	other, hi := r.b.along(move)
+	return at == other && min(lo, hi) < line && line < max(lo, hi) &&
+		((min(start, end) < at && at < max(start, end)) || (last == move && at == start))
+}
+
 type routeGrid struct {
 	cross, rank []int64
 	obstacles   []obstacle
 	reserved    []reservation
+	hard        bool
+	crossCost   int64
 }
 
 func newRouteGrid(obstacles []obstacle, reserved []reservation, inflate int64, entry, exit gridPoint) *routeGrid {
@@ -82,7 +105,7 @@ func newRouteGrid(obstacles []obstacle, reserved []reservation, inflate int64, e
 	}
 	slices.Sort(cross)
 	slices.Sort(rank)
-	return &routeGrid{cross: slices.Compact(cross), rank: slices.Compact(rank), obstacles: obstacles, reserved: reserved}
+	return &routeGrid{cross: slices.Compact(cross), rank: slices.Compact(rank), obstacles: obstacles, reserved: reserved, hard: true}
 }
 
 func (g *routeGrid) vertex(p gridPoint) int {
@@ -121,7 +144,7 @@ func (g *routeGrid) neighbour(v, move int) (int, bool) {
 	return i*len(g.rank) + j, true
 }
 
-func (g *routeGrid) free(a, b gridPoint) bool {
+func (g *routeGrid) clearOfObstacles(a, b gridPoint) bool {
 	for _, o := range g.obstacles {
 		if a.rank == b.rank && o.crossesRankLine(a.rank, min(a.cross, b.cross), max(a.cross, b.cross)) {
 			return false
@@ -130,9 +153,22 @@ func (g *routeGrid) free(a, b gridPoint) bool {
 			return false
 		}
 	}
-	for _, r := range g.reserved {
-		if r.overlaps(a, b) {
-			return false
+	return true
+}
+
+func (p gridPoint) bounded() bool {
+	return abs64(p.cross) <= geom.CoordLimit && abs64(p.rank) <= geom.CoordLimit
+}
+
+func (g *routeGrid) free(a, b gridPoint) bool {
+	if !a.bounded() || !b.bounded() || !g.clearOfObstacles(a, b) {
+		return false
+	}
+	if g.hard {
+		for _, r := range g.reserved {
+			if !r.shared && r.overlaps(a, b) {
+				return false
+			}
 		}
 	}
 	return true
@@ -186,40 +222,74 @@ func (s *routeSearch) heuristic(v int) int64 {
 	return abs64(p.cross-g.cross) + abs64(p.rank-g.rank)
 }
 
-func (s *routeSearch) relax(state int, cost int64, move int) {
+func (s *routeSearch) advance(cost int64, a, b gridPoint, last, move int) (int64, error) {
+	step := abs64(b.cross-a.cross) + abs64(b.rank-a.rank) + s.turn(last, move)
+	next, err := laneAdd(cost, step)
+	if err != nil || s.grid.crossCost == 0 {
+		return next, err
+	}
+	for _, r := range s.grid.reserved {
+		if !r.crossed(a, b, last, move) {
+			continue
+		}
+		next, err = laneAdd(next, s.grid.crossCost)
+		if err != nil {
+			return 0, err
+		}
+	}
+	return next, nil
+}
+
+func (s *routeSearch) relax(state int, cost int64, move int) error {
 	v, last := state/moveCount, state%moveCount
 	if move == last^1 {
-		return
+		return nil
 	}
 	w, ok := s.grid.neighbour(v, move)
 	if !ok {
-		return
+		return nil
 	}
 	a, b := s.grid.point(v), s.grid.point(w)
 	if !s.grid.free(a, b) {
-		return
+		return nil
 	}
-	next := cost + abs64(b.cross-a.cross) + abs64(b.rank-a.rank) + s.turn(last, move)
+	next, err := s.advance(cost, a, b, last, move)
+	if err != nil {
+		return err
+	}
 	target := w*moveCount + move
 	if known, seen := s.dist[target]; seen && known <= next {
-		return
+		return nil
+	}
+	priority, err := laneAdd(next, s.heuristic(w))
+	if err != nil {
+		return err
 	}
 	s.dist[target], s.pred[target] = next, state
-	heap.Push(&s.queue, searchItem{next + s.heuristic(w), target})
+	heap.Push(&s.queue, searchItem{priority, target})
+	return nil
 }
 
-func (s *routeSearch) settle(state int, cost int64) {
-	if state/moveCount == s.goal {
-		if total := cost + s.turn(state%moveCount, s.endMove); s.best < 0 || total < s.best {
+func (s *routeSearch) settle(state int, cost int64) error {
+	if state/moveCount == s.goal && state%moveCount != s.endMove^1 {
+		p := s.grid.point(s.goal)
+		total, err := s.advance(cost, p, p, state%moveCount, s.endMove)
+		if err != nil {
+			return err
+		}
+		if s.best < 0 || total < s.best {
 			s.best, s.bestState = total, state
 		}
 	}
 	for move := range moveCount {
-		s.relax(state, cost, move)
+		if err := s.relax(state, cost, move); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
-func (s *routeSearch) run() ([]int, bool) {
+func (s *routeSearch) run() ([]int, error) {
 	s.dist, s.pred = map[int]int64{}, map[int]int{}
 	s.best, s.bestState = -1, -1
 	first := s.start*moveCount + s.startMove
@@ -232,13 +302,15 @@ func (s *routeSearch) run() ([]int, bool) {
 		}
 		cost := item.priority - s.heuristic(item.state/moveCount)
 		if known, seen := s.dist[item.state]; seen && known == cost {
-			s.settle(item.state, cost)
+			if err := s.settle(item.state, cost); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if s.best < 0 {
-		return nil, false
+		return nil, nil
 	}
-	return s.path(), true
+	return s.path(), nil
 }
 
 func (s *routeSearch) path() []int {
@@ -258,19 +330,15 @@ func abs64(v int64) int64 {
 }
 
 type bandRouter struct {
-	scene *scene.Scene
-	axis  laneAxis
-	slot  int64
-	bend  int64
+	labels []obstacle
+	scene  *scene.Scene
+	axis   laneAxis
+	slot   int64
+	bend   int64
 }
 
-// routeBetweenBands reroutes every cross-band route in route order. In the cell
-// profile, where two collinear routes merge into one line of glyphs, a route
-// avoids running along the routes it shares no endpoint with: the final points
-// of earlier routes, the kept points of routes it does not reroute, and the
-// fixed end stubs of later routes.
-func routeBetweenBands(s *scene.Scene, axis laneAxis, spacing laneSpacing, bands []laneBand, original [][]geom.Point) error {
-	router := bandRouter{scene: s, axis: axis, slot: spacing.slot, bend: spacing.bend}
+func (router *bandRouter) routeBetweenBands(bands []laneBand, original [][]geom.Point) error {
+	s := router.scene
 	plans := make([]*routeEnds, len(s.Routes))
 	for i := range s.Routes {
 		ends, ok, err := router.plan(&s.Routes[i], original[i], bands)
@@ -310,32 +378,34 @@ func sharesEnd(a, b *scene.Route) bool {
 }
 
 func (r *bandRouter) reservations(i int, plans []*routeEnds) []reservation {
-	if r.scene.Options.Profile != scene.ProfileCell {
-		return nil
-	}
+	cell := r.scene.Options.Profile == scene.ProfileCell
 	var out []reservation
 	for j := range r.scene.Routes {
 		other := &r.scene.Routes[j]
-		if j == i || sharesEnd(&r.scene.Routes[i], other) {
+		if j == i {
+			continue
+		}
+		shared := sharesEnd(&r.scene.Routes[i], other)
+		if cell && shared {
 			continue
 		}
 		if j > i && plans[j] != nil {
-			out = appendReservation(out, r.gridPoint(plans[j].source), plans[j].entry)
-			out = appendReservation(out, plans[j].exit, r.gridPoint(plans[j].target))
+			out = appendReservation(out, r.gridPoint(plans[j].source), plans[j].entry, shared)
+			out = appendReservation(out, plans[j].exit, r.gridPoint(plans[j].target), shared)
 			continue
 		}
 		for k := 1; k < len(other.Points); k++ {
-			out = appendReservation(out, r.gridPoint(other.Points[k-1]), r.gridPoint(other.Points[k]))
+			out = appendReservation(out, r.gridPoint(other.Points[k-1]), r.gridPoint(other.Points[k]), shared)
 		}
 	}
 	return out
 }
 
-func appendReservation(out []reservation, a, b gridPoint) []reservation {
+func appendReservation(out []reservation, a, b gridPoint, shared bool) []reservation {
 	if a == b || (a.rank != b.rank && a.cross != b.cross) {
 		return out
 	}
-	return append(out, reservation{a, b})
+	return append(out, reservation{a: a, b: b, shared: shared})
 }
 
 func (r *bandRouter) gridPoint(p geom.Point) gridPoint {
@@ -397,14 +467,16 @@ func (r *bandRouter) obstacles(from, to string) ([]obstacle, error) {
 	var out []obstacle
 	for i := range r.scene.Boxes {
 		box := &r.scene.Boxes[i]
-		if box.Exclusive && box.ID != from && box.ID != to {
+		endpoint := box.ID == from || box.ID == to
+		protect := r.scene.Options.Profile == scene.ProfileVector && box.Role == scene.RoleNode
+		if box.Exclusive && (!endpoint || protect) {
 			out = append(out, newObstacle(r.axis, box.Rect))
 		}
 	}
 	if r.scene.Options.Profile == scene.ProfileCell {
 		return r.appendCellTextObstacles(out)
 	}
-	return out, nil
+	return append(out, r.labels...), nil
 }
 
 func (r *bandRouter) appendCellTextObstacles(out []obstacle) ([]obstacle, error) {
@@ -429,33 +501,33 @@ func appendLineObstacles(out []obstacle, axis laneAxis, lines []cells.Positioned
 		if line.Rect.W == 0 {
 			continue
 		}
-		bound := newObstacle(axis, line.Rect)
-		bound.cross0--
-		bound.cross1++
-		bound.rank0--
-		bound.rank1++
-		out = append(out, bound)
+		out = append(out, newObstacle(axis, line.Rect).padded(1))
 	}
 	return out
 }
 
 type routeAttempt struct {
-	inflate  int64
-	reserved []reservation
+	inflate int64
+	hard    bool
 }
 
-// route searches with the reservations first; when no route clears them, it
-// falls back to the search that only avoids boxes and text.
 func (r *bandRouter) route(route *scene.Route, ends routeEnds, reserved []reservation) error {
 	obstacles, err := r.obstacles(route.From, route.To)
 	if err != nil {
 		return err
 	}
-	for _, attempt := range [4]routeAttempt{{r.slot, reserved}, {0, reserved}, {r.slot, nil}, {0, nil}} {
-		grid := newRouteGrid(obstacles, attempt.reserved, attempt.inflate, ends.entry, ends.exit)
+	for _, attempt := range [4]routeAttempt{{r.slot, true}, {0, true}, {r.slot, false}, {0, false}} {
+		grid := newRouteGrid(obstacles, reserved, attempt.inflate, ends.entry, ends.exit)
+		grid.hard = attempt.hard
+		if r.scene.Options.Profile != scene.ProfileCell {
+			grid.crossCost = 5 * r.bend
+		}
 		search := routeSearch{grid: grid, start: grid.vertex(ends.entry), goal: grid.vertex(ends.exit), startMove: ends.startMove, endMove: ends.endMove, bend: r.bend}
-		vertices, found := search.run()
-		if !found {
+		vertices, err := search.run()
+		if err != nil {
+			return err
+		}
+		if len(vertices) == 0 {
 			continue
 		}
 		points, err := r.polyline(grid, vertices, ends)
@@ -511,6 +583,9 @@ func collinear(a, b, c geom.Point) bool {
 }
 
 func (r *bandRouter) clear(route *scene.Route, points []geom.Point, grid *routeGrid) (bool, error) {
+	if !r.clearSegments(points, grid) {
+		return false, nil
+	}
 	for i := range r.scene.Boxes {
 		box := &r.scene.Boxes[i]
 		if !box.Exclusive || box.ID == route.From || box.ID == route.To {
@@ -521,7 +596,7 @@ func (r *bandRouter) clear(route *scene.Route, points []geom.Point, grid *routeG
 			return false, err
 		}
 	}
-	return r.clearSegments(points, grid), nil
+	return true, nil
 }
 
 // Search checks entry-to-exit geometry; the assembled source and target stubs

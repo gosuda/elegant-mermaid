@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use super::LayoutError;
-use super::{Axis, Band, narrow};
+use super::{Axis, Band, checked_add, narrow};
 use crate::geom::{Point, Rect};
 use crate::scene::{self, GroupRole, Item, Profile};
 
@@ -52,6 +52,14 @@ impl Obstacle {
             rank1: rank0 + i64::from(axis.other().len(r)),
         }
     }
+    fn padded(self, gap: i64) -> Self {
+        Self {
+            cross0: self.cross0 - gap,
+            cross1: self.cross1 + gap,
+            rank0: self.rank0 - gap,
+            rank1: self.rank1 + gap,
+        }
+    }
     fn hits(&self, a: GridPoint, b: GridPoint) -> bool {
         (a.rank == b.rank
             && self.rank0 < a.rank
@@ -66,15 +74,44 @@ impl Obstacle {
     }
 }
 
-/// A segment of another route. A candidate segment may cross it but may not
-/// run along it: collinear overlap merges two routes into one line.
 #[derive(Clone, Copy)]
 struct Reservation {
     a: GridPoint,
     b: GridPoint,
+    shared: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Channel {
+    Separate,
+    AllowOverlap,
+}
+
+impl GridPoint {
+    fn bounded(self) -> bool {
+        self.cross.abs() <= crate::geom::COORD_LIMIT && self.rank.abs() <= crate::geom::COORD_LIMIT
+    }
+    fn along(self, direction: usize) -> (i64, i64) {
+        if direction < 2 {
+            (self.cross, self.rank)
+        } else {
+            (self.rank, self.cross)
+        }
+    }
 }
 
 impl Reservation {
+    fn crossed(&self, a: GridPoint, b: GridPoint, incoming: usize, outgoing: usize) -> bool {
+        let (start, line) = a.along(outgoing);
+        let (end, _) = b.along(outgoing);
+        let (at, lo) = self.a.along(outgoing);
+        let (other, hi) = self.b.along(outgoing);
+        at == other
+            && lo.min(hi) < line
+            && line < lo.max(hi)
+            && ((start.min(end) < at && at < start.max(end))
+                || (incoming == outgoing && at == start))
+    }
     fn overlaps(&self, a: GridPoint, b: GridPoint) -> bool {
         if a.rank == b.rank && self.a.rank == self.b.rank && a.rank == self.a.rank {
             return a.cross.min(b.cross).max(self.a.cross.min(self.b.cross))
@@ -93,12 +130,14 @@ struct Grid<'a> {
     rank: Vec<i64>,
     obstacles: &'a [Obstacle],
     reserved: &'a [Reservation],
+    channel: Channel,
 }
 
 impl<'a> Grid<'a> {
     fn new(
         obstacles: &'a [Obstacle],
         reserved: &'a [Reservation],
+        channel: Channel,
         inflate: i64,
         ends: (GridPoint, GridPoint),
     ) -> Self {
@@ -118,6 +157,7 @@ impl<'a> Grid<'a> {
             rank,
             obstacles,
             reserved,
+            channel,
         }
     }
     fn vertex(&self, p: GridPoint) -> usize {
@@ -142,8 +182,11 @@ impl<'a> Grid<'a> {
         (i < self.cross.len() && j < self.rank.len()).then_some(i * self.rank.len() + j)
     }
     fn free(&self, a: GridPoint, b: GridPoint) -> bool {
-        !self.obstacles.iter().any(|o| o.hits(a, b))
-            && !self.reserved.iter().any(|r| r.overlaps(a, b))
+        a.bounded()
+            && b.bounded()
+            && !self.obstacles.iter().any(|o| o.hits(a, b))
+            && (self.channel == Channel::AllowOverlap
+                || !self.reserved.iter().any(|r| !r.shared && r.overlaps(a, b)))
     }
 }
 
@@ -152,6 +195,7 @@ struct Search<'a> {
     goal: usize,
     end_move: usize,
     bend: i64,
+    cross_cost: i64,
     dist: BTreeMap<usize, i64>,
     pred: BTreeMap<usize, usize>,
     queue: BinaryHeap<Reverse<(i64, usize)>>,
@@ -167,31 +211,72 @@ impl Search<'_> {
         let g = self.grid.point(self.goal);
         (p.cross - g.cross).abs() + (p.rank - g.rank).abs()
     }
-    fn relax(&mut self, state: usize, cost: i64, movement: usize) {
+    fn advance(
+        &self,
+        cost: i64,
+        a: GridPoint,
+        b: GridPoint,
+        last: usize,
+        movement: usize,
+    ) -> Result<i64, LayoutError> {
+        let distance = (b.cross - a.cross).abs() + (b.rank - a.rank).abs();
+        let cost = checked_add(cost, distance + self.turn(last, movement))?;
+        if self.cross_cost == 0 {
+            return Ok(cost);
+        }
+        let count = self
+            .grid
+            .reserved
+            .iter()
+            .filter(|r| r.crossed(a, b, last, movement))
+            .count();
+        let crossings = i64::try_from(count).map_err(|_| LayoutError::Overflow)?;
+        checked_add(
+            cost,
+            self.cross_cost
+                .checked_mul(crossings)
+                .ok_or(LayoutError::Overflow)?,
+        )
+    }
+    fn relax(&mut self, state: usize, cost: i64, movement: usize) -> Result<(), LayoutError> {
         let v = state / 4;
         let last = state % 4;
         if movement == (last ^ 1) {
-            return;
+            return Ok(());
         }
         let Some(w) = self.grid.neighbour(v, movement) else {
-            return;
+            return Ok(());
         };
         let a = self.grid.point(v);
         let b = self.grid.point(w);
         if !self.grid.free(a, b) {
-            return;
+            return Ok(());
         }
-        let next =
-            cost + (b.cross - a.cross).abs() + (b.rank - a.rank).abs() + self.turn(last, movement);
+        let next = self.advance(cost, a, b, last, movement)?;
         let target = w * 4 + movement;
         if self.dist.get(&target).is_some_and(|&known| known <= next) {
-            return;
+            return Ok(());
         }
         self.dist.insert(target, next);
         self.pred.insert(target, state);
-        self.queue.push(Reverse((next + self.heuristic(w), target)));
+        self.queue
+            .push(Reverse((checked_add(next, self.heuristic(w))?, target)));
+        Ok(())
     }
-    fn run(mut self, start: usize, start_move: usize) -> Option<Vec<usize>> {
+    fn settle(&mut self, state: usize, cost: i64) -> Result<(), LayoutError> {
+        if state / 4 == self.goal && state % 4 != (self.end_move ^ 1) {
+            let p = self.grid.point(self.goal);
+            let total = self.advance(cost, p, p, state % 4, self.end_move)?;
+            if self.best.is_none_or(|(best, _)| total < best) {
+                self.best = Some((total, state));
+            }
+        }
+        for movement in 0..4 {
+            self.relax(state, cost, movement)?;
+        }
+        Ok(())
+    }
+    fn run(mut self, start: usize, start_move: usize) -> Result<Option<Vec<usize>>, LayoutError> {
         let first = start * 4 + start_move;
         self.dist.insert(first, 0);
         self.queue.push(Reverse((self.heuristic(start), first)));
@@ -203,17 +288,11 @@ impl Search<'_> {
             if self.dist.get(&state) != Some(&cost) {
                 continue;
             }
-            if state / 4 == self.goal {
-                let total = cost + self.turn(state % 4, self.end_move);
-                if self.best.is_none_or(|(best, _)| total < best) {
-                    self.best = Some((total, state));
-                }
-            }
-            for movement in 0..4 {
-                self.relax(state, cost, movement);
-            }
+            self.settle(state, cost)?;
         }
-        let (_, mut state) = self.best?;
+        let Some((_, mut state)) = self.best else {
+            return Ok(None);
+        };
         let mut path = Vec::new();
         loop {
             path.push(state / 4);
@@ -223,7 +302,7 @@ impl Search<'_> {
             }
         }
         path.reverse();
-        Some(path)
+        Ok(Some(path))
     }
 }
 
@@ -287,33 +366,43 @@ impl Router {
         })
     }
 
-    /// Searches with the reservations first; when no route clears them, falls
-    /// back to the search that only avoids boxes and text.
     fn points(
         &self,
         obstacles: &[Obstacle],
         reserved: &[Reservation],
         ends: &Ends,
+        profile: Profile,
     ) -> Result<Vec<Point>, LayoutError> {
+        let cross_cost = match profile {
+            Profile::Vector => 5 * self.bend,
+            Profile::Cell => 0,
+        };
         let attempts = [
-            (self.slot, reserved),
-            (0, reserved),
-            (self.slot, &[][..]),
-            (0, &[][..]),
+            (self.slot, Channel::Separate),
+            (0, Channel::Separate),
+            (self.slot, Channel::AllowOverlap),
+            (0, Channel::AllowOverlap),
         ];
-        for (inflate, reserved) in attempts {
-            let grid = Grid::new(obstacles, reserved, inflate, (ends.entry, ends.exit));
+        for (inflate, channel) in attempts {
+            let grid = Grid::new(
+                obstacles,
+                reserved,
+                channel,
+                inflate,
+                (ends.entry, ends.exit),
+            );
             let search = Search {
                 grid: &grid,
                 goal: grid.vertex(ends.exit),
                 end_move: ends.end_move,
                 bend: self.bend,
+                cross_cost,
                 dist: BTreeMap::new(),
                 pred: BTreeMap::new(),
                 queue: BinaryHeap::new(),
                 best: None,
             };
-            let Some(path) = search.run(grid.vertex(ends.entry), ends.start_move) else {
+            let Some(path) = search.run(grid.vertex(ends.entry), ends.start_move)? else {
                 continue;
             };
             let points = polyline(self.axis, &grid, &path, ends)?;
@@ -359,34 +448,41 @@ impl Router {
         .map(Some)
     }
 
-    /// The segments route `i` may not run along: the final points of earlier
-    /// routes, the kept points of routes the router does not reroute, and the
-    /// fixed end stubs of later routes, skipping every route that shares an
-    /// endpoint with route `i`.
+    /// The segments route `i` receives: the final points of earlier routes, the
+    /// kept points of routes the router does not reroute, and the fixed end stubs
+    /// of later routes, each marked when it shares an endpoint with route `i`.
     fn reservations(
         &self,
         routes: &[scene::SceneRoute],
         plans: &[Option<Ends>],
         i: usize,
+        profile: Profile,
     ) -> Vec<Reservation> {
         let route = &routes[i];
         let mut out = Vec::new();
         for (j, other) in routes.iter().enumerate() {
-            if j == i
-                || route.from == other.from
+            if j == i {
+                continue;
+            }
+            let shared = route.from == other.from
                 || route.from == other.to
                 || route.to == other.from
-                || route.to == other.to
-            {
+                || route.to == other.to;
+            if shared && profile == Profile::Cell {
                 continue;
             }
             if let (true, Some(ends)) = (j > i, &plans[j]) {
-                reserve(&mut out, self.axis.grid(ends.source), ends.entry);
-                reserve(&mut out, ends.exit, self.axis.grid(ends.target));
+                reserve(&mut out, self.axis.grid(ends.source), ends.entry, shared);
+                reserve(&mut out, ends.exit, self.axis.grid(ends.target), shared);
                 continue;
             }
             for pair in other.points.windows(2) {
-                reserve(&mut out, self.axis.grid(pair[0]), self.axis.grid(pair[1]));
+                reserve(
+                    &mut out,
+                    self.axis.grid(pair[0]),
+                    self.axis.grid(pair[1]),
+                    shared,
+                );
             }
         }
         out
@@ -400,13 +496,17 @@ impl Router {
         dump: &mut scene::Dump,
         items: &mut [scene::Group],
         input: (&[Band], &[Vec<Point>]),
+        fixed: &[Rect],
     ) -> Result<(), LayoutError> {
         let (bands, original) = input;
         let cell = dump.options.profile == Profile::Cell;
         let text: Vec<_> = if cell {
             text_obstacles(self.axis, items)?
         } else {
-            Vec::new()
+            fixed
+                .iter()
+                .map(|&rect| Obstacle::new(self.axis, rect).padded(self.slot / 3))
+                .collect()
         };
         let mut plans = Vec::with_capacity(dump.routes.len());
         for (route, old) in dump.routes.iter().zip(original) {
@@ -416,31 +516,31 @@ impl Router {
             let Some(ends) = plan else {
                 continue;
             };
-            let route = &dump.routes[i];
+            let (from, to) = (&dump.routes[i].from, &dump.routes[i].to);
             let obstacles: Vec<Obstacle> = dump
                 .boxes
                 .iter()
-                .filter(|b| b.exclusive && b.id != route.from && b.id != route.to)
+                .filter(|b| {
+                    let endpoint = &b.id == from || &b.id == to;
+                    let protect = !cell && b.role == scene::BoxRole::Node;
+                    b.exclusive && (!endpoint || protect)
+                })
                 .map(|b| Obstacle::new(self.axis, b.rect))
                 .chain(text.iter().copied())
                 .collect();
-            let reserved = if cell {
-                self.reservations(&dump.routes, &plans, i)
-            } else {
-                Vec::new()
-            };
-            let points = self.points(&obstacles, &reserved, ends)?;
+            let reserved = self.reservations(&dump.routes, &plans, i, dump.options.profile);
+            let points = self.points(&obstacles, &reserved, ends, dump.options.profile)?;
             replace(items, &mut dump.routes[i], points);
         }
         Ok(())
     }
 }
 
-fn reserve(out: &mut Vec<Reservation>, a: GridPoint, b: GridPoint) {
+fn reserve(out: &mut Vec<Reservation>, a: GridPoint, b: GridPoint, shared: bool) {
     if a == b || (a.rank != b.rank && a.cross != b.cross) {
         return;
     }
-    out.push(Reservation { a, b });
+    out.push(Reservation { a, b, shared });
 }
 
 fn text_obstacles(axis: Axis, items: &[scene::Group]) -> Result<Vec<Obstacle>, LayoutError> {
@@ -458,12 +558,7 @@ fn text_obstacles(axis: Axis, items: &[scene::Group]) -> Result<Vec<Obstacle>, L
             if line.rect.w == 0 {
                 continue;
             }
-            let mut bound = Obstacle::new(axis, line.rect);
-            bound.cross0 -= 1;
-            bound.cross1 += 1;
-            bound.rank0 -= 1;
-            bound.rank1 += 1;
-            obstacles.push(bound);
+            obstacles.push(Obstacle::new(axis, line.rect).padded(1));
         }
     }
     Ok(obstacles)

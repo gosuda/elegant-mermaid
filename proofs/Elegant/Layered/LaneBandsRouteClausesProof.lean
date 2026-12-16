@@ -819,9 +819,7 @@ theorem c4c5_reroute_mem (axis : Axis) (sp : Spacing) (bend : Int)
         s.boxes.find? (fun b => b.id == r.fromId) = some fb ∧
         s.boxes.find? (fun b => b.id == r.toId) = some tb ∧
         routeEnds axis sp pin fb tb old.points = .ok ends ∧
-        obs = ((s.boxes.filter (fun b => b.exclusive && b.id != r.fromId &&
-          b.id != r.toId)).map (fun b => obstacleOf axis b.rect) ++
-          textObstacles axis s) ∧
+        obs = routeObstacles axis s r ∧
         BandRoute axis sp ends obs bend pts ∧ r'.points = pts)) := by
   intro r' hr'
   obtain ⟨r, old, hpair, plan, hplan, hcase⟩ := rerouteBands_routes h r' hr'
