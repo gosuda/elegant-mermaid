@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1248" height="528" viewBox="0 0 1248 528" role="img" aria-labelledby="title desc" font-family="Inter, Arial, sans-serif" font-size="14" fill="#1c2024">
+<title id="title">Editing the CI pipeline in a proposed single-engine view</title>
+<desc id="desc">A compact toolbar contains examples, theme and sharing. Source appears on the left with the problems panel collapsed. A single full-width diagram appears on the right with comparison and export controls.</desc>
+<rect width="1248" height="528" fill="#fcfcfd"/>
+<g stroke="#0d74ce" fill="none" stroke-width="2"><path d="M35 35H46V25H58M46 35V45H58"/><rect x="24" y="30" width="11" height="10" rx="2"/><rect x="58" y="20" width="10" height="10" rx="2"/><rect x="58" y="40" width="10" height="10" rx="2"/></g>
+<text x="82" y="42" font-weight="600" font-size="21">Elegant Mermaid</text>
+<text x="294" y="41" fill="#60646c">Runs locally</text>
+<g fill="#f9f9fb" stroke="#80838d">
+  <rect x="672" y="16" width="166" height="38" rx="7"/><rect x="850" y="16" width="202" height="38" rx="7"/><rect x="1064" y="16" width="160" height="38" rx="7"/>
+</g>
+<text x="689" y="40">Examples</text><text x="894" y="40">Neutral light</text><text x="1122" y="40" font-weight="600">Copy link</text>
+<rect x="866" y="27" width="16" height="16" rx="3" fill="#f9f9fb" stroke="#80838d"/>
+<path fill="none" stroke="#1c2024" stroke-width="1.6" d="M810 33l5 5 5-5 M1024 33l5 5 5-5 M1096 34l5-5a5 5 0 0 1 7 7l-5 5M1102 36l-6 6a5 5 0 0 1-7-7l6-6"/>
+<path stroke="#d9d9e0" d="M0 70H1248 M0 479H1248"/>
+<rect x="24" y="90" width="418" height="369" fill="#f9f9fb" stroke="#80838d" rx="8"/>
+<rect x="458" y="90" width="766" height="369" fill="#fcfcfd" stroke="#80838d" rx="8"/>
+<g stroke="#d9d9e0"><path d="M24 140H442M24 412H442M458 140H1224M458 412H1224"/></g>
+<g font-weight="600">
+  <text x="42" y="120">Source</text>
+  <text x="478" y="120">SVG</text>
+  <text x="538" y="120" fill="#60646c">Text</text>
+  <text x="598" y="120" fill="#60646c">Layout</text>
+  <text x="679" y="120" fill="#60646c">Diagnostics</text>
+</g>
+<path d="M474 139H512" stroke-width="3" stroke="#0d74ce"/>
+<text x="420" y="120" text-anchor="end" fill="#60646c">Flowchart</text>
+<text x="924" y="120" font-weight="600">Rust</text>
+<path d="M966 113l5 5 5-5" stroke-width="1.6" fill="none" stroke="#1c2024"/>
+<rect x="994" y="99" width="102" height="32" rx="6" fill="#f9f9fb" stroke="#80838d"/>
+<text x="1045" y="120" text-anchor="middle">Compare</text>
+<rect x="1108" y="99" width="100" height="32" rx="6" fill="#1c2024"/>
+<text x="1158" y="120" text-anchor="middle" fill="#fcfcfd" font-weight="600">Save SVG</text>
+<g font-family="DejaVu Sans Mono, monospace" font-size="14">
+  <text x="48" y="172" fill="#60646c">1</text><text x="75" y="172" font-weight="bold">flowchart LR</text>
+  <text x="48" y="198" fill="#60646c">2</text><text x="92" y="198">A[Push] --&gt; B[Run tests]</text>
+  <text x="48" y="224" fill="#60646c">3</text><text x="92" y="224">B --&gt;|pass| C[Build]</text>
+  <text x="48" y="250" fill="#60646c">4</text><text x="92" y="250">B --&gt;|fail| D[Report failure]</text>
+  <text x="48" y="276" fill="#60646c">5</text><text x="92" y="276">C --&gt; E[Scan]</text>
+  <text x="48" y="302" fill="#60646c">6</text><text x="92" y="302">E --&gt; F[Deploy to staging]</text>
+</g>
+<g transform="translate(476 212)"><g stroke="#0d74ce" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" d="M73.88 64H121.88 M209.22 58H219.22Q227.22 58 227.22 50V30Q227.22 22 235.22 22H330.39 M209.22 70H220.22Q227.22 70 227.22 77Q227.22 84 234.22 84H301.38 M388.27 34H465.3 M523.17 34H571.17"/>
+    <path fill="#0d74ce" d="M121.88 64l-8 4v-8z M330.39 22l-8 4v-8z M301.38 84l-8 4v-8z M465.3 34l-8 4v-8z M571.17 34l-8 4v-8z"/>
+  </g>
+  <g fill="#f9f9fb" stroke="#80838d">
+    <rect x="16" y="46" width="57.88" height="36"/>
+    <rect x="121.88" y="46" width="87.34" height="36"/>
+    <rect x="330.39" y="16" width="57.88" height="36"/>
+    <rect x="301.38" y="76" width="115.92" height="36"/>
+    <rect x="465.3" y="16" width="57.88" height="36"/>
+    <rect x="571.17" y="16" width="142.5" height="36"/>
+  </g>
+  <g fill="#1c2024" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="44.94" y="68">Push</text><text x="165.55" y="68">Run tests</text>
+    <text x="359.33" y="38">Build</text><text x="359.34" y="98">Report failure</text>
+    <text x="494.24" y="38">Scan</text><text x="642.42" y="38">Deploy to staging</text>
+    <text x="261" y="40">pass</text><text x="261" y="102">fail</text>
+  </g></g>
+<path d="M43 431l5 5-5 5" fill="none" stroke="#60646c" stroke-width="1.6"/>
+<text x="60" y="441" font-weight="600">Problems</text><text x="151" y="441" fill="#60646c">0</text>
+<text x="478" y="441" fill="#60646c">730 × 128 px</text>
+<text x="1046" y="441" fill="#60646c">100%</text>
+<path d="M1120 436v-7h7 M1136 436v7h-7" fill="none" stroke="#1c2024" stroke-width="1.6"/>
+<text x="1147" y="441">Enlarge</text>
+<path d="M26 503l5 5 9-11" fill="none" stroke="#2a7e3b" stroke-width="2"/>
+<text x="50" y="508" font-weight="600">Rust ready</text>
+<text x="159" y="508" fill="#60646c">No problems found</text>
+<text x="1224" y="508" text-anchor="end" fill="#60646c">Ctrl / ⌘ + Enter to render</text>
+</svg>

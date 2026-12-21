@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="612" viewBox="0 0 1000 612" role="img" aria-labelledby="name desc" font-family="Inter, Arial, sans-serif">
+<title id="name">Current and proposed node fills on the same pipeline</title>
+<desc id="desc">Four rows show the existing blue fills and the neutral alternatives in light and dark mode. The text contrast against the trial nodes rises from 14.62 to 15.58 in light mode and 12.81 to 13.70 in dark mode.</desc>
+<g transform="translate(0 0)">
+  <rect width="1000" height="153" fill="#fcfcfd"/>
+  <text x="24" y="46" fill="#1c2024" font-size="18" font-weight="600">Current light</text>
+  <rect x="24" y="63" width="24" height="20" fill="#e6f4fe" stroke="#80838d" rx="3"/>
+  <text x="58" y="79" font-family="DejaVu Sans Mono, monospace" fill="#1c2024" font-size="15">#E6F4FE</text>
+  <text x="24" y="110" fill="#60646c" font-size="14">Text contrast  14.62:1</text>
+  <path d="M219 26V127" stroke="#80838d" opacity=".55"/>
+  <g transform="translate(246 13)">
+  <g stroke="#0d74ce" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" d="M73.88 64H121.88 M209.22 58H219.22Q227.22 58 227.22 50V30Q227.22 22 235.22 22H330.39 M209.22 70H220.22Q227.22 70 227.22 77Q227.22 84 234.22 84H301.38 M388.27 34H465.3 M523.17 34H571.17"/>
+    <path fill="#0d74ce" d="M121.88 64l-8 4v-8z M330.39 22l-8 4v-8z M301.38 84l-8 4v-8z M465.3 34l-8 4v-8z M571.17 34l-8 4v-8z"/>
+  </g>
+  <g fill="#e6f4fe" stroke="#80838d">
+    <rect x="16" y="46" width="57.88" height="36"/>
+    <rect x="121.88" y="46" width="87.34" height="36"/>
+    <rect x="330.39" y="16" width="57.88" height="36"/>
+    <rect x="301.38" y="76" width="115.92" height="36"/>
+    <rect x="465.3" y="16" width="57.88" height="36"/>
+    <rect x="571.17" y="16" width="142.5" height="36"/>
+  </g>
+  <g fill="#1c2024" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="44.94" y="68">Push</text><text x="165.55" y="68">Run tests</text>
+    <text x="359.33" y="38">Build</text><text x="359.34" y="98">Report failure</text>
+    <text x="494.24" y="38">Scan</text><text x="642.42" y="38">Deploy to staging</text>
+    <text x="261" y="40">pass</text><text x="261" y="102">fail</text>
+  </g>
+  </g>
+</g>
+<g transform="translate(0 153)">
+  <rect width="1000" height="153" fill="#fcfcfd"/>
+  <text x="24" y="46" fill="#1c2024" font-size="18" font-weight="600">Trial light</text>
+  <rect x="24" y="63" width="24" height="20" fill="#f9f9fb" stroke="#80838d" rx="3"/>
+  <text x="58" y="79" font-family="DejaVu Sans Mono, monospace" fill="#1c2024" font-size="15">#F9F9FB</text>
+  <text x="24" y="110" fill="#60646c" font-size="14">Text contrast  15.58:1</text>
+  <path d="M219 26V127" stroke="#80838d" opacity=".55"/>
+  <g transform="translate(246 13)">
+  <g stroke="#0d74ce" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" d="M73.88 64H121.88 M209.22 58H219.22Q227.22 58 227.22 50V30Q227.22 22 235.22 22H330.39 M209.22 70H220.22Q227.22 70 227.22 77Q227.22 84 234.22 84H301.38 M388.27 34H465.3 M523.17 34H571.17"/>
+    <path fill="#0d74ce" d="M121.88 64l-8 4v-8z M330.39 22l-8 4v-8z M301.38 84l-8 4v-8z M465.3 34l-8 4v-8z M571.17 34l-8 4v-8z"/>
+  </g>
+  <g fill="#f9f9fb" stroke="#80838d">
+    <rect x="16" y="46" width="57.88" height="36"/>
+    <rect x="121.88" y="46" width="87.34" height="36"/>
+    <rect x="330.39" y="16" width="57.88" height="36"/>
+    <rect x="301.38" y="76" width="115.92" height="36"/>
+    <rect x="465.3" y="16" width="57.88" height="36"/>
+    <rect x="571.17" y="16" width="142.5" height="36"/>
+  </g>
+  <g fill="#1c2024" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="44.94" y="68">Push</text><text x="165.55" y="68">Run tests</text>
+    <text x="359.33" y="38">Build</text><text x="359.34" y="98">Report failure</text>
+    <text x="494.24" y="38">Scan</text><text x="642.42" y="38">Deploy to staging</text>
+    <text x="261" y="40">pass</text><text x="261" y="102">fail</text>
+  </g>
+  </g>
+</g>
+<g transform="translate(0 306)">
+  <rect width="1000" height="153" fill="#111113"/>
+  <text x="24" y="46" fill="#edeef0" font-size="18" font-weight="600">Current dark</text>
+  <rect x="24" y="63" width="24" height="20" fill="#0d2847" stroke="#777b84" rx="3"/>
+  <text x="58" y="79" font-family="DejaVu Sans Mono, monospace" fill="#edeef0" font-size="15">#0D2847</text>
+  <text x="24" y="110" fill="#b0b4ba" font-size="14">Text contrast  12.81:1</text>
+  <path d="M219 26V127" stroke="#777b84" opacity=".55"/>
+  <g transform="translate(246 13)">
+  <g stroke="#70b8ff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" d="M73.88 64H121.88 M209.22 58H219.22Q227.22 58 227.22 50V30Q227.22 22 235.22 22H330.39 M209.22 70H220.22Q227.22 70 227.22 77Q227.22 84 234.22 84H301.38 M388.27 34H465.3 M523.17 34H571.17"/>
+    <path fill="#70b8ff" d="M121.88 64l-8 4v-8z M330.39 22l-8 4v-8z M301.38 84l-8 4v-8z M465.3 34l-8 4v-8z M571.17 34l-8 4v-8z"/>
+  </g>
+  <g fill="#0d2847" stroke="#777b84">
+    <rect x="16" y="46" width="57.88" height="36"/>
+    <rect x="121.88" y="46" width="87.34" height="36"/>
+    <rect x="330.39" y="16" width="57.88" height="36"/>
+    <rect x="301.38" y="76" width="115.92" height="36"/>
+    <rect x="465.3" y="16" width="57.88" height="36"/>
+    <rect x="571.17" y="16" width="142.5" height="36"/>
+  </g>
+  <g fill="#edeef0" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="44.94" y="68">Push</text><text x="165.55" y="68">Run tests</text>
+    <text x="359.33" y="38">Build</text><text x="359.34" y="98">Report failure</text>
+    <text x="494.24" y="38">Scan</text><text x="642.42" y="38">Deploy to staging</text>
+    <text x="261" y="40">pass</text><text x="261" y="102">fail</text>
+  </g>
+  </g>
+</g>
+<g transform="translate(0 459)">
+  <rect width="1000" height="153" fill="#111113"/>
+  <text x="24" y="46" fill="#edeef0" font-size="18" font-weight="600">Trial dark</text>
+  <rect x="24" y="63" width="24" height="20" fill="#212225" stroke="#777b84" rx="3"/>
+  <text x="58" y="79" font-family="DejaVu Sans Mono, monospace" fill="#edeef0" font-size="15">#212225</text>
+  <text x="24" y="110" fill="#b0b4ba" font-size="14">Text contrast  13.70:1</text>
+  <path d="M219 26V127" stroke="#777b84" opacity=".55"/>
+  <g transform="translate(246 13)">
+  <g stroke="#70b8ff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="none" d="M73.88 64H121.88 M209.22 58H219.22Q227.22 58 227.22 50V30Q227.22 22 235.22 22H330.39 M209.22 70H220.22Q227.22 70 227.22 77Q227.22 84 234.22 84H301.38 M388.27 34H465.3 M523.17 34H571.17"/>
+    <path fill="#70b8ff" d="M121.88 64l-8 4v-8z M330.39 22l-8 4v-8z M301.38 84l-8 4v-8z M465.3 34l-8 4v-8z M571.17 34l-8 4v-8z"/>
+  </g>
+  <g fill="#212225" stroke="#777b84">
+    <rect x="16" y="46" width="57.88" height="36"/>
+    <rect x="121.88" y="46" width="87.34" height="36"/>
+    <rect x="330.39" y="16" width="57.88" height="36"/>
+    <rect x="301.38" y="76" width="115.92" height="36"/>
+    <rect x="465.3" y="16" width="57.88" height="36"/>
+    <rect x="571.17" y="16" width="142.5" height="36"/>
+  </g>
+  <g fill="#edeef0" font-size="13" font-weight="600" text-anchor="middle">
+    <text x="44.94" y="68">Push</text><text x="165.55" y="68">Run tests</text>
+    <text x="359.33" y="38">Build</text><text x="359.34" y="98">Report failure</text>
+    <text x="494.24" y="38">Scan</text><text x="642.42" y="38">Deploy to staging</text>
+    <text x="261" y="40">pass</text><text x="261" y="102">fail</text>
+  </g>
+  </g>
+</g>
+<path d="M24 153H976 M24 459H976" stroke="#80838d" opacity=".4"/>
+</svg>
