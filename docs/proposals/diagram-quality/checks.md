@@ -6,6 +6,8 @@ Use a checkout of [6ca1236](https://github.com/gosuda/elegant-mermaid/tree/6ca12
 
 ## Reproduce the geometry check with Bash
 
+The geometry check changed in [#77](https://github.com/gosuda/elegant-mermaid/pull/77). The following example reproduces the earlier behavior on the pinned revision. On the merged code, both pipeline failures return 1.
+
 The [pinned `_validate-one` recipe](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/Justfile#L303-L316) accepts the word `valid` even when a pipeline stage exits 2. Bash records that failure on the assignment. The following `test` discards the status.
 
 Run this from the repository root at `6ca1236`. It extracts the recipe body, expands the file argument and runs Bash with temporary stand-ins for both engines and the validator. This tests shell control flow only. It requires no builds.
