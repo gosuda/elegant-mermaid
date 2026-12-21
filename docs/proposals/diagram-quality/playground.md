@@ -64,6 +64,8 @@ Start with Rust because the browser package already [shares its engine with the 
 
 **P2 · Design**. [Comparison](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/playground/src/lib/compare.ts#L40-L87) currently returns the first Layout or Text difference. Keep byte comparison authoritative. Show the changed box or route ID and the first changed field for layout JSON. Expose Text independently when both differ. Long lines need a bounded excerpt and access to the raw output.
 
+In a [controlled comparison](checks.md#exercise-the-editor-and-worker-paths), identical code, span and message produced one “Go and Rust” warning even when Rust supplied an error without a fix. The [full comparison](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/playground/src/lib/diagnostics.ts#L141-L177) detected the disagreement. Keep that warning and expose both severities and edit owners on the affected row.
+
 **Pass when** a one-coordinate change identifies the object, an added final newline remains visible and malformed JSON falls back to the raw line. Label SVG as unchecked unless actual SVG output was compared.
 
 ### U10 Restore the gallery position after editing

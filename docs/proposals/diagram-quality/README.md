@@ -4,6 +4,8 @@ Make diagrams trustworthy at a glance and give authors enough space to read the 
 
 This is a proposal against [6ca1236](https://github.com/gosuda/elegant-mermaid/commit/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3) on December 21, 2026. No runtime behavior, defaults, reference output or CI settings change here.
 
+[Run the four checks](checks.md) to reproduce the geometry, editor, color and layout findings. The commands use Bash and Node.js. They work without rebuilding the engines.
+
 ## First six decisions
 
 | Order | Work | Why it matters | Try it |

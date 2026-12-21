@@ -32,7 +32,7 @@ Ratios below are against the node surface. They use the [integer rules](https://
 | Connector | 4.25 | 4.53 | 7.07 | 7.56 | 3 |
 | Focus | 3.23 | 3.45 | 5.32 | 5.69 | 3 |
 
-The current colors already clear these thresholds. The darker light-mode candidate slate3 drops series 3 to 2.97 and changes the [stroke substitutions](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/spec/themes.md#L99-L114). Slate2 gives 3.21 and preserves them.
+The current colors already clear these thresholds. The [calculation](checks.md#contrast-after-tinting-and-stroke-substitution) also shows why the trial needs a visual test. Canvas to node contrast drops from 1.09 to 1.02 in light mode and from 1.26 to 1.18 in dark mode. Check whether readers can still follow a path through nested groups at the default scale. The darker light-mode candidate slate3 drops series 3 to 2.97 and changes the [stroke substitutions](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/spec/themes.md#L99-L114). Slate2 gives 3.21 and preserves them.
 
 **Pass when** the trial keeps the status and series substitutions on both surfaces. Inspect nested groups, a long sequence, the pipeline and a twelve-series chart at actual size, in grayscale and in both modes. Keep the current default if nodes become harder to distinguish. Require unchanged layout dumps and uncolored text bytes.
 

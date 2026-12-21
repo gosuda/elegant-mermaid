@@ -18,6 +18,8 @@ The [committed record](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c
 | c4 | 42 | 27 | 64.3% |
 | requirement | 183 | 19 | 10.4% |
 
+Start with the 680 exceptions that have zero crossings in all three layouts. Together they account for 12,802 of the 23,377 summed cost difference across the 805 exceptions. The parallel edge bundle has the largest difference in this subset. [Reproduce the counts and ranking](checks.md#count-layout-exceptions-and-isolate-crossing-costs).
+
 These are calculations on stored output, without a fresh layout run. The record contains individual scores only for exceptions. It cannot establish why the other fixtures scored as they did. The [score](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/spec/quality-metrics.md#L29-L47) is for the vector profile.
 
 ## Route experiments

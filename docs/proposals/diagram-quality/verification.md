@@ -6,7 +6,7 @@ Test the failure that each check promises to catch. Keep independent jobs runnin
 
 ### V1 Check the geometry pipeline exit status
 
-**P1 · Shell probe**. [The validation recipe](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/Justfile#L303-L315) enables `pipefail` but continues on the word `valid` without checking the assignment's exit status. A shell stand-in produced the following results. It sent a complete payload and an exact verdict. It did not run the native layout engine or Lean.
+**P1 · Shell probe**. [The validation recipe](https://github.com/gosuda/elegant-mermaid/blob/6ca123645c6d3f1a7b9381d36ca624bb2d43e6d3/Justfile#L303-L315) enables `pipefail` but continues on the word `valid` without checking the assignment's exit status. A [Bash check with temporary stand-ins](checks.md#reproduce-the-geometry-check-with-bash) produced the following results. It sent a complete payload and an exact verdict. It did not run the native layout engine or Lean.
 
 | Layout exit | Validator exit | Text | Current branch | Required |
 | ---: | ---: | --- | --- | --- |
