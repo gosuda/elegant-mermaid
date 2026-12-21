@@ -308,9 +308,12 @@ _validate-one FILE:
     case "$status" in 0) ;; 1) exit 0 ;; *) echo "validate: check failed with exit $status: $f"; exit 1 ;; esac
     for engine in bin/emd-go bin/emd-rs; do
       for profile in vector cell; do
-        verdict="$("$engine" layout --profile "$profile" "$f" 2>/dev/null | proofs/.lake/build/bin/geomcheck validate 2>&1)"
-        test "$verdict" = "valid" && continue
-        echo "validate: $engine $profile $f: $verdict"
+        if verdict="$("$engine" layout --profile "$profile" "$f" 2>/dev/null | proofs/.lake/build/bin/geomcheck validate 2>&1)"; then
+          test "$verdict" = "valid" && continue
+          echo "validate: $engine $profile $f: $verdict" >&2
+        else
+          echo "validate: $engine $profile $f: pipeline exit $?: $verdict" >&2
+        fi
         exit 1
       done
     done
