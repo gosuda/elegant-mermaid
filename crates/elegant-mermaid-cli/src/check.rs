@@ -19,7 +19,7 @@ fn mermaid_source(path: &Path) -> bool {
 
 fn has_suffix(path: &Path, suffixes: &[&str]) -> bool {
     path.file_name()
-        .and_then(|name| name.to_str())
+        .map(|name| name.to_string_lossy())
         .is_some_and(|name| suffixes.iter().any(|suffix| name.ends_with(suffix)))
 }
 
@@ -270,12 +270,26 @@ fn walk(path: &Path, out: &mut Vec<InputPath>) -> Result<(), CliError> {
     if metadata.is_dir() {
         return walk_dir(path, out);
     }
-    if markdown_host(path) || mermaid_source(path) {
-        let key = std::fs::canonicalize(path)
-            .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
+    let normalized = if cfg!(windows) {
+        std::fs::canonicalize(path).map_err(|e| input::read_error(&path.to_string_lossy(), e))?
+    } else {
+        path.to_path_buf()
+    };
+    if markdown_host(&normalized) || mermaid_source(&normalized) {
+        let key = if cfg!(windows) {
+            normalized.clone()
+        } else {
+            std::fs::canonicalize(path)
+                .map_err(|e| input::read_error(&path.to_string_lossy(), e))?
+        };
+        let display_source = if cfg!(windows) && normalized.file_name() != path.file_name() {
+            normalized.as_path()
+        } else {
+            path
+        };
         out.push(InputPath {
             key,
-            display: display_path(path),
+            display: display_path(display_source),
         });
     }
     Ok(())
@@ -458,6 +472,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&interposer);
         assert_eq!(collected, vec![interposer_name.clone(), want]);
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn operand_casing_uses_on_disk_suffix_spelling() -> Result<(), std::io::Error> {
+        let dir = temp_tree()?;
+        std::fs::write(dir.join("diagram.mmd"), "flowchart LR\n  A --> B\n")?;
+        let operand = dir.join("diagram.MMD").to_string_lossy().into_owned();
+        let collected = collect(&args(&[&operand])).map_err(std::io::Error::other)?;
+        assert_eq!(collected.len(), 1);
+        assert!(
+            collected[0].ends_with("diagram.mmd"),
+            "miscased operand must use the filesystem spelling, got {}",
+            collected[0]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn directory_scan_accepts_non_utf8_names_with_source_suffixes() -> Result<(), std::io::Error> {
+        use std::os::unix::ffi::OsStringExt;
+
+        let dir = temp_tree()?;
+        let name = std::ffi::OsString::from_vec(vec![b'b', 0xff, b'.', b'm', b'm', b'd']);
+        std::fs::write(dir.join(name), "flowchart LR\n  A --> B\n")?;
+        let root = dir.to_string_lossy().into_owned();
+        let collected = collect(&args(&[&root])).map_err(std::io::Error::other)?;
+        assert_eq!(
+            collected.len(),
+            1,
+            "non-UTF8 .mmd names must not be skipped"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 

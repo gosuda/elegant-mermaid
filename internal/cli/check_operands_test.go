@@ -172,6 +172,48 @@ func TestRelativeSiblingScanDeduplicatesByResolvedPath(t *testing.T) {
 	}
 }
 
+func TestResolvedPathKeyUsesFilesystemParentFromSymlinkedWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	actual := filepath.Join(dir, "target", "cwd")
+	if err := os.MkdirAll(actual, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(actual, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	right := filepath.Join(dir, "target", "right.mmd")
+	writeTestFile(t, right, "flowchart LR\n  A --> B\n")
+	writeTestFile(t, filepath.Join(dir, "right.mmd"), "flowchart LR\n  Wrong --> File\n")
+
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(link); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(original); err != nil {
+			t.Errorf("restore working directory: %v", err)
+		}
+	}()
+	t.Setenv("PWD", link)
+
+	got, err := resolvedPathKey("../right.mmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolvedRight, err := filepath.EvalSymlinks(right)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Clean(resolvedRight)
+	if got != want {
+		t.Fatalf("got %q, want filesystem-selected %q", got, want)
+	}
+}
+
 func TestNestedOperandDeduplicatesAcrossSortedOutputs(t *testing.T) {
 	cwd, err := os.Getwd()
 	if err != nil {
