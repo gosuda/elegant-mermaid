@@ -182,7 +182,7 @@ fn escape(s: &str) -> String {
             '\"' => "&quot;".into(),
             '\'' => "&apos;".into(),
             '\n' | '\r' | '\t' => c.to_string(),
-            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => "".into(),
+            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => "�".into(),
             _ => c.to_string(),
         })
         .collect()

@@ -1,13 +1,19 @@
+#![expect(clippy::expect_used, reason = "fixed contrast fixtures must render")]
+
 use crate::theme::{Colour, Token, contrast, resolve};
 
 #[test]
 fn sankey_svg_clips_contrasting_centerline_and_prefixes_clip_ids() {
-    let doc = crate::parse("sankey\nLeads,Qualified,100\nLeads,Thin,1\nQualified,Paid,60\nThin,Paid,1\n");
+    let doc =
+        crate::parse("sankey\nLeads,Qualified,100\nLeads,Thin,1\nQualified,Paid,60\nThin,Paid,1\n");
     for theme_name in ["elegant-light", "elegant-dark"] {
         let svg = crate::render_svg(
             &doc,
             &crate::SvgOptions {
-                theme: theme_name.into(),
+                layout: crate::LayoutOptions {
+                    theme: theme_name.into(),
+                    ..Default::default()
+                },
                 id_prefix: "sankey_".into(),
                 ..Default::default()
             },

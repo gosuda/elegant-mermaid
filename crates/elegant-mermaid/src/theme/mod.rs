@@ -178,11 +178,15 @@ impl Theme {
             .iter()
             .take(limit)
             .filter_map(|entry| match entry {
-                Item::Rect(r) if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) => {
+                Item::Rect(r)
+                    if r.shape.style == ShapeStyle::SeriesTint
+                        && rects_overlap(r.rect, text.rect) =>
+                {
                     Some(r.shape)
                 }
                 Item::RoundRect(r)
-                    if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) =>
+                    if r.shape.style == ShapeStyle::SeriesTint
+                        && rects_overlap(r.rect, text.rect) =>
                 {
                     Some(r.shape)
                 }
@@ -236,11 +240,12 @@ impl Theme {
         if contrast(ink.tinted_over(bg), bg, 30) {
             return None;
         }
-        let (style, series) = if !contrast(ink, bg, 30) && contrast(self.colour(Token::Foreground), bg, 30) {
-            (ShapeStyle::InkLine, 0)
-        } else {
-            (ShapeStyle::SeriesLine, path.shape.series)
-        };
+        let (style, series) =
+            if !contrast(ink, bg, 30) && contrast(self.colour(Token::Foreground), bg, 30) {
+                (ShapeStyle::InkLine, 0)
+            } else {
+                (ShapeStyle::SeriesLine, path.shape.series)
+            };
         let half = i64::from(width).div_euclid(2);
         let shift = |pt: &Point| -> Option<Point> {
             let y = i32::try_from(i64::from(pt.y).checked_add(half)?).ok()?;

@@ -1,3 +1,5 @@
+#![expect(clippy::expect_used, reason = "fixed contrast fixtures must render")]
+
 use crate::geom::{Point, Size};
 use crate::scene::{
     Dump, DumpOptions, Group, GroupRole, Item, PathCommand, PathItem, Scene, Shape, ShapeStyle,

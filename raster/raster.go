@@ -201,6 +201,41 @@ func (r *renderer) group(g *scene.Group) error {
 	return nil
 }
 
+func (r *renderer) maskAlpha() *image.Alpha {
+	b := r.mask.Bounds()
+	alpha := image.NewAlpha(b)
+	r.mask.DrawOp = draw.Src
+	r.mask.Draw(alpha, b, image.Opaque, image.Point{})
+	r.mask.DrawOp = draw.Over
+	return alpha
+}
+
+func (r *renderer) rasterizedAlpha(contours []contour, rows image.Rectangle) *image.Alpha {
+	r.rasterize(contours, rows)
+	return r.maskAlpha()
+}
+
+func (r *renderer) rasterizeRibbon(contours []contour) (image.Rectangle, bool) {
+	rows := r.coverageRows(contours)
+	if rows.Empty() {
+		return rows, false
+	}
+	r.rasterize(contours, rows)
+	if rows.Max.Y < r.image.Bounds().Max.Y && r.hasCoverageTail() {
+		rows = r.image.Bounds()
+		r.rasterize(contours, rows)
+	}
+	return rows, true
+}
+
+func multiplyAlpha(alpha, mask *image.Alpha) {
+	for i, a := range alpha.Pix {
+		if a != 0 {
+			alpha.Pix[i] = uint8((uint16(a)*uint16(mask.Pix[i]) + 127) / 255)
+		}
+	}
+}
+
 func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path) error {
 	ribbon, ok := ribbonItem.(*scene.Path)
 	if !ok {
@@ -218,32 +253,13 @@ func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path
 	if len(ribbonContours) == 0 || len(strokePaths) == 0 {
 		return nil
 	}
-	rows := r.coverageRows(ribbonContours)
-	if rows.Empty() {
+	rows, covered := r.rasterizeRibbon(ribbonContours)
+	if !covered {
 		return nil
 	}
-	r.rasterize(ribbonContours, rows)
-	if rows.Max.Y < r.image.Bounds().Max.Y && r.hasCoverageTail() {
-		rows = r.image.Bounds()
-		r.rasterize(ribbonContours, rows)
-	}
-	b := r.mask.Bounds()
-	clipAlpha := image.NewAlpha(b)
-	r.mask.DrawOp = draw.Src
-	r.mask.Draw(clipAlpha, b, image.Opaque, image.Point{})
-	r.mask.DrawOp = draw.Over
-
-	r.rasterize(strokePaths, rows)
-	strokeAlpha := image.NewAlpha(b)
-	r.mask.DrawOp = draw.Src
-	r.mask.Draw(strokeAlpha, b, image.Opaque, image.Point{})
-	r.mask.DrawOp = draw.Over
-
-	for i, a := range strokeAlpha.Pix {
-		if a != 0 {
-			strokeAlpha.Pix[i] = uint8((uint16(a)*uint16(clipAlpha.Pix[i]) + 127) / 255)
-		}
-	}
+	clipAlpha := r.maskAlpha()
+	strokeAlpha := r.rasterizedAlpha(strokePaths, rows)
+	multiplyAlpha(strokeAlpha, clipAlpha)
 	row, err := style(center.Style)
 	if err != nil {
 		return err
