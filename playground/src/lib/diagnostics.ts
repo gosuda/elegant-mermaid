@@ -202,6 +202,7 @@ export function selectionLabel(engines: readonly EngineId[]): EngineLabel {
 
 export class ByteIndex {
   readonly #utf16: Uint32Array;
+  readonly #boundary: Uint8Array;
   readonly #length: number;
 
   constructor(text: string) {
@@ -210,11 +211,13 @@ export class ByteIndex {
       bytes += utf8Length(character.charCodeAt(0), character.length);
     }
     this.#utf16 = new Uint32Array(bytes + 1);
+    this.#boundary = new Uint8Array(bytes + 1);
     this.#length = text.length;
     let byte = 0;
     let unit = 0;
     for (const character of text) {
       const width = utf8Length(character.charCodeAt(0), character.length);
+      this.#boundary[byte] = 1;
       for (let step = 0; step < width; step += 1) {
         this.#utf16[byte + step] = unit;
       }
@@ -222,6 +225,20 @@ export class ByteIndex {
       unit += character.length;
     }
     this.#utf16[bytes] = unit;
+    this.#boundary[bytes] = 1;
+  }
+
+  isBoundary(byteOffset: number): boolean {
+    return (
+      Number.isInteger(byteOffset) &&
+      byteOffset >= 0 &&
+      byteOffset < this.#boundary.length &&
+      this.#boundary[byteOffset] === 1
+    );
+  }
+
+  isValidSpan(start: number, end: number): boolean {
+    return this.isBoundary(start) && this.isBoundary(end) && start <= end;
   }
 
   utf16(byteOffset: number): number {
@@ -248,6 +265,69 @@ function utf8Length(first: number, utf16Units: number): number {
   return 3;
 }
 
+export function validSafeFixes(
+  fixes: readonly DiagnosticFix[],
+  index: ByteIndex,
+  docLength = Number.POSITIVE_INFINITY,
+): EditorFix[] {
+  const valid: EditorFix[] = [];
+  for (const fix of fixes) {
+    if (fix.safety !== 'safe' || fix.edits.length === 0) {
+      continue;
+    }
+    if (!fix.edits.every((edit) => index.isValidSpan(edit.span.start, edit.span.end))) {
+      continue;
+    }
+    const sorted = [...fix.edits].sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end);
+    let overlaps = false;
+    for (let i = 1; i < sorted.length; i += 1) {
+      const prev = sorted[i - 1];
+      const next = sorted[i];
+      if (
+        prev !== undefined &&
+        next !== undefined &&
+        (prev.span.end > next.span.start ||
+          (prev.span.start === next.span.start && prev.span.end === next.span.end))
+      ) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (overlaps) {
+      continue;
+    }
+    const edits = sorted.map((edit) => ({
+      from: index.utf16(edit.span.start),
+      to: index.utf16(edit.span.end),
+      newText: edit.new_text,
+    }));
+    if (edits.some((edit) => edit.to > docLength)) {
+      continue;
+    }
+    valid.push({ title: fix.title, edits });
+  }
+  return valid;
+}
+
+export function safeFixesForItem(item: MergedDiagnostic): EditorFix[] {
+  return validSafeFixes(item.diagnostic.fixes, new ByteIndex(item.source));
+}
+
+export function hasValidSafeFix(items: readonly MergedDiagnostic[], currentSource?: string): boolean {
+  let cached: { text: string; index: ByteIndex } | null = null;
+  const indexFor = (text: string): ByteIndex => {
+    if (cached === null || cached.text !== text) {
+      cached = { text, index: new ByteIndex(text) };
+    }
+    return cached.index;
+  };
+  return items.some(
+    (item) =>
+      (currentSource === undefined || item.source === currentSource) &&
+      validSafeFixes(item.diagnostic.fixes, indexFor(item.source)).length > 0,
+  );
+}
+
 export function editorRanges(items: readonly MergedDiagnostic[], docLength: number): EditorRange[] {
   let cached: { text: string; index: ByteIndex } | null = null;
   const indexFor = (text: string): ByteIndex => {
@@ -270,16 +350,7 @@ export function editorRanges(items: readonly MergedDiagnostic[], docLength: numb
       document: source,
       code: diagnostic.code,
       help: diagnostic.help,
-      fixes: diagnostic.fixes
-        .filter((fix) => fix.safety === 'safe')
-        .map((fix) => ({
-          title: fix.title,
-          edits: fix.edits.map((edit) => ({
-            from: offset(edit.span.start),
-            to: offset(edit.span.end),
-            newText: edit.new_text,
-          })),
-        })),
+      fixes: validSafeFixes(diagnostic.fixes, index, docLength),
       unsafeSuggestions: diagnostic.fixes.filter((fix) => fix.safety === 'unsafe').map((fix) => fix.title),
     };
   });

@@ -82,11 +82,40 @@ func TestRepeatedSelfRelationshipsKeepMarkersAndDeclarationIndex(t *testing.T) {
 		t.Fatal(m.Relationships)
 	}
 	first, second := m.Relationships[0], m.Relationships[1]
-	if first.MarkerStart != "one_or_more" || first.MarkerEnd != "zero_or_one" || first.Identifying || first.Index != 0 {
+	if first.MarkerStart != "zero_or_one" || first.MarkerEnd != "one_or_more" || first.Identifying || first.Index != 0 {
 		t.Fatal(first)
 	}
-	if second.MarkerStart != "only_one" || second.MarkerEnd != "zero_or_more" || !second.Identifying || second.Index != 1 {
+	if second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || !second.Identifying || second.Index != 1 {
 		t.Fatal(second)
+	}
+}
+
+func TestRelationshipCardinalitiesAndSpansBindToAuthoredEndpoints(t *testing.T) {
+	for _, dir := range []string{"TB", "RL"} {
+		text := "erDiagram\ndirection " + dir + "\nCUSTOMER ||--o{ ORDER : places\nORDER }o--|| CUSTOMER : placed_by\nCUSTOMER |o..|{ ORDER : watches\n"
+		m, ds := resolved(t, text)
+		if len(ds) != 0 || len(m.Relationships) != 3 {
+			t.Fatal(ds, m.Relationships)
+		}
+		first, second, third := m.Relationships[0], m.Relationships[1], m.Relationships[2]
+		if first.From != "CUSTOMER" || first.To != "ORDER" || first.MarkerStart != "only_one" || first.MarkerEnd != "zero_or_more" || !first.Identifying {
+			t.Fatal(first)
+		}
+		if text[first.StartSpan.Start:first.StartSpan.End] != "||" || text[first.EndSpan.Start:first.EndSpan.End] != "o{" {
+			t.Fatal(first.StartSpan, first.EndSpan)
+		}
+		if second.From != "ORDER" || second.To != "CUSTOMER" || second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || !second.Identifying {
+			t.Fatal(second)
+		}
+		if text[second.StartSpan.Start:second.StartSpan.End] != "}o" || text[second.EndSpan.Start:second.EndSpan.End] != "||" {
+			t.Fatal(second.StartSpan, second.EndSpan)
+		}
+		if third.From != "CUSTOMER" || third.To != "ORDER" || third.MarkerStart != "zero_or_one" || third.MarkerEnd != "one_or_more" || third.Identifying {
+			t.Fatal(third)
+		}
+		if text[third.StartSpan.Start:third.StartSpan.End] != "|o" || text[third.EndSpan.Start:third.EndSpan.End] != "|{" {
+			t.Fatal(third.StartSpan, third.EndSpan)
+		}
 	}
 }
 

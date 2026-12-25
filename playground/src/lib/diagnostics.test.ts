@@ -6,7 +6,9 @@ import {
   diagnosticsMatch,
   editorRanges,
   emptySourceDiagnostic,
+  hasValidSafeFix,
   mergeDiagnostics,
+  validSafeFixes,
 } from './diagnostics';
 
 function diagnostic(
@@ -123,6 +125,22 @@ describe('ByteIndex', () => {
     const index = new ByteIndex(text);
     expect(index.utf16(4)).toBe(2);
   });
+
+  it('validates exact UTF-8 codepoint boundaries including emoji, combining marks, and CRLF', () => {
+    const emoji = new ByteIndex('A😀B');
+    expect(emoji.isValidSpan(1, 5)).toBe(true);
+    expect(emoji.isValidSpan(2, 5)).toBe(false);
+    expect(emoji.isValidSpan(1, 4)).toBe(false);
+    expect(emoji.isValidSpan(5, 1)).toBe(false);
+    expect(emoji.isValidSpan(0, 7)).toBe(false);
+    expect(emoji.isValidSpan(6, 6)).toBe(true);
+
+    const combining = new ByteIndex('e\u0301\r\nx');
+    expect(combining.isValidSpan(0, 1)).toBe(true);
+    expect(combining.isValidSpan(1, 3)).toBe(true);
+    expect(combining.isValidSpan(1, 2)).toBe(false);
+    expect(combining.isValidSpan(3, 5)).toBe(true);
+  });
 });
 
 describe('editorRanges', () => {
@@ -158,6 +176,67 @@ describe('editorRanges', () => {
     );
     expect(range?.fixes).toEqual([{ title: 'Replace the arrow', edits: [{ from: 2, to: 3, newText: '-->' }] }]);
     expect(range?.unsafeSuggestions).toEqual(['Unsafe rewrite']);
+  });
+
+  it('rejects mid-codepoint, reversed, overlapping, and out-of-bounds edit spans while keeping adjacent and EOF edits', () => {
+    const index = new ByteIndex('A😀B');
+    const fixes: Diagnostic['fixes'] = [
+      {
+        title: 'Mid-emoji span',
+        safety: 'safe',
+        edits: [{ span: { start: 2, end: 5 }, new_text: 'X' }],
+      },
+      {
+        title: 'Reversed span',
+        safety: 'safe',
+        edits: [{ span: { start: 5, end: 1 }, new_text: 'X' }],
+      },
+      {
+        title: 'Out-of-bounds span',
+        safety: 'safe',
+        edits: [{ span: { start: 0, end: 7 }, new_text: 'X' }],
+      },
+      {
+        title: 'Overlapping edits',
+        safety: 'safe',
+        edits: [
+          { span: { start: 0, end: 5 }, new_text: 'X' },
+          { span: { start: 1, end: 6 }, new_text: 'Y' },
+        ],
+      },
+      {
+        title: 'Adjacent and EOF edits',
+        safety: 'safe',
+        edits: [
+          { span: { start: 0, end: 1 }, new_text: 'a' },
+          { span: { start: 1, end: 5 }, new_text: '-' },
+          { span: { start: 6, end: 6 }, new_text: '\n' },
+        ],
+      },
+    ];
+    const valid = validSafeFixes(fixes, index);
+    expect(valid).toEqual([
+      {
+        title: 'Adjacent and EOF edits',
+        edits: [
+          { from: 0, to: 1, newText: 'a' },
+          { from: 1, to: 3, newText: '-' },
+          { from: 4, to: 4, newText: '\n' },
+        ],
+      },
+    ]);
+
+    const onlyInvalid = mergeDiagnostics(
+      { diagnostics: [diagnostic('a/x', 0, 1, 'bad', 'error', fixes.slice(0, 4))], source: 'A😀B' },
+      null,
+    );
+    expect(hasValidSafeFix(onlyInvalid, 'A😀B')).toBe(false);
+    const withValid = mergeDiagnostics(
+      { diagnostics: [diagnostic('a/x', 0, 1, 'bad', 'error', fixes)], source: 'A😀B' },
+      null,
+    );
+    expect(hasValidSafeFix(withValid, 'A😀B')).toBe(true);
+    expect(hasValidSafeFix(withValid, 'stale')).toBe(false);
   });
 });
 

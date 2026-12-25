@@ -1,4 +1,4 @@
-use crate::error::CliError;
+use crate::error::{CliError, UsageError};
 use crate::{diagnostics, input, options, report};
 use elegant_mermaid::{DiagramKind, diag, markdown, source::Span};
 use std::path::Path;
@@ -10,13 +10,17 @@ struct Checked {
 }
 
 pub(crate) fn markdown_host(path: &Path) -> bool {
+    has_suffix(path, &[".md", ".markdown", ".mdx"])
+}
+
+fn mermaid_source(path: &Path) -> bool {
+    has_suffix(path, &[".mmd", ".mermaid"])
+}
+
+fn has_suffix(path: &Path, suffixes: &[&str]) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            [".md", ".markdown", ".mdx"]
-                .iter()
-                .any(|suffix| name.ends_with(suffix))
-        })
+        .is_some_and(|name| suffixes.iter().any(|suffix| name.ends_with(suffix)))
 }
 
 fn check_input(path: &str, bytes: &[u8]) -> Checked {
@@ -135,6 +139,9 @@ fn machine(format: &str, paths: &[String], parsed: &[Checked]) -> String {
     }
 }
 pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
+    if paths.iter().filter(|path| path.as_str() == "-").count() > 1 {
+        return Err(UsageError::DuplicateStdin.into());
+    }
     let implicit = paths.is_empty();
     let defaults = [String::from(".")];
     let roots = if implicit { &defaults[..] } else { paths };
@@ -152,6 +159,7 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
         inputs.extend(found);
     }
     inputs.sort();
+    inputs.dedup();
     Ok(inputs)
 }
 fn walk(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
@@ -163,12 +171,8 @@ fn walk(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
     if metadata.is_dir() {
         return walk_dir(path, out);
     }
-    if markdown_host(path)
-        || path
-            .extension()
-            .is_some_and(|e| e == "mmd" || e == "mermaid")
-    {
-        out.push(path.to_string_lossy().into_owned());
+    if markdown_host(path) || mermaid_source(path) {
+        out.push(crate::paths::clean(&path.to_string_lossy()));
     }
     Ok(())
 }
@@ -192,4 +196,94 @@ fn walk_dir(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
         walk(Path::new(&child), out)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_tree() -> Result<std::path::PathBuf, std::io::Error> {
+        let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "emd-check-operands-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    fn environment() -> crate::view::Environment {
+        crate::view::Environment {
+            colorfgbg: String::new(),
+            kitty_window_id: String::new(),
+            term: String::new(),
+            term_program: String::new(),
+            auto_colour: false,
+            depth: elegant_mermaid::cells::ColorMode::None,
+        }
+    }
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    #[test]
+    fn rejects_repeated_stdin_before_touching_writable_files() -> Result<(), std::io::Error> {
+        let dir = temp_tree()?;
+        let writable = dir.join("fixable.mmd");
+        let original = "flowchart LR\n  A -> B\n";
+        std::fs::write(&writable, original)?;
+        let writable_str = writable.to_string_lossy().into_owned();
+        let env = environment();
+
+        let (out, err, code) = super::run(&args(&["-", "-"]), &env);
+        assert_eq!((code, out.as_str(), err.as_str()), (2, "", "stdin (-) may be given at most once\n"));
+
+        let (out, err, code) = crate::lint::run(&args(&["--fix", "-", &writable_str, "-"]), &env);
+        assert_eq!((code, out.as_str(), err.as_str()), (2, "", "stdin (-) may be given at most once\n"));
+        assert_eq!(std::fs::read_to_string(&writable)?, original);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn deduplicates_overlapping_roots_and_discovers_bare_extensions() -> Result<(), std::io::Error> {
+        let dir = temp_tree()?;
+        let docs = dir.join("docs");
+        let hidden = dir.join(".hidden");
+        std::fs::create_dir_all(&docs)?;
+        std::fs::create_dir_all(&hidden)?;
+        std::fs::write(hidden.join("ignored.mmd"), "flowchart LR\n  A[broken\n")?;
+        let body = "flowchart LR\n  A --> B\n";
+        let first = docs.join("a.mmd");
+        let twin = docs.join("copy.mmd");
+        let bare_mmd = dir.join(".mmd");
+        let bare_mermaid = dir.join(".mermaid");
+        let bare_md = dir.join(".md");
+        for file in [&first, &twin, &bare_mmd, &bare_mermaid] {
+            std::fs::write(file, body)?;
+        }
+        std::fs::write(&bare_md, "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")?;
+
+        let dir_str = dir.to_string_lossy().into_owned();
+        let docs_str = docs.to_string_lossy().into_owned();
+        let first_str = first.to_string_lossy().into_owned();
+        let collected = collect(&args(&[&dir_str, &docs_str, &first_str, &first_str]))
+            .map_err(std::io::Error::other)?;
+        assert_eq!(collected.len(), 5);
+
+        for bare in [&bare_mmd, &bare_mermaid, &bare_md] {
+            let bare_str = bare.to_string_lossy().into_owned();
+            let single = collect(&args(&[&bare_str])).map_err(std::io::Error::other)?;
+            assert_eq!(single.len(), 1);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
 }

@@ -7,7 +7,7 @@ export interface EmdResponse {
   applied: number;
 }
 
-export function parseResponse(raw: string): EmdResponse | null {
+function parseEnvelope(raw: string): Record<string, unknown> | null {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -18,9 +18,47 @@ export function parseResponse(raw: string): EmdResponse | null {
     return null;
   }
   const record = value as Record<string, unknown>;
-  if (typeof record.ok !== 'boolean' || typeof record.output !== 'string' || !Array.isArray(record.diagnostics)) {
+  if (
+    typeof record.ok !== 'boolean' ||
+    typeof record.output !== 'string' ||
+    !Array.isArray(record.diagnostics) ||
+    !record.diagnostics.every(isDiagnostic)
+  ) {
+    return null;
+  }
+  return record;
+}
+
+export function parseResponse(raw: string): EmdResponse | null {
+  const record = parseEnvelope(raw);
+  if (record === null) {
     return null;
   }
   const applied = typeof record.applied === 'number' && Number.isInteger(record.applied) ? record.applied : 0;
-  return { ok: record.ok, output: record.output, diagnostics: record.diagnostics.filter(isDiagnostic), applied };
+  return {
+    ok: record.ok as boolean,
+    output: record.output as string,
+    diagnostics: record.diagnostics as Diagnostic[],
+    applied,
+  };
+}
+
+export function parseFixResponse(raw: string, input: string): EmdResponse | null {
+  const record = parseEnvelope(raw);
+  if (record === null || record.ok !== true) {
+    return null;
+  }
+  if (typeof record.applied !== 'number' || !Number.isInteger(record.applied) || record.applied < 0) {
+    return null;
+  }
+  const output = record.output as string;
+  if (record.applied === 0 && output !== input) {
+    return null;
+  }
+  return {
+    ok: true,
+    output,
+    diagnostics: record.diagnostics as Diagnostic[],
+    applied: record.applied,
+  };
 }

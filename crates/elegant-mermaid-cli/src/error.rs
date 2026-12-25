@@ -48,6 +48,8 @@ pub enum UsageError {
     ExtraInput { command: &'static str },
     #[error("pass input either as INPUT or with -i, not both")]
     InputTwice,
+    #[error("stdin (-) may be given at most once")]
+    DuplicateStdin,
     #[error("cannot infer the output format from {output}; pass -e")]
     UnknownFormat { output: String },
     #[error("cannot write PNG to a terminal; use -o FILE.png or redirect stdout to a file")]

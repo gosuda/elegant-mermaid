@@ -62,7 +62,7 @@ func TestERCardinalityAndLineKinds(t *testing.T) {
 	for _, route := range in.Routes {
 		got = append(got, route.MarkerStart+" "+route.MarkerEnd+" "+route.Line)
 	}
-	want := []string{"zero_or_more only_one normal", "one_or_more zero_or_one dashed"}
+	want := []string{"only_one zero_or_more normal", "zero_or_one one_or_more dashed"}
 	if len(got) != len(want) {
 		t.Fatal(got)
 	}
@@ -80,13 +80,30 @@ func TestERCardinalityAndLineKinds(t *testing.T) {
 	}
 }
 
+func TestERSwappedAndParallelRoutesKeepAuthoredMarkers(t *testing.T) {
+	for _, profile := range []scene.Profile{scene.ProfileCell, scene.ProfileVector} {
+		in := erTestInput(t, "erDiagram\nCUSTOMER ||--o{ ORDER : places\nORDER }o..|| CUSTOMER : placed_by\n", profile)
+		s, ds, err := layoutER(in)
+		if err != nil || len(ds) != 0 || len(s.Routes) != 2 {
+			t.Fatal(err, ds, s.Routes)
+		}
+		first, second := s.Routes[0], s.Routes[1]
+		if first.From != "CUSTOMER" || first.To != "ORDER" || first.MarkerStart != "only_one" || first.MarkerEnd != "zero_or_more" || first.Line != "normal" {
+			t.Fatal(first)
+		}
+		if second.From != "ORDER" || second.To != "CUSTOMER" || second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || second.Line != "dashed" {
+			t.Fatal(second)
+		}
+	}
+}
+
 func TestERTableKeepsColumns(t *testing.T) {
 	in := erTestInput(t, "erDiagram\nA { int id PK \"identifier\" }\n", scene.ProfileCell)
 	box := in.Boxes[0]
 	if box.Text != "A<br/><br/>int|id|PK|identifier" {
 		t.Fatal(box.Text)
 	}
-	items, err := erTableItems(box.Text, geom.Rect{W: 27, H: 5}, scene.ProfileCell, "")
+	items, err := erTableItems(box.Text, geom.Rect{W: 27, H: 5}, scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,24 +136,24 @@ func TestERMDParentHasNoMarker(t *testing.T) {
 	if len(in.Routes) != 2 {
 		t.Fatal(in.Routes)
 	}
-	if in.Routes[0].MarkerStart != "only_one" || in.Routes[0].MarkerEnd != "" {
+	if in.Routes[0].MarkerStart != "" || in.Routes[0].MarkerEnd != "only_one" {
 		t.Fatal(in.Routes[0])
 	}
-	if in.Routes[1].MarkerStart != "" || in.Routes[1].MarkerEnd != "only_one" {
+	if in.Routes[1].MarkerStart != "only_one" || in.Routes[1].MarkerEnd != "" {
 		t.Fatal(in.Routes[1])
 	}
 }
 
 func TestERHeightReservesOnlyTheHeaderDividerInCells(t *testing.T) {
 	text := "A<br/><br/>int|a||<br/>int|b||"
-	cell, err := erTableSize(text, scene.ProfileCell, "")
+	cell, err := erTableSize(text, scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cell != (geom.Size{W: 13, H: 6}) {
 		t.Fatal(cell)
 	}
-	vector, err := erTableSize(text, scene.ProfileVector, "")
+	vector, err := erTableSize(text, scene.ProfileVector)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +170,7 @@ func TestEREscapedFieldsKeepMultilineTextAndColumnDelimiters(t *testing.T) {
 	if erDecodeField(encoded) != "line1\nline2|literal\\n" {
 		t.Fatal(encoded)
 	}
-	table, err := erNewTable("A<br/><br/>"+encoded+"|name||", scene.ProfileCell, "")
+	table, err := erNewTable("A<br/><br/>"+encoded+"|name||", scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +207,7 @@ func TestERFieldTableSize(t *testing.T) {
 	py := erConstant(scene.ProfileCell, "padding_y")
 	minWidth := erConstant(scene.ProfileCell, "min_width")
 	contentWidth := int32(1) + int32(2) + px
-	size, err := erTableSize(text, scene.ProfileCell, "")
+	size, err := erTableSize(text, scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,11 +219,11 @@ func TestERFieldTableSize(t *testing.T) {
 
 func TestERFieldsEmitFlaggedRunsAndKeepFieldLines(t *testing.T) {
 	text := "A<br/><br/>x\\ny|**id**||"
-	size, err := erTableSize(text, scene.ProfileCell, "")
+	size, err := erTableSize(text, scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := erTableItems(text, geom.Rect{W: size.W, H: size.H}, scene.ProfileCell, "")
+	items, err := erTableItems(text, geom.Rect{W: size.W, H: size.H}, scene.ProfileCell)
 	if err != nil {
 		t.Fatal(err)
 	}

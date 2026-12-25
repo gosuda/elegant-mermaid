@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -136,7 +137,21 @@ func checkInputs(cfg Config, o commandOptions, inputs []string) error {
 }
 
 func markdownHost(path string) bool {
-	return slices.Contains([]string{".md", ".markdown", ".mdx"}, filepath.Ext(path))
+	base := filepath.Base(path)
+	for _, suffix := range []string{".md", ".markdown", ".mdx"} {
+		if strings.HasSuffix(base, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func checkedSourceFile(path string) bool {
+	if markdownHost(path) {
+		return true
+	}
+	base := filepath.Base(path)
+	return strings.HasSuffix(base, ".mmd") || strings.HasSuffix(base, ".mermaid")
 }
 
 func checkInput(path string, src []byte) diag.FileDiagnostics {
@@ -209,8 +224,8 @@ func checkPaths(path string) ([]string, error) {
 			}
 			return nil
 		}
-		if slices.Contains([]string{".mmd", ".mermaid", ".md", ".markdown", ".mdx"}, filepath.Ext(p)) {
-			paths = append(paths, p)
+		if checkedSourceFile(p) {
+			paths = append(paths, filepath.Clean(p))
 		}
 		return nil
 	})
@@ -218,6 +233,15 @@ func checkPaths(path string) ([]string, error) {
 }
 
 func collectCheckPaths(paths []string) ([]string, error) {
+	stdinCount := 0
+	for _, path := range paths {
+		if path == "-" {
+			stdinCount++
+			if stdinCount > 1 {
+				return nil, errors.New("stdin (-) may be given at most once")
+			}
+		}
+	}
 	implicit := len(paths) == 0
 	if implicit {
 		paths = []string{"."}
@@ -234,5 +258,6 @@ func collectCheckPaths(paths []string) ([]string, error) {
 		inputs = append(inputs, found...)
 	}
 	slices.Sort(inputs)
+	inputs = slices.Compact(inputs)
 	return inputs, nil
 }
