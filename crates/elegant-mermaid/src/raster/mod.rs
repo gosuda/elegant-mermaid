@@ -222,18 +222,18 @@ fn draw_path(
 fn draw_flow_centerline(
     pix: &mut Pixmap,
     ribbon_path: &Path,
-    center: &PathItem,
+    center: &crate::theme::FlowCenterline,
     theme: &Theme,
     tr: Transform,
 ) -> Result<(), RasterError> {
     let row = crate::r#gen::styles::STYLES
         .iter()
-        .find(|r| r.name == center.shape.style.name())
+        .find(|r| r.name == center.path.shape.style.name())
         .ok_or_else(invalid)?;
     if row.stroke == "none" {
         return Ok(());
     }
-    let width = match center.shape.width {
+    let width = match center.path.shape.width {
         Width::Normal => 64,
         Width::Emphasis => 128,
         Width::Units(v) => v,
@@ -242,7 +242,7 @@ fn draw_flow_centerline(
         return Ok(());
     }
     let mut center_pb = PathBuilder::new();
-    commands(&mut center_pb, &center.commands)?;
+    commands(&mut center_pb, &center.path.commands)?;
     let Some(center_path) = center_pb.finish() else {
         return Ok(());
     };
@@ -254,7 +254,11 @@ fn draw_flow_centerline(
         line_join: LineJoin::Round,
         ..Stroke::default()
     };
-    let ink = colour(theme, row.stroke, center.shape.series, true)?;
+    let ink = if center.explicit {
+        center.stroke
+    } else {
+        colour(theme, row.stroke, center.path.shape.series, true)?
+    };
     pix.stroke_path(&center_path, &paint(ink, 255), &stroke, tr, Some(&mask));
     Ok(())
 }

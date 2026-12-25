@@ -71,10 +71,8 @@ fn er_swapped_and_parallel_routes_keep_authored_markers() -> Result<(), &'static
             "erDiagram\nCUSTOMER ||--o{ ORDER : places\nORDER }o..|| CUSTOMER : placed_by\n",
             profile,
         )?;
-        let (scene, diagnostics) = layout(&input).map_err(|_| "ER layout")?;
-        assert!(diagnostics.is_empty());
-        let routes = scene
-            .routes()
+        let model_routes = input
+            .routes
             .iter()
             .map(|route| {
                 (
@@ -87,12 +85,43 @@ fn er_swapped_and_parallel_routes_keep_authored_markers() -> Result<(), &'static
             })
             .collect::<Vec<_>>();
         assert_eq!(
-            routes,
+            model_routes,
             [
                 ("CUSTOMER", "ORDER", "only_one", "zero_or_more", "normal"),
                 ("ORDER", "CUSTOMER", "zero_or_more", "only_one", "dashed"),
             ]
         );
+        let (scene, budget) = layout(&input).map_err(|_| "ER layout")?;
+        assert!(!budget);
+        let placed_pairs = scene
+            .routes()
+            .iter()
+            .map(|route| (route.from.as_str(), route.to.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(placed_pairs, [("CUSTOMER", "ORDER"), ("ORDER", "CUSTOMER")]);
+        if profile == Profile::Vector {
+            let markers = scene
+                .items()
+                .iter()
+                .filter(|g| g.role == crate::scene::GroupRole::Edge)
+                .map(|g| {
+                    g.items
+                        .iter()
+                        .filter_map(|item| match item {
+                            crate::scene::Item::MarkerRef(m) => Some((m.marker.as_str(), m.at)),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(markers.len(), 2);
+            assert_eq!(markers[0][0].0, "only_one");
+            assert_eq!(markers[0][1].0, "zero_or_more");
+            assert_eq!(markers[1][0].0, "zero_or_more");
+            assert_eq!(markers[1][1].0, "only_one");
+            assert_eq!(markers[0][0].1, scene.routes()[0].points[0]);
+            assert_eq!(markers[1][0].1, scene.routes()[1].points[0]);
+        }
     }
     Ok(())
 }

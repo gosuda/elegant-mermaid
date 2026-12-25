@@ -5,14 +5,14 @@ use crate::error::CliError;
 use crate::input;
 use std::path::Path;
 
-pub fn rewrite_file(path: &str, data: &[u8]) -> Result<(), CliError> {
-    let metadata = std::fs::metadata(path).map_err(|e| input::read_error(path, e))?;
-    crate::output::write_file(Path::new(path), data, Some(permissions(&metadata))).map_err(
-        |source| CliError::Write {
-            path: path.to_owned(),
+pub fn rewrite_file(path: &Path, shown: &str, data: &[u8]) -> Result<(), CliError> {
+    let metadata = std::fs::metadata(path).map_err(|e| input::read_error(shown, e))?;
+    crate::output::write_file(path, data, Some(permissions(&metadata))).map_err(|source| {
+        CliError::Write {
+            path: shown.to_owned(),
             source,
-        },
-    )
+        }
+    })
 }
 
 #[cfg(unix)]

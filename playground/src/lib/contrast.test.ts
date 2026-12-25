@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BLACK,
-  compositeOver,
-  contrastRatio,
-  measureCompositedContrast,
-  parseCssColor,
-  WHITE,
-} from './contrast';
+import { BLACK, compositeOver, contrastRatio, measureCompositedContrast, parseCssColor, WHITE } from './contrast';
 
 describe('parseCssColor', () => {
   it('parses hex, rgb, rgba, space-slash rgb, srgb color(), and transparent', () => {

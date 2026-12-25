@@ -70,59 +70,119 @@ func TintPlate(g *scene.Group, item scene.Primitive, t *theme.Theme, bg theme.Co
 	return &scene.Rect{Shape: scene.Shape{Style: "plate"}, Rect: text.Rect}
 }
 
-func FlowCenterline(item scene.Primitive, t *theme.Theme, bg theme.Colour) *scene.Path {
+func flowRibbon(item scene.Primitive) (*scene.Path, bool) {
 	path, ok := item.(*scene.Path)
-	if !ok || path.Style != "series-flow" || path.Width.Kind != scene.WidthUnits || path.Width.Units <= 0 || len(path.Commands) != 5 {
-		return nil
-	}
-	move, ok := path.Commands[0].(*scene.MoveTo)
 	if !ok {
-		return nil
+		return nil, false
 	}
-	cubic, ok := path.Commands[1].(*scene.CubicTo)
+	valid := path.Style == "series-flow" && path.Width.Kind == scene.WidthUnits && path.Width.Units > 0 && len(path.Commands) == 5
+	return path, valid
+}
+
+func flowRibbonEndpoints(commands []scene.Command) ([4]geom.Point, bool) {
+	move, moveOK := commands[0].(*scene.MoveTo)
+	cubic, cubicOK := commands[1].(*scene.CubicTo)
+	_, line := commands[2].(*scene.LineTo)
+	_, reverse := commands[3].(*scene.CubicTo)
+	_, closed := commands[4].(*scene.ClosePath)
+	if !moveOK || !cubicOK || !line || !reverse || !closed {
+		return [4]geom.Point{}, false
+	}
+	return [4]geom.Point{move.P, cubic.C1, cubic.C2, cubic.P}, true
+}
+
+func flowRibbonPoints(item scene.Primitive) (*scene.Path, [4]geom.Point, bool) {
+	path, ok := flowRibbon(item)
 	if !ok {
-		return nil
+		return nil, [4]geom.Point{}, false
 	}
-	if _, ok := path.Commands[2].(*scene.LineTo); !ok {
-		return nil
+	points, ok := flowRibbonEndpoints(path.Commands)
+	if !ok {
+		return nil, [4]geom.Point{}, false
 	}
-	if _, ok := path.Commands[3].(*scene.CubicTo); !ok {
-		return nil
+	return path, points, true
+}
+
+type Centerline struct {
+	Path     *scene.Path
+	Stroke   theme.Colour
+	Explicit bool
+}
+
+func highContrastInk(bg theme.Colour) theme.Colour {
+	if theme.IsDark(bg) {
+		return theme.Colour{R: 255, G: 255, B: 255}
 	}
-	if _, ok := path.Commands[4].(*scene.ClosePath); !ok {
-		return nil
-	}
+	return theme.Colour{}
+}
+
+func flowCenterlineShape(path *scene.Path, t *theme.Theme, bg theme.Colour) (scene.Shape, theme.Colour, bool, bool) {
 	strokeTok := t.Stroke(theme.Series0 + theme.Token(path.Series%12))
 	ink := t.Colour(strokeTok)
 	if theme.Contrast(tintedOver(ink, bg), bg, 30) {
-		return nil
+		return scene.Shape{}, theme.Colour{}, false, false
 	}
 	style := "series-line"
 	series := path.Series
-	if !theme.Contrast(ink, bg, 30) && theme.Contrast(t.Colour(theme.Foreground), bg, 30) {
-		style = "ink-line"
-		series = 0
+	explicit := false
+	stroke := ink
+	if !theme.Contrast(ink, bg, 30) {
+		foreground := t.Colour(theme.Foreground)
+		if theme.Contrast(foreground, bg, 30) {
+			style = "ink-line"
+			series = 0
+			stroke = foreground
+		} else {
+			style = "ink-line"
+			series = 0
+			explicit = true
+			stroke = highContrastInk(bg)
+		}
 	}
-	half := geom.FloorDiv(int64(path.Width.Units), 2)
+	return scene.Shape{
+		Style:  style,
+		Series: series,
+		Width:  scene.Width{Kind: scene.WidthNormal},
+		Line:   scene.LineSolid,
+	}, stroke, explicit, true
+}
+
+func shiftedCenterlinePoints(points [4]geom.Point, widthUnits int32) ([4]geom.Point, bool) {
+	half := geom.FloorDiv(int64(widthUnits), 2)
 	var pts [4]geom.Point
-	for i, pt := range [4]geom.Point{move.P, cubic.C1, cubic.C2, cubic.P} {
+	for i, pt := range points {
 		y := int64(pt.Y) + half
 		if y < math.MinInt32 || y > math.MaxInt32 {
-			return nil
+			return [4]geom.Point{}, false
 		}
 		pts[i] = geom.Point{X: pt.X, Y: int32(y)}
 	}
-	return &scene.Path{
-		Shape: scene.Shape{
-			Style:  style,
-			Series: series,
-			Width:  scene.Width{Kind: scene.WidthNormal},
-			Line:   scene.LineSolid,
+	return pts, true
+}
+
+func FlowCenterline(item scene.Primitive, t *theme.Theme, bg theme.Colour) *Centerline {
+	path, points, ok := flowRibbonPoints(item)
+	if !ok {
+		return nil
+	}
+	shape, stroke, explicit, ok := flowCenterlineShape(path, t, bg)
+	if !ok {
+		return nil
+	}
+	pts, ok := shiftedCenterlinePoints(points, path.Width.Units)
+	if !ok {
+		return nil
+	}
+	return &Centerline{
+		Path: &scene.Path{
+			Shape: shape,
+			Commands: []scene.Command{
+				&scene.MoveTo{P: pts[0]},
+				&scene.CubicTo{C1: pts[1], C2: pts[2], P: pts[3]},
+			},
 		},
-		Commands: []scene.Command{
-			&scene.MoveTo{P: pts[0]},
-			&scene.CubicTo{C1: pts[1], C2: pts[2], P: pts[3]},
-		},
+		Stroke:   stroke,
+		Explicit: explicit,
 	}
 }
 

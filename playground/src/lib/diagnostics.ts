@@ -286,8 +286,7 @@ export function validSafeFixes(
       if (
         prev !== undefined &&
         next !== undefined &&
-        (prev.span.end > next.span.start ||
-          (prev.span.start === next.span.start && prev.span.end === next.span.end))
+        (prev.span.end > next.span.start || (prev.span.start === next.span.start && prev.span.end === next.span.end))
       ) {
         overlaps = true;
         break;

@@ -133,7 +133,8 @@ impl XyPlan<'_> {
                 ])
             }
             2 => {
-                let points = polygon_points(&[(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)])?;
+                let points =
+                    polygon_points(&[(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)])?;
                 Ok(vec![
                     Item::Polygon(PolygonItem {
                         shape: plate,
@@ -371,7 +372,11 @@ impl XyPlan<'_> {
                 ],
             }));
             if !self.cell && c.legend_marker >= 192 {
-                items.extend(self.point_marker(i, x + floor_div(c.legend_marker - c.edge, 2), middle)?);
+                items.extend(self.point_marker(
+                    i,
+                    x + floor_div(c.legend_marker - c.edge, 2),
+                    middle,
+                )?);
             }
         }
         Ok(items)
@@ -414,6 +419,7 @@ impl XyPlan<'_> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use std::collections::BTreeSet;
 
@@ -468,7 +474,7 @@ mod tests {
         assert_eq!(legend_pairs.len(), 12);
 
         let mut seen = BTreeSet::new();
-        for i in 0..12 {
+        for (i, expected) in legend_pairs.iter().enumerate() {
             let owner = format!("p{i}");
             let group = scene
                 .items()
@@ -480,8 +486,11 @@ mod tests {
             };
             let sig = marker_sig(&group.items[2]).expect("trace marker shape");
             let combo = format!("{}:{sig}", path.shape.line.as_str());
-            assert_eq!(combo, legend_pairs[i]);
-            assert!(seen.insert(combo), "duplicate dash+marker combo at series {i}");
+            assert_eq!(&combo, expected);
+            assert!(
+                seen.insert(combo),
+                "duplicate dash+marker combo at series {i}"
+            );
         }
         assert_ne!(legend_pairs[0], legend_pairs[6]);
     }

@@ -84,6 +84,13 @@ pub enum TextChoice {
     Background,
     Plate,
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FlowCenterline {
+    pub(crate) path: crate::scene::PathItem,
+    pub(crate) stroke: Colour,
+    pub(crate) explicit: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Theme {
     name: &'static str,
@@ -178,11 +185,15 @@ impl Theme {
             .iter()
             .take(limit)
             .filter_map(|entry| match entry {
-                Item::Rect(r) if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) => {
+                Item::Rect(r)
+                    if r.shape.style == ShapeStyle::SeriesTint
+                        && rects_overlap(r.rect, text.rect) =>
+                {
                     Some(r.shape)
                 }
                 Item::RoundRect(r)
-                    if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) =>
+                    if r.shape.style == ShapeStyle::SeriesTint
+                        && rects_overlap(r.rect, text.rect) =>
                 {
                     Some(r.shape)
                 }
@@ -205,7 +216,7 @@ impl Theme {
         &self,
         item: &crate::scene::Item,
         bg: Colour,
-    ) -> Option<crate::scene::PathItem> {
+    ) -> Option<FlowCenterline> {
         use crate::geom::Point;
         use crate::scene::{Item, PathCommand, PathItem, Shape, ShapeStyle, Width};
         let Item::Path(path) = item else {
@@ -236,26 +247,44 @@ impl Theme {
         if contrast(ink.tinted_over(bg), bg, 30) {
             return None;
         }
-        let (style, series) = if !contrast(ink, bg, 30) && contrast(self.colour(Token::Foreground), bg, 30) {
-            (ShapeStyle::InkLine, 0)
+        let (style, series, stroke, explicit) = if !contrast(ink, bg, 30) {
+            let foreground = self.colour(Token::Foreground);
+            if contrast(foreground, bg, 30) {
+                (ShapeStyle::InkLine, 0, foreground, false)
+            } else {
+                let fallback = if is_dark(bg) {
+                    Colour {
+                        r: 255,
+                        g: 255,
+                        b: 255,
+                    }
+                } else {
+                    Colour::default()
+                };
+                (ShapeStyle::InkLine, 0, fallback, true)
+            }
         } else {
-            (ShapeStyle::SeriesLine, path.shape.series)
+            (ShapeStyle::SeriesLine, path.shape.series, ink, false)
         };
         let half = i64::from(width).div_euclid(2);
         let shift = |pt: &Point| -> Option<Point> {
             let y = i32::try_from(i64::from(pt.y).checked_add(half)?).ok()?;
             Some(Point { x: pt.x, y })
         };
-        Some(PathItem {
-            shape: Shape::plain(style).with_series(series),
-            commands: vec![
-                PathCommand::Move(shift(a)?),
-                PathCommand::Curve {
-                    c1: shift(c1)?,
-                    c2: shift(c2)?,
-                    to: shift(b)?,
-                },
-            ],
+        Some(FlowCenterline {
+            path: PathItem {
+                shape: Shape::plain(style).with_series(series),
+                commands: vec![
+                    PathCommand::Move(shift(a)?),
+                    PathCommand::Curve {
+                        c1: shift(c1)?,
+                        c2: shift(c2)?,
+                        to: shift(b)?,
+                    },
+                ],
+            },
+            stroke,
+            explicit,
         })
     }
     pub fn series_text(&self, index: u8) -> TextChoice {

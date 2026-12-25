@@ -72,14 +72,15 @@ describe('parseFixResponse', () => {
   });
 
   it('rejects false ok, missing applied, negative applied, and malformed diagnostics', () => {
-    expect(parseFixResponse(JSON.stringify({ ok: false, output: input, diagnostics: [], applied: 0 }), input)).toBeNull();
-    expect(parseFixResponse(JSON.stringify({ ok: true, output: input, diagnostics: [] }), input)).toBeNull();
-    expect(parseFixResponse(JSON.stringify({ ok: true, output: input, diagnostics: [], applied: -1 }), input)).toBeNull();
     expect(
-      parseFixResponse(
-        JSON.stringify({ ok: true, output: input, diagnostics: [{ code: 'bad' }], applied: 0 }),
-        input,
-      ),
+      parseFixResponse(JSON.stringify({ ok: false, output: input, diagnostics: [], applied: 0 }), input),
+    ).toBeNull();
+    expect(parseFixResponse(JSON.stringify({ ok: true, output: input, diagnostics: [] }), input)).toBeNull();
+    expect(
+      parseFixResponse(JSON.stringify({ ok: true, output: input, diagnostics: [], applied: -1 }), input),
+    ).toBeNull();
+    expect(
+      parseFixResponse(JSON.stringify({ ok: true, output: input, diagnostics: [{ code: 'bad' }], applied: 0 }), input),
     ).toBeNull();
   });
 });

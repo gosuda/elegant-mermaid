@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"image"
 	"testing"
 
 	mermaid "github.com/gosuda/elegant-mermaid"
@@ -9,7 +10,7 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/theme"
 )
 
-func TestSankeyThinRibbonReachesThreeToOneContrastWithoutWidening(t *testing.T) {
+func sankeyThinRibbonScene() scene.Scene {
 	const width = int32(64)
 	ribbon := &scene.Path{
 		Shape: scene.Shape{
@@ -33,37 +34,50 @@ func TestSankeyThinRibbonReachesThreeToOneContrastWithoutWidening(t *testing.T) 
 			&scene.ClosePath{},
 		},
 	}
-	s := scene.Scene{
+	return scene.Scene{
 		Dump:   scene.Dump{Canvas: geom.Size{W: 3840, H: 2560}},
 		Groups: []*scene.Group{{Role: scene.GroupRoleEdge, Owner: "l0", Items: []scene.Primitive{ribbon}}},
 	}
+}
 
+func assertThinRibbonCenterlineTheme(t *testing.T, s scene.Scene, themeName string) {
+	t.Helper()
+	pixels, err := drawScene(s, RGBAOptions{
+		Options: Options{Scale: 1},
+		Theme:   themeName,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	palette, err := theme.Resolve(themeName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bg := palette.Colour(theme.Background)
+	center := pixels.RGBAAt(30, 20)
+	centerColour := theme.Colour{R: center.R, G: center.G, B: center.B}
+	if !theme.Contrast(centerColour, bg, 30) {
+		t.Fatalf("%s: thin Sankey ribbon center pixel %s failed 3:1 against %s", themeName, centerColour.Hex(), bg.Hex())
+	}
+	assertThinRibbonClipPixels(t, pixels, themeName)
+}
+
+func assertThinRibbonClipPixels(t *testing.T, pixels *image.RGBA, themeName string) {
+	t.Helper()
+	above := pixels.RGBAAt(30, 18)
+	below := pixels.RGBAAt(30, 22)
+	before := pixels.RGBAAt(8, 20)
+	after := pixels.RGBAAt(52, 20)
+	bgRGBA := pixels.RGBAAt(0, 0)
+	if above != bgRGBA || below != bgRGBA || before != bgRGBA || after != bgRGBA {
+		t.Fatalf("%s: clipped centerline leaked outside ribbon bounds", themeName)
+	}
+}
+
+func TestSankeyThinRibbonReachesThreeToOneContrastWithoutWidening(t *testing.T) {
+	s := sankeyThinRibbonScene()
 	for _, themeName := range []string{"elegant-light", "elegant-dark"} {
-		pixels, err := drawScene(s, RGBAOptions{
-			Options: Options{Scale: 1},
-			Theme:   themeName,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		palette, err := theme.Resolve(themeName)
-		if err != nil {
-			t.Fatal(err)
-		}
-		bg := palette.Colour(theme.Background)
-		center := pixels.RGBAAt(30, 20)
-		centerColour := theme.Colour{R: center.R, G: center.G, B: center.B}
-		if !theme.Contrast(centerColour, bg, 30) {
-			t.Fatalf("%s: thin Sankey ribbon center pixel %s failed 3:1 against %s", themeName, centerColour.Hex(), bg.Hex())
-		}
-		above := pixels.RGBAAt(30, 18)
-		below := pixels.RGBAAt(30, 22)
-		before := pixels.RGBAAt(8, 20)
-		after := pixels.RGBAAt(52, 20)
-		bgRGBA := pixels.RGBAAt(0, 0)
-		if above != bgRGBA || below != bgRGBA || before != bgRGBA || after != bgRGBA {
-			t.Fatalf("%s: clipped centerline leaked outside ribbon bounds", themeName)
-		}
+		assertThinRibbonCenterlineTheme(t, s, themeName)
 	}
 
 	doc := mermaid.Parse([]byte("sankey\nA,B,100\nA,C,1\nB,D,60\nC,D,1\n"))
@@ -73,5 +87,24 @@ func TestSankeyThinRibbonReachesThreeToOneContrastWithoutWidening(t *testing.T) 
 	}
 	if _, err := PNG(sc, Options{Scale: 2}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSankeyFallbackCenterlineContrastOnCustomCanvas(t *testing.T) {
+	pixels, err := drawScene(sankeyThinRibbonScene(), RGBAOptions{
+		Options: Options{Scale: 1, Background: "#60646c"},
+		Theme:   "elegant-light",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas, err := theme.ParseHex("#60646c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	center := pixels.RGBAAt(30, 20)
+	centerColour := theme.Colour{R: center.R, G: center.G, B: center.B}
+	if !theme.Contrast(centerColour, canvas, 30) {
+		t.Fatalf("custom canvas center pixel %s failed 3:1 against %s", centerColour.Hex(), canvas.Hex())
 	}
 }

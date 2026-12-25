@@ -125,6 +125,36 @@ describe('EngineClient', () => {
     }
   });
 
+  it('publishes busy state for direct engine work', async () => {
+    const { client, workers, states } = setup();
+    client.start();
+    workers[0]?.emit({ type: 'ready' });
+    const answer = client.call('fix', 'source', '{}', 1, { direct: true });
+    expect(client.snapshot.busy).toBe(true);
+    expect(states.at(-1)?.busy).toBe(true);
+    const sent = workers[0]?.sent[1];
+    if (sent?.type !== 'call') {
+      throw new Error('expected a call message');
+    }
+    workers[0]?.emit({ type: 'call-started', id: sent.id, revision: 1 });
+    workers[0]?.emit({ type: 'result', id: sent.id, revision: 1, response: '{"ok":true}' });
+    await expect(answer).resolves.toBe('{"ok":true}');
+    expect(client.snapshot.busy).toBe(false);
+    expect(states.at(-1)?.busy).toBe(false);
+  });
+
+  it('stopping direct engine work settles the request as rejected', async () => {
+    const { client, workers } = setup();
+    client.start();
+    workers[0]?.emit({ type: 'ready' });
+    const answer = client.call('fix', 'source', '{}', 1, { direct: true });
+    expect(client.snapshot.busy).toBe(true);
+    client.stop('stopped before completion');
+    await expect(answer).rejects.toThrow('stopped before completion');
+    expect(client.snapshot).toMatchObject({ state: 'error', busy: false });
+    expect(workers[0]?.terminated).toBe(true);
+  });
+
   it('rejects a call that the worker reports as failed', async () => {
     const { client, workers } = setup();
     client.start();
@@ -225,6 +255,11 @@ describe('EngineClient', () => {
       (value) => outcomes.push(`queued-resolved:${value}`),
       (error: Error) => outcomes.push(`queued-rejected:${error.message}`),
     );
+    const activeCall = firstWorker?.sent[1];
+    if (activeCall?.type !== 'call') {
+      throw new Error('expected active call');
+    }
+    firstWorker?.emit({ type: 'call-started', id: activeCall.id, revision: 1 });
 
     vi.advanceTimersByTime(4_999);
     expect(client.snapshot.state).toBe('ready');
@@ -255,18 +290,73 @@ describe('EngineClient', () => {
     await expect(recovered).resolves.toBe('<svg/>');
   });
 
+  it('does not count worker queue time against a waiting operation', async () => {
+    const { client, workers } = setup(30_000, 15_000);
+    client.start();
+    workers[0]?.emit({ type: 'ready' });
+
+    const first = client.call('render_svg', 'first', '{}', 1);
+    const second = client.call('render_text', 'second', '{}', 1);
+    const firstMsg = workers[0]?.sent[1];
+    const secondMsg = workers[0]?.sent[2];
+    if (firstMsg?.type !== 'call' || secondMsg?.type !== 'call') {
+      throw new Error('expected two call messages');
+    }
+    workers[0]?.emit({ type: 'call-started', id: firstMsg.id, revision: 1 });
+
+    vi.advanceTimersByTime(12_000);
+    workers[0]?.emit({ type: 'result', id: firstMsg.id, revision: 1, response: 'first-output' });
+    await expect(first).resolves.toBe('first-output');
+    workers[0]?.emit({ type: 'call-started', id: secondMsg.id, revision: 1 });
+
+    vi.advanceTimersByTime(14_999);
+    expect(client.snapshot.state).toBe('ready');
+    workers[0]?.emit({ type: 'result', id: secondMsg.id, revision: 1, response: 'second-output' });
+    await expect(second).resolves.toBe('second-output');
+  });
+
+  it('keeps a watchdog for a request the worker never starts', async () => {
+    const { client, workers } = setup(30_000, 5_000);
+    client.start();
+    workers[0]?.emit({ type: 'ready' });
+
+    const answer = client.call('fix', 'source', '{}', 1, { direct: true });
+    vi.advanceTimersByTime(4_999);
+    expect(client.snapshot.state).toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect(client.snapshot).toMatchObject({ state: 'error', message: 'timed out before starting after 5 seconds' });
+    await expect(answer).rejects.toThrow('timed out before starting after 5 seconds');
+  });
+
+  it('does not restart the start watchdog when another request is posted', async () => {
+    const { client, workers } = setup(30_000, 5_000);
+    client.start();
+    workers[0]?.emit({ type: 'ready' });
+
+    const first = client.call('fix', 'first', '{}', 1, { direct: true });
+    vi.advanceTimersByTime(4_000);
+    const second = client.call('fix', 'second', '{}', 1, { direct: true });
+    vi.advanceTimersByTime(999);
+    expect(client.snapshot.state).toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect(client.snapshot).toMatchObject({ state: 'error', message: 'timed out before starting after 5 seconds' });
+    await expect(first).rejects.toThrow('timed out before starting after 5 seconds');
+    await expect(second).rejects.toThrow('timed out before starting after 5 seconds');
+  });
+
   it('allows healthy long jobs within the call budget and supports explicit cancellation', async () => {
     const { client, workers } = setup(30_000, 15_000);
     client.start();
     workers[0]?.emit({ type: 'ready' });
 
     const longJob = client.call('layout', 'src', '{}', 1);
-    vi.advanceTimersByTime(12_000);
-    expect(client.snapshot.state).toBe('ready');
     const firstSent = workers[0]?.sent[1];
     if (firstSent?.type !== 'call') {
       throw new Error('expected call');
     }
+    workers[0]?.emit({ type: 'call-started', id: firstSent.id, revision: 1 });
+    vi.advanceTimersByTime(12_000);
+    expect(client.snapshot.state).toBe('ready');
     workers[0]?.emit({ type: 'result', id: firstSent.id, revision: 1, response: '{"canvas":{}}' });
     await expect(longJob).resolves.toBe('{"canvas":{}}');
     vi.advanceTimersByTime(20_000);
