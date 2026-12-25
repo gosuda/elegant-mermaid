@@ -16,6 +16,7 @@ export interface EngineSnapshot {
   loaded: number;
   total: number | null;
   message: string;
+  busy: boolean;
 }
 
 export interface WorkerLike {
@@ -74,6 +75,7 @@ interface PendingCall {
   workerToken: number;
   revision: number;
   renderBatch: boolean;
+  started: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   detachAbort: (() => void) | null;
   resolve(response: string): void;
@@ -93,7 +95,7 @@ interface QueuedCall {
 
 type Listener = (snapshot: EngineSnapshot) => void;
 
-export const IDLE_SNAPSHOT: EngineSnapshot = { state: 'idle', loaded: 0, total: null, message: '' };
+export const IDLE_SNAPSHOT: EngineSnapshot = { state: 'idle', loaded: 0, total: null, message: '', busy: false };
 
 function isRenderBatchOp(op: Op): op is RenderBatchOp {
   return (RENDER_BATCH_OPS as readonly string[]).includes(op);
@@ -134,6 +136,8 @@ export class EngineClient {
   #worker: WorkerLike | null = null;
   #workerToken = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  #ackTimer: ReturnType<typeof setTimeout> | null = null;
+  #ackCallId: number | null = null;
   #activeRevision: number | null = null;
   #queuedBatch: { revision: number; calls: QueuedCall[] } | null = null;
   #nextCall = 1;
@@ -299,6 +303,7 @@ export class EngineClient {
       } else {
         this.#queuedBatch.calls.push(queued);
       }
+      this.#syncBusy();
     });
   }
 
@@ -330,18 +335,13 @@ export class EngineClient {
     }
 
     const id = this.#nextCall++;
-    const timer = setTimeout(() => {
-      if (this.#worker === worker && this.#workerToken === workerToken && this.#pending.has(id)) {
-        this.#fail(`timed out after ${formatDuration(this.#callTimeoutMs)}`);
-      }
-    }, this.#callTimeoutMs);
-
     const pending: PendingCall = {
       id,
       workerToken,
       revision,
       renderBatch,
-      timer,
+      started: false,
+      timer: null,
       detachAbort: null,
       resolve,
       reject,
@@ -368,6 +368,8 @@ export class EngineClient {
 
     try {
       worker.postMessage({ type: 'call', id, revision, op, source, optionsJson });
+      this.#scheduleAckWatchdog();
+      this.#syncBusy();
     } catch (error) {
       this.#removePending(pending);
       reject(error instanceof Error ? error : new Error(String(error)));
@@ -429,6 +431,52 @@ export class EngineClient {
     }
     pending.detachAbort?.();
     pending.detachAbort = null;
+    this.#scheduleAckWatchdog();
+    this.#syncBusy();
+  }
+
+  #syncBusy(): void {
+    const busy = this.busy;
+    if (this.#snapshot.busy !== busy) {
+      this.#set({ ...this.#snapshot, busy });
+    }
+  }
+
+  #scheduleAckWatchdog(): void {
+    let next: PendingCall | undefined;
+    if (this.#snapshot.state === 'ready') {
+      for (const pending of this.#pending.values()) {
+        if (!pending.started) {
+          next = pending;
+          break;
+        }
+      }
+    }
+    if (next === undefined) {
+      this.#clearAckWatchdog();
+      return;
+    }
+    const id = next.id;
+    if (this.#ackCallId === id && this.#ackTimer !== null) {
+      return;
+    }
+    this.#clearAckWatchdog();
+    const workerToken = next.workerToken;
+    this.#ackCallId = id;
+    this.#ackTimer = setTimeout(() => {
+      const pending = this.#pending.get(id);
+      if (pending !== undefined && !pending.started && this.#workerToken === workerToken && this.#ackCallId === id) {
+        this.#fail(`timed out before starting after ${formatDuration(this.#callTimeoutMs)}`);
+      }
+    }, this.#callTimeoutMs);
+  }
+
+  #clearAckWatchdog(): void {
+    if (this.#ackTimer !== null) {
+      clearTimeout(this.#ackTimer);
+      this.#ackTimer = null;
+    }
+    this.#ackCallId = null;
   }
 
   #begin(): void {
@@ -436,7 +484,7 @@ export class EngineClient {
     const worker = this.#createWorker();
     const token = ++this.#workerToken;
     this.#worker = worker;
-    this.#set({ state: 'loading', loaded: 0, total: null, message: '' });
+    this.#set({ state: 'loading', loaded: 0, total: null, message: '', busy: false });
     worker.onmessage = (event) => {
       if (this.#worker === worker && this.#workerToken === token) {
         this.#handle(token, event.data);
@@ -469,6 +517,26 @@ export class EngineClient {
       case 'failed':
         this.#fail(message.message);
         return;
+      case 'call-started': {
+        const pending = this.#pending.get(message.id);
+        if (
+          pending === undefined ||
+          pending.workerToken !== token ||
+          pending.revision !== message.revision ||
+          pending.started
+        ) {
+          return;
+        }
+        pending.started = true;
+        this.#scheduleAckWatchdog();
+        const id = pending.id;
+        pending.timer = setTimeout(() => {
+          if (this.#workerToken === token && this.#pending.has(id)) {
+            this.#fail(`timed out after ${formatDuration(this.#callTimeoutMs)}`);
+          }
+        }, this.#callTimeoutMs);
+        return;
+      }
       case 'result': {
         const pending = this.#pending.get(message.id);
         if (pending === undefined || pending.workerToken !== token || pending.revision !== message.revision) {
@@ -495,7 +563,7 @@ export class EngineClient {
   #fail(message: string): void {
     this.#stopWorker();
     this.#rejectAll(message);
-    this.#set({ state: 'error', loaded: 0, total: null, message });
+    this.#set({ state: 'error', loaded: 0, total: null, message, busy: false });
   }
 
   #stopWorker(): void {
@@ -518,6 +586,7 @@ export class EngineClient {
   }
 
   #rejectAll(message: string): void {
+    this.#clearAckWatchdog();
     const pending = [...this.#pending.values()];
     this.#pending.clear();
     this.#activeBatchIds.clear();

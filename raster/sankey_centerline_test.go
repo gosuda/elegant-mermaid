@@ -89,3 +89,22 @@ func TestSankeyThinRibbonReachesThreeToOneContrastWithoutWidening(t *testing.T) 
 		t.Fatal(err)
 	}
 }
+
+func TestSankeyFallbackCenterlineContrastOnCustomCanvas(t *testing.T) {
+	pixels, err := drawScene(sankeyThinRibbonScene(), RGBAOptions{
+		Options: Options{Scale: 1, Background: "#60646c"},
+		Theme:   "elegant-light",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas, err := theme.ParseHex("#60646c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	center := pixels.RGBAAt(30, 20)
+	centerColour := theme.Colour{R: center.R, G: center.G, B: center.B}
+	if !theme.Contrast(centerColour, canvas, 30) {
+		t.Fatalf("custom canvas center pixel %s failed 3:1 against %s", centerColour.Hex(), canvas.Hex())
+	}
+}

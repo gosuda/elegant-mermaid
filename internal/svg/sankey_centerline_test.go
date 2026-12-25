@@ -98,3 +98,75 @@ func parseSankeySVGStyleProperties(body string) map[string]string {
 	}
 	return properties
 }
+
+func sankeyPathStroke(start xml.StartElement, rules map[string]map[string]string) (string, bool) {
+	className := ""
+	style := ""
+	clipped := false
+	for _, attr := range start.Attr {
+		switch attr.Name.Local {
+		case "class":
+			className = strings.TrimPrefix(attr.Value, "emd-s-")
+		case "style":
+			style = attr.Value
+		case "clip-path":
+			clipped = strings.Contains(attr.Value, "fc")
+		}
+	}
+	if !clipped {
+		return "", false
+	}
+	if value, ok := strings.CutPrefix(style, "stroke:"); ok {
+		return strings.Split(value, ";")[0], true
+	}
+	return rules[className]["stroke"], true
+}
+
+func sankeyCenterlineStroke(t *testing.T, svgBytes []byte, rules map[string]map[string]string) string {
+	t.Helper()
+	decoder := xml.NewDecoder(strings.NewReader(string(svgBytes)))
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			break
+		}
+		start, ok := token.(xml.StartElement)
+		if ok && start.Name.Local == "path" {
+			if stroke, ok := sankeyPathStroke(start, rules); ok {
+				return stroke
+			}
+		}
+	}
+	t.Fatalf("expected a clipped centerline stroke:\n%s", string(svgBytes))
+	return ""
+}
+
+func TestSankeyFallbackCenterlineContrastOnCustomCanvas(t *testing.T) {
+	source := []byte("sankey\nA,B,100\nA,C,1\nB,D,60\nC,D,1\n")
+	doc := mermaid.Parse(source)
+	svgBytes, err := mermaid.RenderSVG(t.Context(), doc, mermaid.SVGOptions{
+		LayoutOptions: mermaid.LayoutOptions{Theme: "elegant-light"},
+		Background:    "#60646c",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Style string `xml:"style"`
+	}
+	if err := xml.Unmarshal(svgBytes, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	strokeHex := sankeyCenterlineStroke(t, svgBytes, parseSankeySVGStyleRules(parsed.Style))
+	stroke, err := theme.ParseHex(strokeHex)
+	if err != nil {
+		t.Fatalf("invalid centerline stroke %q: %v", strokeHex, err)
+	}
+	canvas, err := theme.ParseHex("#60646c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !theme.Contrast(stroke, canvas, 30) {
+		t.Fatalf("centerline stroke %s failed 3:1 against custom canvas %s", strokeHex, canvas.Hex())
+	}
+}

@@ -4,14 +4,7 @@ import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
 import TreemapPreview from './TreemapPreview.svelte';
 import { treemapItems } from './treemap';
-import {
-  type EngineView,
-  failureText,
-  operationFailureText,
-  paneContent,
-  progressText,
-  type TabSpec,
-} from './view';
+import { type EngineView, failureText, operationFailureText, paneContent, progressText, type TabSpec } from './view';
 
 interface Props {
   engine: EngineId;
@@ -70,6 +63,11 @@ $effect.pre(() => {
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
+  {#if busy && snapshot.state === 'ready' && onstop}
+    <div class="stop-control">
+      <button type="button" onclick={onstop}>Stop {name} engine</button>
+    </div>
+  {/if}
   {#if heading || (detailSlot && svgUrl)}
     <div class="controls" bind:this={controls}>
       {#if heading}
@@ -110,9 +108,6 @@ $effect.pre(() => {
     {#if content.state === 'updating' && content.slot !== null}
       <div class="stale updating" data-preview-state="updating">
         <p><strong>Updating</strong> <span>Revision {content.slot.revision}</span></p>
-        {#if busy && onstop}
-          <button type="button" onclick={onstop}>Stop {name} engine</button>
-        {/if}
       </div>
     {:else if content.state === 'last-valid' && content.slot !== null}
       <p class="stale" data-preview-state="last-valid">
@@ -123,7 +118,6 @@ $effect.pre(() => {
     {:else if busy && snapshot.state === 'ready' && onstop}
       <div class="stale updating" data-preview-state="updating">
         <p><strong>Updating</strong></p>
-        <button type="button" onclick={onstop}>Stop {name} engine</button>
       </div>
     {:else if content.invalid}
       <p class="note">No output yet. Fix the errors in the source editor.</p>
@@ -159,6 +153,11 @@ $effect.pre(() => {
     gap: var(--sp-2);
     min-width: 0;
     max-width: 100%;
+  }
+
+  .stop-control {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .controls,

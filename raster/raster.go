@@ -236,7 +236,7 @@ func multiplyAlpha(alpha, mask *image.Alpha) {
 	}
 }
 
-func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path) error {
+func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scenelink.Centerline) error {
 	ribbon, ok := ribbonItem.(*scene.Path)
 	if !ok {
 		return nil
@@ -245,11 +245,11 @@ func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path
 	if err != nil {
 		return err
 	}
-	centerContours, err := pathContours(center.Commands)
+	centerContours, err := pathContours(center.Path.Commands)
 	if err != nil {
 		return err
 	}
-	strokePaths := strokeContours(centerContours, width(center.Width), center.Line)
+	strokePaths := strokeContours(centerContours, width(center.Path.Width), center.Path.Line)
 	if len(ribbonContours) == 0 || len(strokePaths) == 0 {
 		return nil
 	}
@@ -260,13 +260,19 @@ func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path
 	clipAlpha := r.maskAlpha()
 	strokeAlpha := r.rasterizedAlpha(strokePaths, rows)
 	multiplyAlpha(strokeAlpha, clipAlpha)
-	row, err := style(center.Style)
+	row, err := style(center.Path.Style)
 	if err != nil {
 		return err
 	}
-	ink, err := r.strokePaint(row.Stroke, center.Series, 255)
-	if err != nil {
-		return err
+	var ink color.NRGBA
+	if center.Explicit {
+		ink = color.NRGBA{R: center.Stroke.R, G: center.Stroke.G, B: center.Stroke.B, A: 255}
+	} else {
+		var err error
+		ink, err = r.strokePaint(row.Stroke, center.Path.Series, 255)
+		if err != nil {
+			return err
+		}
 	}
 	draw.DrawMask(r.image, rows, image.NewUniform(ink), image.Point{}, strokeAlpha, image.Point{}, draw.Over)
 	return nil

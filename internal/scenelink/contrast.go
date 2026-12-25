@@ -103,24 +103,48 @@ func flowRibbonPoints(item scene.Primitive) (*scene.Path, [4]geom.Point, bool) {
 	return path, points, true
 }
 
-func flowCenterlineShape(path *scene.Path, t *theme.Theme, bg theme.Colour) (scene.Shape, bool) {
+type Centerline struct {
+	Path     *scene.Path
+	Stroke   theme.Colour
+	Explicit bool
+}
+
+func highContrastInk(bg theme.Colour) theme.Colour {
+	if theme.IsDark(bg) {
+		return theme.Colour{R: 255, G: 255, B: 255}
+	}
+	return theme.Colour{}
+}
+
+func flowCenterlineShape(path *scene.Path, t *theme.Theme, bg theme.Colour) (scene.Shape, theme.Colour, bool, bool) {
 	strokeTok := t.Stroke(theme.Series0 + theme.Token(path.Series%12))
 	ink := t.Colour(strokeTok)
 	if theme.Contrast(tintedOver(ink, bg), bg, 30) {
-		return scene.Shape{}, false
+		return scene.Shape{}, theme.Colour{}, false, false
 	}
 	style := "series-line"
 	series := path.Series
-	if !theme.Contrast(ink, bg, 30) && theme.Contrast(t.Colour(theme.Foreground), bg, 30) {
-		style = "ink-line"
-		series = 0
+	explicit := false
+	stroke := ink
+	if !theme.Contrast(ink, bg, 30) {
+		foreground := t.Colour(theme.Foreground)
+		if theme.Contrast(foreground, bg, 30) {
+			style = "ink-line"
+			series = 0
+			stroke = foreground
+		} else {
+			style = "ink-line"
+			series = 0
+			explicit = true
+			stroke = highContrastInk(bg)
+		}
 	}
 	return scene.Shape{
 		Style:  style,
 		Series: series,
 		Width:  scene.Width{Kind: scene.WidthNormal},
 		Line:   scene.LineSolid,
-	}, true
+	}, stroke, explicit, true
 }
 
 func shiftedCenterlinePoints(points [4]geom.Point, widthUnits int32) ([4]geom.Point, bool) {
@@ -136,12 +160,12 @@ func shiftedCenterlinePoints(points [4]geom.Point, widthUnits int32) ([4]geom.Po
 	return pts, true
 }
 
-func FlowCenterline(item scene.Primitive, t *theme.Theme, bg theme.Colour) *scene.Path {
+func FlowCenterline(item scene.Primitive, t *theme.Theme, bg theme.Colour) *Centerline {
 	path, points, ok := flowRibbonPoints(item)
 	if !ok {
 		return nil
 	}
-	shape, ok := flowCenterlineShape(path, t, bg)
+	shape, stroke, explicit, ok := flowCenterlineShape(path, t, bg)
 	if !ok {
 		return nil
 	}
@@ -149,12 +173,16 @@ func FlowCenterline(item scene.Primitive, t *theme.Theme, bg theme.Colour) *scen
 	if !ok {
 		return nil
 	}
-	return &scene.Path{
-		Shape: shape,
-		Commands: []scene.Command{
-			&scene.MoveTo{P: pts[0]},
-			&scene.CubicTo{C1: pts[1], C2: pts[2], P: pts[3]},
+	return &Centerline{
+		Path: &scene.Path{
+			Shape: shape,
+			Commands: []scene.Command{
+				&scene.MoveTo{P: pts[0]},
+				&scene.CubicTo{C1: pts[1], C2: pts[2], P: pts[3]},
+			},
 		},
+		Stroke:   stroke,
+		Explicit: explicit,
 	}
 }
 

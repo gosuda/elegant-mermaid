@@ -176,8 +176,7 @@ const comparison = $derived.by<Comparison>(() => {
   const answers = (id: EngineId): EngineAnswers => {
     const view = views[id];
     const current = currentInput && view.revision === latest;
-    const opTrouble =
-      current && (view.failures?.layout !== undefined || view.failures?.render_text !== undefined);
+    const opTrouble = current && (view.failures?.layout !== undefined || view.failures?.render_text !== undefined);
     return {
       failed: failed.includes(id) || opTrouble,
       layout: current ? (view.answers.layout ?? null) : null,
@@ -376,6 +375,7 @@ function issueRevision(): void {
 }
 
 function onSnapshot(id: EngineId, snapshot: EngineSnapshot): void {
+  const previous = snapshots[id];
   snapshots[id] = snapshot;
   if (snapshot.state === 'loading') {
     return;
@@ -388,7 +388,7 @@ function onSnapshot(id: EngineId, snapshot: EngineSnapshot): void {
     views[id].diagnostics = null;
     views[id].answers = {};
     views[id].failures = {};
-  } else if (snapshot.state === 'ready') {
+  } else if (snapshot.state === 'ready' && previous.state !== 'ready') {
     void refreshEngineVersion(id);
     if (bootDone && !currentInput) {
       issueRevision();
@@ -528,7 +528,15 @@ async function makeLegendRoom(): Promise<void> {
   fixing = true;
   try {
     const raw = await client.call('layout', updated, optionsJson('layout', job), job.revision, { direct: true });
-    if (issued !== job || legendEdit !== edit || fixEngine !== engine || !editor || editor.getText() !== job.source)
+    const currentEdit = legendEdit;
+    if (
+      issued !== job ||
+      currentEdit?.margin !== edit.margin ||
+      currentEdit.count !== edit.count ||
+      fixEngine !== engine ||
+      !editor ||
+      editor.getText() !== job.source
+    )
       return;
     const result = parseResponse(raw);
     const fit = result?.ok ? radarLegendFit(result.output, count) : null;
@@ -541,7 +549,13 @@ async function makeLegendRoom(): Promise<void> {
     editor.focus();
     message = `Set the radar right margin to ${margin} px. Use Undo in the editor to restore it.`;
   } catch {
-    if (issued === job && legendEdit === edit && fixEngine === engine && snapshots[engine].state === 'ready') {
+    if (
+      issued === job &&
+      legendEdit?.margin === edit.margin &&
+      legendEdit.count === edit.count &&
+      fixEngine === engine &&
+      snapshots[engine].state === 'ready'
+    ) {
       message = 'Could not check the margin. Select Make room for legend to try again.';
     }
   } finally {
@@ -900,7 +914,7 @@ onMount(() => {
                   view={views[id]}
                   {latest}
                   {currentInput}
-                  busy={renderTimes[id] === 'pending'}
+                  busy={snapshots[id].busy}
                   svgUrl={svgUrls[id]}
                   heading={selected.length === 2}
                   emptyMessage={issuedEmpty ? EMPTY_MESSAGE : null}

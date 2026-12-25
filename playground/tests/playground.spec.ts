@@ -244,6 +244,35 @@ test.describe('engines and output', () => {
     await expect(page.locator('.cm-content')).toContainText('A --> B');
   });
 
+  test('a running direct fix exposes Stop and stopping leaves the editor unchanged', async ({ page }) => {
+    await page.route(/elegant_mermaid_wasm\.js(?:\?.*)?$/, async (route) => {
+      const response = await route.fetch();
+      const script = await response.text();
+      const declaration = 'export function emdCall(';
+      const body = `${script.replace(declaration, 'function nativeEmdCall(')}
+export function emdCall(op, source, optionsJson) {
+  if (op === 'fix') {
+    for (;;) {}
+  }
+  return nativeEmdCall(op, source, optionsJson);
+}`;
+      await route.fulfill({ response, body });
+    });
+
+    await openPlayground(page);
+    await page.getByRole('radio', { name: 'Rust' }).check();
+    await setSource(page, 'flowchart LR\n  A -> B\n');
+    await expect(page.getByRole('button', { name: /^Rust error / })).toBeVisible();
+    await page.getByRole('button', { name: 'Fix all safe issues', exact: true }).click();
+
+    const stop = pane(page, 'rust').getByRole('button', { name: 'Stop Rust engine' });
+    await expect(stop).toBeVisible();
+    await stop.click();
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
+    await expect(page.locator('.cm-content')).toContainText('A -> B');
+    await expect(page.locator('.cm-content')).not.toContainText('A --> B');
+  });
+
   test('an empty editor shows the empty message and the empty-source diagnostic', async ({ page }) => {
     await openPlayground(page);
     await setSource(page, '');
@@ -395,7 +424,7 @@ test.describe('preview recovery', () => {
     const problems = page.getByRole('region', { name: 'Problems' });
     const help = problems.getByRole('list').getByText(/\bflowchart\b/i);
     await expect(help).toBeVisible();
-    const header = (await help.innerText()).match(/\bflowchart\b(?:\s+\w+)?/i)?.[0];
+    const header = ((await help.textContent()) ?? '').match(/\bflowchart\b(?:\s+\w+)?/i)?.[0];
     expect(header).toBeDefined();
     await setSource(page, `${header}\n  First --> Second`);
     await expect(comparison(page)).toHaveText(IDENTICAL);

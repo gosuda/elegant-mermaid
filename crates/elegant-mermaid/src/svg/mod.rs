@@ -345,29 +345,34 @@ impl Renderer {
     fn flow_centerline(
         &mut self,
         ribbon_item: &Item,
-        center: &PathItem,
+        center: &crate::theme::FlowCenterline,
         item_index: usize,
         id_prefix: &str,
     ) -> Result<String, ConfigError> {
         let Item::Path(ribbon) = ribbon_item else {
             return Ok(String::new());
         };
-        let name = center.shape.style.name();
+        let name = center.path.shape.style.name();
         let r = row(name)?;
-        let key = class(name, center.shape.series);
+        let key = class(name, center.path.shape.series);
         self.used.insert(key.clone());
         let clip_id = format!("{}fc{item_index}", escape(id_prefix));
         let ribbon_d = geometry::path(&ribbon.commands)?;
-        let center_d = geometry::path(&center.commands)?;
+        let center_d = geometry::path(&center.path.commands)?;
         let mut stroke_attrs = String::new();
         if r.stroke != "none" {
             stroke_attrs.push_str(&format!(
                 " stroke-width='{}'",
-                geometry::number(self.stroke_width(center.shape.width))
+                geometry::number(self.stroke_width(center.path.shape.width))
             ));
         }
+        let explicit = if center.explicit {
+            format!(" style='stroke:{}'", center.stroke.hex())
+        } else {
+            String::new()
+        };
         Ok(format!(
-            "<clipPath id='{clip_id}'><path d='{ribbon_d}'/></clipPath>\n<path class='emd-s-{key}' d='{center_d}'{stroke_attrs} clip-path='url(#{clip_id})'/>\n"
+            "<clipPath id='{clip_id}'><path d='{ribbon_d}'/></clipPath>\n<path class='emd-s-{key}' d='{center_d}'{stroke_attrs}{explicit} clip-path='url(#{clip_id})'/>\n"
         ))
     }
     fn element(&mut self, tag: &str, shape: Shape, g: String) -> Result<String, ConfigError> {

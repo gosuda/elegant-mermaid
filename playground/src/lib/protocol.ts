@@ -22,6 +22,7 @@ export type FromWorker =
   | { type: 'progress'; loaded: number; total: number | null }
   | { type: 'ready' }
   | { type: 'failed'; message: string }
+  | { type: 'call-started'; id: number; revision: number }
   | { type: 'result'; id: number; revision: number; response: string }
   | { type: 'call-failed'; id: number; revision: number; message: string };
 

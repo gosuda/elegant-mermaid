@@ -43,3 +43,47 @@ fn sankey_svg_clips_contrasting_centerline_and_prefixes_clip_ids() {
         assert!(checked > 0, "{theme_name}: expected series-line rule");
     }
 }
+
+#[test]
+fn sankey_svg_fallback_centerline_reaches_three_to_one_on_custom_canvas() {
+    let doc = crate::parse("sankey\nA,B,100\nA,C,1\nB,D,60\nC,D,1\n");
+    let svg = crate::render_svg(
+        &doc,
+        &crate::SvgOptions {
+            layout: crate::LayoutOptions {
+                theme: "elegant-light".into(),
+                ..Default::default()
+            },
+            background: "#60646c".into(),
+            ..Default::default()
+        },
+    )
+    .expect("sankey svg");
+    let canvas = Colour::parse_hex("#60646c").expect("canvas");
+    let clipped = svg
+        .lines()
+        .find(|line| line.contains("clip-path='url(#fc"))
+        .expect("clipped centerline");
+    let inline = clipped
+        .split("style='stroke:")
+        .nth(1)
+        .and_then(|rest| rest.get(..7));
+    let stroke_hex = inline.unwrap_or_else(|| {
+        let class = clipped
+            .split("class='emd-s-")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .expect("centerline class");
+        let prefix = format!(".emd-s-{class}");
+        svg.lines()
+            .find(|line| line.starts_with(&prefix))
+            .and_then(|line| line.split(";stroke:").nth(1))
+            .and_then(|rest| rest.get(..7))
+            .expect("centerline stylesheet stroke")
+    });
+    let stroke = Colour::parse_hex(stroke_hex).expect("stroke");
+    assert!(
+        contrast(stroke, canvas, 30),
+        "centerline stroke {stroke_hex} failed 3:1 against custom canvas"
+    );
+}
