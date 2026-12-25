@@ -121,9 +121,7 @@ const merged = $derived.by<MergedDiagnostic[]>(() => {
 });
 
 const diagnosticsError = $derived.by(() => {
-  const failures = selected
-    .map((id) => diagnosticErrors[id])
-    .filter((failure): failure is string => failure !== null);
+  const failures = selected.map((id) => diagnosticErrors[id]).filter((failure): failure is string => failure !== null);
   if (failures.length > 0) {
     return failures.join(' ');
   }

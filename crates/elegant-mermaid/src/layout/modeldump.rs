@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn sequence_dump_carries_node_wrap_token_and_regions() -> Result<(), &'static str> {
         let dump = dump_of(
-            crate::DiagramPosition::Sequence,
+            crate::DiagramKind::Sequence,
             "sequenceDiagram\nparticipant A\nparticipant B\nNote over A,B: nowrap:nw\n",
         )?;
         assert_eq!(

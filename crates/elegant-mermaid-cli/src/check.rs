@@ -151,7 +151,7 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
         if root == "-" {
             found.push(root.clone());
         } else {
-            walk(Path::new(root), &mut found)?;
+            walk_input(Path::new(root), &mut found)?;
         }
         if found.is_empty() && !implicit {
             return Err(CliError::NoFiles { root: root.clone() });
@@ -162,6 +162,32 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
     inputs.dedup();
     Ok(inputs)
 }
+
+fn eval_symlinks(path: &Path) -> Result<std::path::PathBuf, std::io::Error> {
+    let resolved = std::fs::canonicalize(path)?;
+    if path.is_relative() {
+        let cwd = std::fs::canonicalize(std::env::current_dir()?)?;
+        if let Ok(relative) = resolved.strip_prefix(&cwd) {
+            if relative.as_os_str().is_empty() {
+                return Ok(std::path::PathBuf::from("."));
+            }
+            return Ok(relative.to_path_buf());
+        }
+    }
+    Ok(resolved)
+}
+
+fn walk_input(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
+    let metadata = std::fs::symlink_metadata(path)
+        .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
+    if metadata.file_type().is_symlink() {
+        return Ok(());
+    }
+    let resolved =
+        eval_symlinks(path).map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
+    walk(&resolved, out)
+}
+
 fn walk(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
@@ -207,10 +233,8 @@ mod tests {
 
     fn temp_tree() -> Result<std::path::PathBuf, std::io::Error> {
         let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "emd-check-operands-{}-{id}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("emd-check-operands-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir)?;
         Ok(dir)
@@ -241,10 +265,16 @@ mod tests {
         let env = environment();
 
         let (out, err, code) = super::run(&args(&["-", "-"]), &env);
-        assert_eq!((code, out.as_str(), err.as_str()), (2, "", "stdin (-) may be given at most once\n"));
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (2, "", "stdin (-) may be given at most once\n")
+        );
 
         let (out, err, code) = crate::lint::run(&args(&["--fix", "-", &writable_str, "-"]), &env);
-        assert_eq!((code, out.as_str(), err.as_str()), (2, "", "stdin (-) may be given at most once\n"));
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (2, "", "stdin (-) may be given at most once\n")
+        );
         assert_eq!(std::fs::read_to_string(&writable)?, original);
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -252,7 +282,8 @@ mod tests {
     }
 
     #[test]
-    fn deduplicates_overlapping_roots_and_discovers_bare_extensions() -> Result<(), std::io::Error> {
+    fn deduplicates_overlapping_roots_and_discovers_bare_extensions() -> Result<(), std::io::Error>
+    {
         let dir = temp_tree()?;
         let docs = dir.join("docs");
         let hidden = dir.join(".hidden");
@@ -268,7 +299,10 @@ mod tests {
         for file in [&first, &twin, &bare_mmd, &bare_mermaid] {
             std::fs::write(file, body)?;
         }
-        std::fs::write(&bare_md, "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")?;
+        std::fs::write(
+            &bare_md,
+            "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+        )?;
 
         let dir_str = dir.to_string_lossy().into_owned();
         let docs_str = docs.to_string_lossy().into_owned();
@@ -282,6 +316,30 @@ mod tests {
             let single = collect(&args(&[&bare_str])).map_err(std::io::Error::other)?;
             assert_eq!(single.len(), 1);
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+    #[cfg(unix)]
+    #[test]
+    fn resolves_parent_symlinks_before_cleaning() -> Result<(), std::io::Error> {
+        let dir = temp_tree()?;
+        let target = dir.join("target");
+        let subdir = target.join("sub");
+        std::fs::create_dir_all(&subdir)?;
+        std::os::unix::fs::symlink(&subdir, dir.join("link"))?;
+        let right = target.join("right.mmd");
+        std::fs::write(&right, "flowchart LR\n  A --> B\n")?;
+        std::fs::write(dir.join("right.mmd"), "flowchart LR\n  Wrong --> File\n")?;
+
+        let operand = dir.join("link").join("..").join("right.mmd");
+        let operand = operand.to_string_lossy().into_owned();
+        let collected = collect(&args(&[&operand])).map_err(std::io::Error::other)?;
+        assert_eq!(
+            collected,
+            vec![right.to_string_lossy().into_owned()],
+            "the filesystem meaning of the operand must win over lexical cleanup"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

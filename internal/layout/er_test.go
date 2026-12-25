@@ -80,6 +80,10 @@ func TestERCardinalityAndLineKinds(t *testing.T) {
 	}
 }
 
+func sceneRouteSummary(route scene.Route) string {
+	return route.From + ">" + route.To + " " + route.MarkerStart + ">" + route.MarkerEnd + " " + route.Stroke
+}
+
 func TestERSwappedAndParallelRoutesKeepAuthoredMarkers(t *testing.T) {
 	for _, profile := range []scene.Profile{scene.ProfileCell, scene.ProfileVector} {
 		in := erTestInput(t, "erDiagram\nCUSTOMER ||--o{ ORDER : places\nORDER }o..|| CUSTOMER : placed_by\n", profile)
@@ -87,12 +91,13 @@ func TestERSwappedAndParallelRoutesKeepAuthoredMarkers(t *testing.T) {
 		if err != nil || len(ds) != 0 || len(s.Routes) != 2 {
 			t.Fatal(err, ds, s.Routes)
 		}
-		first, second := s.Routes[0], s.Routes[1]
-		if first.From != "CUSTOMER" || first.To != "ORDER" || first.MarkerStart != "only_one" || first.MarkerEnd != "zero_or_more" || first.Stroke != "normal" {
-			t.Fatal(first)
+		got := [2]string{sceneRouteSummary(s.Routes[0]), sceneRouteSummary(s.Routes[1])}
+		want := [2]string{
+			"CUSTOMER>ORDER only_one>zero_or_more normal",
+			"ORDER>CUSTOMER zero_or_more>only_one dashed",
 		}
-		if second.From != "ORDER" || second.To != "CUSTOMER" || second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || second.Stroke != "dashed" {
-			t.Fatal(second)
+		if got != want {
+			t.Fatal(got)
 		}
 	}
 }

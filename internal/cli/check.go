@@ -206,12 +206,36 @@ func writeCheckText(cfg Config, files []diag.FileDiagnostics, color string) erro
 	return nil
 }
 
+func checkedRoot(path string) (string, bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", false, fileerr.Read(path, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", false, nil
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false, fileerr.Read(path, err)
+	}
+	return resolved, true, nil
+}
+
 func checkPaths(path string) ([]string, error) {
 	if path == "-" {
 		return []string{path}, nil
 	}
+	path, ok, err := checkedRoot(path)
+	if err != nil || !ok {
+		return nil, err
+	}
 	var paths []string
-	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(path, visitCheckPath(path, &paths))
+	return paths, err
+}
+
+func visitCheckPath(root string, paths *[]string) fs.WalkDirFunc {
+	return func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return fileerr.Read(p, err)
 		}
@@ -219,17 +243,16 @@ func checkPaths(path string) ([]string, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if p != path && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "target") {
+			if p != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "target") {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 		if checkedSourceFile(p) {
-			paths = append(paths, filepath.Clean(p))
+			*paths = append(*paths, filepath.Clean(p))
 		}
 		return nil
-	})
-	return paths, err
+	}
 }
 
 func collectCheckPaths(paths []string) ([]string, error) {
