@@ -17,8 +17,6 @@ use flags::Flags;
 use std::io::IsTerminal;
 use std::path::Path;
 
-const STDIN: &str = "-";
-
 /// What one `lint` run prints and how it exits.
 struct Outcome {
     stdout: String,
@@ -57,14 +55,14 @@ fn lint_command(args: &[String], environment: &Environment) -> Result<Outcome, C
     for input_path in &inputs {
         let mut bytes = input::read_path(&input_path.open)?;
         let config = resolver.for_input(&input_path.open)?;
-        let shown = if input_path.open == Path::new(STDIN) {
+        let shown = if input::is_stdin(&input_path.open) {
             input::STDIN_LABEL
         } else {
             input_path.display.as_str()
         };
         if flags.fix {
             let outcome = fix_source(&input_path.open, &bytes, &config, fix_limit(&flags));
-            if input_path.open == Path::new(STDIN) {
+            if input::is_stdin(&input_path.open) {
                 fixed_stdin = Some(outcome.text.clone());
             }
             let fixed = if check::markdown_host(&input_path.open) {
@@ -113,7 +111,7 @@ fn fix_limit(flags: &Flags) -> FixSafety {
 }
 
 fn store_fixed(path: &Path, shown: &str, original: &[u8], fixed: &[u8]) -> Result<(), CliError> {
-    if path == Path::new(STDIN) {
+    if input::is_stdin(path) {
         return Ok(());
     }
     if original != fixed {
