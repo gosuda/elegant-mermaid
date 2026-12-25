@@ -455,7 +455,7 @@ mod tests {
         )?;
         assert_eq!(
             record(&er, "e0")?,
-            r#"{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_start":"zero_or_more","marker_end":"none"}"#
+            r#"{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_end":"zero_or_more"}"#
         );
         assert_eq!(
             record(&er, "e1")?,
