@@ -455,7 +455,7 @@ mod tests {
         )?;
         assert_eq!(
             record(&er, "e0")?,
-            r#"{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_start":"zero_or_more","marker_end":"none"}"#
+            r#"{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_end":"zero_or_more"}"#
         );
         assert_eq!(
             record(&er, "e1")?,
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn sequence_dump_carries_node_wrap_token_and_regions() -> Result<(), &'static str> {
         let dump = dump_of(
-            crate::DiagramKind::Sequence,
+            crate::DiagramPosition::Sequence,
             "sequenceDiagram\nparticipant A\nparticipant B\nNote over A,B: nowrap:nw\n",
         )?;
         assert_eq!(

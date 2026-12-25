@@ -88,10 +88,10 @@ func TestERSwappedAndParallelRoutesKeepAuthoredMarkers(t *testing.T) {
 			t.Fatal(err, ds, s.Routes)
 		}
 		first, second := s.Routes[0], s.Routes[1]
-		if first.From != "CUSTOMER" || first.To != "ORDER" || first.MarkerStart != "only_one" || first.MarkerEnd != "zero_or_more" || first.Line != "normal" {
+		if first.From != "CUSTOMER" || first.To != "ORDER" || first.MarkerStart != "only_one" || first.MarkerEnd != "zero_or_more" || first.Stroke != "normal" {
 			t.Fatal(first)
 		}
-		if second.From != "ORDER" || second.To != "CUSTOMER" || second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || second.Line != "dashed" {
+		if second.From != "ORDER" || second.To != "CUSTOMER" || second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || second.Stroke != "dashed" {
 			t.Fatal(second)
 		}
 	}
