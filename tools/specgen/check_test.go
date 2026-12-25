@@ -27,6 +27,8 @@ func writeKindsFixture(t *testing.T, root string) {
 	data, err := json.Marshal(kinds)
 	require.NoError(t, err)
 	writeFile(t, filepath.Join(root, "spec", "data", "kinds.json"), string(data))
+	writeFile(t, filepath.Join(root, "corpus", "flowchart", "maid", "valid", "with-text.mmd"), "flowchart LR\n  A --> B\n")
+	writeFile(t, filepath.Join(root, "corpus", "verdicts.json"), `{"corpus/flowchart/maid/valid/with-text.mmd":{"accept":true,"kind":"flowchart"}}`)
 }
 
 func writeFontFixture(t *testing.T, root string) {
