@@ -254,3 +254,11 @@ fn render_icon_pack_flag_failures_exit_two() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn trailing_slash_dash_operand_is_a_file_not_stdin() -> TestResult {
+    let (code, stdout, stderr) = run(&["render", "-e", "svg", "-i", "-/"], DIAGRAM)?;
+    assert_eq!((code, stdout.as_str()), (2, ""));
+    assert_eq!(stderr, "cannot read -/: no such file or directory\n");
+    Ok(())
+}

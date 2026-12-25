@@ -8,8 +8,12 @@ pub fn read(path: &str) -> Result<Vec<u8>, InputError> {
     read_path(Path::new(path))
 }
 
+pub(crate) fn is_stdin(path: &Path) -> bool {
+    path.as_os_str() == "-"
+}
+
 pub fn read_path(path: &Path) -> Result<Vec<u8>, InputError> {
-    if path != Path::new("-") {
+    if !is_stdin(path) {
         return std::fs::read(path).map_err(|error| read_error(&path.to_string_lossy(), error));
     }
     if std::io::stdin().is_terminal() {
