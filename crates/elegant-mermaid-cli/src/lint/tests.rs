@@ -26,7 +26,7 @@ fn fix_persists_utf8_repair_without_rule_edits() -> io::Result<()> {
     for (name, source) in cases {
         let path = dir.0.join(name);
         std::fs::write(&path, source)?;
-        let fixed = fix_source(name, source, &LintConfig::default(), FixSafety::Safe);
+        let fixed = fix_source(&path, source, &LintConfig::default(), FixSafety::Safe);
         assert_eq!(fixed.applied, 0, "the fixture needs only UTF-8 repair");
         let args = [
             "--fix".to_owned(),

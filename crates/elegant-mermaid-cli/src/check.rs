@@ -23,8 +23,8 @@ fn has_suffix(path: &Path, suffixes: &[&str]) -> bool {
         .is_some_and(|name| suffixes.iter().any(|suffix| name.ends_with(suffix)))
 }
 
-fn check_input(path: &str, bytes: &[u8]) -> Checked {
-    if !markdown_host(Path::new(path)) {
+fn check_input(path: &Path, bytes: &[u8]) -> Checked {
+    if !markdown_host(path) {
         let parsed = diagnostics::parse(bytes);
         return Checked {
             source: parsed.source,
@@ -97,8 +97,11 @@ fn check(
         return Ok((String::new(), "no Mermaid files found in .\n".into(), 0));
     }
     let mut parsed = Vec::new();
-    for path in &inputs {
-        parsed.push(check_input(path, &input::read(path)?));
+    for input_path in &inputs {
+        parsed.push(check_input(
+            &input_path.open,
+            &input::read_path(&input_path.open)?,
+        ));
     }
     let failed = parsed
         .iter()
@@ -109,7 +112,7 @@ fn check(
             .zip(&parsed)
             .map(|(path, p)| {
                 diagnostics::text(
-                    input::label(path),
+                    input::label(&path.display),
                     &p.source,
                     &p.diagnostics,
                     options::colour(&o.color, environment),
@@ -121,12 +124,12 @@ fn check(
     };
     Ok((output, String::new(), i32::from(failed)))
 }
-fn machine(format: &str, paths: &[String], parsed: &[Checked]) -> String {
+fn machine(format: &str, paths: &[CollectedInput], parsed: &[Checked]) -> String {
     let files: Vec<report::File<'_>> = paths
         .iter()
         .zip(parsed)
-        .map(|(path, p)| report::File {
-            path: input::label(path),
+        .map(|(input_path, p)| report::File {
+            path: input::label(&input_path.display),
             kind: p.kind.map(DiagramKind::id),
             source: &p.source,
             diagnostics: &p.diagnostics,
@@ -138,7 +141,7 @@ fn machine(format: &str, paths: &[String], parsed: &[Checked]) -> String {
         _ => report::github(&files),
     }
 }
-pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
+pub(crate) fn collect(paths: &[String]) -> Result<Vec<CollectedInput>, CliError> {
     if paths.iter().filter(|path| path.as_str() == "-").count() > 1 {
         return Err(UsageError::DuplicateStdin.into());
     }
@@ -151,6 +154,7 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
         if root == "-" {
             found.push(InputPath {
                 key: PathBuf::from(root),
+                open: PathBuf::from(root),
                 display: root.clone(),
             });
         } else {
@@ -165,15 +169,24 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
     let mut outputs = Vec::with_capacity(inputs.len());
     for input in inputs {
         if seen.insert(input.key) {
-            outputs.push(input.display);
+            outputs.push(CollectedInput {
+                open: input.open,
+                display: input.display,
+            });
         }
     }
-    outputs.sort();
+    outputs.sort_by(|left, right| left.display.cmp(&right.display));
     Ok(outputs)
+}
+
+pub(crate) struct CollectedInput {
+    pub(crate) open: PathBuf,
+    pub(crate) display: String,
 }
 
 struct InputPath {
     key: PathBuf,
+    open: PathBuf,
     display: String,
 }
 
@@ -283,13 +296,17 @@ fn walk(path: &Path, out: &mut Vec<InputPath>) -> Result<(), CliError> {
                 .map_err(|e| input::read_error(&path.to_string_lossy(), e))?
         };
         let display_source = if cfg!(windows) && normalized.file_name() != path.file_name() {
-            normalized.as_path()
+            normalized
+                .file_name()
+                .map(|name| path.with_file_name(name))
+                .unwrap_or_else(|| path.to_path_buf())
         } else {
-            path
+            path.to_path_buf()
         };
         out.push(InputPath {
             key,
-            display: display_path(display_source),
+            open: display_source.clone(),
+            display: display_path(&display_source),
         });
     }
     Ok(())
@@ -344,6 +361,13 @@ mod tests {
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    fn displays(collected: &[CollectedInput]) -> Vec<String> {
+        collected
+            .iter()
+            .map(|input| input.display.clone())
+            .collect()
     }
 
     #[test]
@@ -443,7 +467,7 @@ mod tests {
         let absolute_file = file.to_string_lossy().into_owned();
         let collected = collect(&args(&[&root, &absolute_file])).map_err(std::io::Error::other)?;
         let want = relative_dir.join("a.mmd").to_string_lossy().into_owned();
-        assert_eq!(collected, vec![want]);
+        assert_eq!(displays(&collected), vec![want]);
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
@@ -471,25 +495,43 @@ mod tests {
             .into_owned();
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&interposer);
-        assert_eq!(collected, vec![interposer_name.clone(), want]);
+        assert_eq!(displays(&collected), vec![interposer_name.clone(), want]);
         Ok(())
     }
 
     #[cfg(windows)]
     #[test]
     fn operand_casing_uses_on_disk_suffix_spelling() -> Result<(), std::io::Error> {
-        let dir = temp_tree()?;
-        std::fs::write(dir.join("diagram.mmd"), "flowchart LR\n  A --> B\n")?;
-        let operand = dir.join("diagram.MMD").to_string_lossy().into_owned();
+        let cwd = std::env::current_dir()?;
+        let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let root_name = format!("zcase-{}-{id}", std::process::id());
+        let root = cwd.join(&root_name);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        std::fs::write(root.join("diagram.mmd"), "flowchart LR\n  A --> B\n")?;
+        let operand = Path::new(&root_name)
+            .join("diagram.MMD")
+            .to_string_lossy()
+            .into_owned();
         let collected = collect(&args(&[&operand])).map_err(std::io::Error::other)?;
         assert_eq!(collected.len(), 1);
         assert!(
-            collected[0].ends_with("diagram.mmd"),
+            collected[0].display.ends_with("diagram.mmd"),
             "miscased operand must use the filesystem spelling, got {}",
-            collected[0]
+            collected[0].display
+        );
+        assert!(
+            Path::new(&collected[0].display).is_relative(),
+            "the reported path must keep the relative operand shape, got {}",
+            collected[0].display
+        );
+        assert!(
+            !collected[0].display.starts_with(r"\\?\"),
+            "the reported path must not be an extended-length device path, got {}",
+            collected[0].display
         );
 
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }
 
@@ -515,6 +557,32 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn lint_fix_writes_the_discovered_non_utf8_path() -> Result<(), std::io::Error> {
+        use std::os::unix::ffi::OsStringExt;
+
+        let dir = temp_tree()?;
+        let name = std::ffi::OsString::from_vec(vec![b'b', 0xff, b'.', b'm', b'm', b'd']);
+        let actual = dir.join(&name);
+        std::fs::write(&actual, "flowchart LR\n  A -> B\n")?;
+        let lossy = actual.to_string_lossy().into_owned();
+        std::fs::write(&lossy, "flowchart LR\n  C -> D\n")?;
+        let root = dir.to_string_lossy().into_owned();
+
+        let (stdout, stderr, code) =
+            crate::lint::run(&args(&["--fix", "--no-config", &root]), &environment());
+        assert_eq!((code, stdout.as_str(), stderr.as_str()), (0, "", ""));
+        assert_eq!(
+            std::fs::read_to_string(&actual)?,
+            "flowchart LR\n  A --> B\n",
+            "lint must rewrite the discovered non-UTF-8 file rather than its lossy spelling"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn resolves_parent_symlinks_before_cleaning() -> Result<(), std::io::Error> {
         let dir = temp_tree()?;
         let target = dir.join("target");
@@ -529,7 +597,7 @@ mod tests {
         let operand = operand.to_string_lossy().into_owned();
         let collected = collect(&args(&[&operand])).map_err(std::io::Error::other)?;
         assert_eq!(
-            collected,
+            displays(&collected),
             vec![right.to_string_lossy().into_owned()],
             "the filesystem meaning of the operand must win over lexical cleanup"
         );

@@ -23,8 +23,8 @@ impl<'a> Resolver<'a> {
     /// The configuration for one input: the file found from the input's
     /// directory (or named, or skipped), then `--select` and `--ignore`
     /// replacing the file's lists when given.
-    pub fn for_input(&mut self, input: &str) -> Result<LintConfig, CliError> {
-        let parent = Path::new(input).parent().unwrap_or_else(|| Path::new(""));
+    pub fn for_input(&mut self, input: &Path) -> Result<LintConfig, CliError> {
+        let parent = input.parent().unwrap_or_else(|| Path::new(""));
         let dir = if parent.as_os_str().is_empty() {
             PathBuf::from(".")
         } else {
@@ -125,7 +125,7 @@ mod tests {
         let input = nested.join("diagram.mmd").to_string_lossy().into_owned();
         let flags = Flags::default();
         let mut resolver = Resolver::new(&flags);
-        let config = resolver.for_input(&input)?;
+        let config = resolver.for_input(Path::new(&input))?;
         assert_eq!(config.ignore, vec!["flowchart/duplicate-ids"]);
 
         std::fs::remove_dir_all(&root)?;
