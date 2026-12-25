@@ -54,24 +54,28 @@ fn lint_command(args: &[String], environment: &Environment) -> Result<Outcome, C
     let mut resolver = Resolver::new(&flags);
     let mut files = Vec::new();
     let mut fixed_stdin = None;
-    for path in &inputs {
-        let mut bytes = input::read(path)?;
-        let config = resolver.for_input(path)?;
-        let shown = if path == STDIN { "<stdin>" } else { path };
+    for input_path in &inputs {
+        let mut bytes = input::read_path(&input_path.open)?;
+        let config = resolver.for_input(&input_path.open)?;
+        let shown = if input_path.open == Path::new(STDIN) {
+            input::STDIN_LABEL
+        } else {
+            input_path.display.as_str()
+        };
         if flags.fix {
-            let outcome = fix_source(shown, &bytes, &config, fix_limit(&flags));
-            if path == STDIN {
+            let outcome = fix_source(&input_path.open, &bytes, &config, fix_limit(&flags));
+            if input_path.open == Path::new(STDIN) {
                 fixed_stdin = Some(outcome.text.clone());
             }
-            let fixed = if check::markdown_host(Path::new(shown)) {
-                host_bytes::preserve(path, &bytes, outcome.text)?
+            let fixed = if check::markdown_host(&input_path.open) {
+                host_bytes::preserve(shown, &bytes, outcome.text)?
             } else {
                 outcome.text.into_bytes()
             };
-            store_fixed(path, &bytes, &fixed)?;
+            store_fixed(&input_path.open, shown, &bytes, &fixed)?;
             bytes = fixed;
         }
-        files.push(lint_file(shown, &bytes, &config));
+        files.push(lint_file(&input_path.open, shown, &bytes, &config));
     }
     let code = i32::from(files.iter().any(|file| fails(&flags, file)));
     Ok(match fixed_stdin {
@@ -108,21 +112,21 @@ fn fix_limit(flags: &Flags) -> FixSafety {
     }
 }
 
-fn store_fixed(path: &str, original: &[u8], fixed: &[u8]) -> Result<(), CliError> {
-    if path == STDIN {
+fn store_fixed(path: &Path, shown: &str, original: &[u8], fixed: &[u8]) -> Result<(), CliError> {
+    if path == Path::new(STDIN) {
         return Ok(());
     }
     if original != fixed {
-        rewrite::rewrite_file(path, fixed)?;
+        rewrite::rewrite_file(path, shown, fixed)?;
     }
     Ok(())
 }
 
-fn lint_file(path: &str, bytes: &[u8], config: &LintConfig) -> Linted {
-    if check::markdown_host(Path::new(path)) {
+fn lint_file(path: &Path, shown: &str, bytes: &[u8], config: &LintConfig) -> Linted {
+    if check::markdown_host(path) {
         let report = lint_host(bytes, config);
         return Linted {
-            path: path.to_owned(),
+            path: shown.to_owned(),
             kind: None,
             source: report.source,
             diagnostics: report.diagnostics,
@@ -130,15 +134,15 @@ fn lint_file(path: &str, bytes: &[u8], config: &LintConfig) -> Linted {
     }
     let document = elegant_mermaid::parse_bytes(bytes);
     Linted {
-        path: path.to_owned(),
+        path: shown.to_owned(),
         kind: document.kind(),
         source: document.source().to_owned(),
         diagnostics: lint_document(&document, config),
     }
 }
 
-fn fix_source(path: &str, bytes: &[u8], config: &LintConfig, limit: FixSafety) -> FixOutcome {
-    if check::markdown_host(Path::new(path)) {
+fn fix_source(path: &Path, bytes: &[u8], config: &LintConfig, limit: FixSafety) -> FixOutcome {
+    if check::markdown_host(path) {
         apply_host_fixes(bytes, config, limit)
     } else {
         apply_fixes(bytes, config, limit)
