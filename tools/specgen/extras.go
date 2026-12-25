@@ -123,9 +123,11 @@ type verdict struct {
 }
 
 var preferredSamplePaths = map[string]string{
-	"cynefin": "corpus/cynefin/mermaid/cynefin~0001.mmd",
-	"gantt":   "corpus/gantt/mermaid-rs-renderer/docs~comparison_sources~gantt_release.mmd",
-	"wardley": "corpus/wardley/mermaid/wardley~0007.mmd",
+	"cynefin":   "corpus/cynefin/mermaid/cynefin~0001.mmd",
+	"flowchart": "corpus/flowchart/maid/valid/with-text.mmd",
+	"gantt":     "corpus/gantt/mermaid-rs-renderer/docs~comparison_sources~gantt_release.mmd",
+	"ishikawa":  "corpus/ishikawa/mermaid/ishikawa~0001.mmd",
+	"wardley":   "corpus/wardley/mermaid/wardley~0007.mmd",
 }
 
 func samplesJSON(in *inputs) ([]byte, error) {
