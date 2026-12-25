@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -226,16 +227,33 @@ type checkInputPath struct {
 	display string
 }
 
+func absoluteForEval(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Abs(path)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(wd, string(os.PathSeparator)) {
+		return wd + path, nil
+	}
+	return wd + string(os.PathSeparator) + path, nil
+}
+
 func resolvedPathKey(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
+	absolute, err := absoluteForEval(path)
 	if err != nil {
 		return "", fileerr.Read(path, err)
 	}
-	absolute, err := filepath.Abs(resolved)
+	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
 		return "", fileerr.Read(path, err)
 	}
-	return filepath.Clean(absolute), nil
+	return filepath.Clean(resolved), nil
 }
 
 func checkPaths(path string) ([]checkInputPath, error) {

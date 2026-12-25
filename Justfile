@@ -46,7 +46,7 @@ _rust-gates FILTER='' bin=(justfile_directory() / 'bin/emd-rs'):
     exit "$status"
 
 # Pinned house linter revision; the verify workflow reads it with `just --evaluate sloplint_rev`
-sloplint_rev := "72f29bae0ba1187da854e080c998b8a21f1e4640"
+sloplint_rev := "902c7ca09ead95ef9cb13dc25b2b6eff2fa55d18"
 # The install root names the revision, so a new pin never reuses an old binary
 sloplint_root := justfile_directory() / ".tools" / ("sloplint-" + sloplint_rev)
 
