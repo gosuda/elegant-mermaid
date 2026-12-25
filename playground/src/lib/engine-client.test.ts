@@ -236,7 +236,10 @@ describe('EngineClient', () => {
 
     const hungCall = firstWorker?.sent[1];
     if (hungCall?.type === 'call') {
-      retiredHandle?.({ data: { type: 'result', id: hungCall.id, revision: 1, response: 'late' } } as MessageEvent<FromWorker>);
+      const lateEvent = {
+        data: { type: 'result', id: hungCall.id, revision: 1, response: 'late' },
+      } as MessageEvent<FromWorker>;
+      retiredHandle?.(lateEvent);
     }
     expect(outcomes).toHaveLength(2);
 

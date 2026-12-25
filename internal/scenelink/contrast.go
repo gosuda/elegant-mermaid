@@ -1,19 +1,46 @@
 package scenelink
 
 import (
+	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 	"github.com/gosuda/elegant-mermaid/internal/theme"
 )
 
-func cardShape(item scene.Primitive) scene.Shape {
+func cardShapeAndRect(item scene.Primitive) (scene.Shape, geom.Rect, bool) {
 	switch card := item.(type) {
 	case *scene.Rect:
-		return card.Shape
+		return card.Shape, card.Rect, true
 	case *scene.RoundRect:
-		return card.Shape
+		return card.Shape, card.Rect, true
 	default:
-		return scene.Shape{}
+		return scene.Shape{}, geom.Rect{}, false
 	}
+}
+
+func rectsOverlap(a, b geom.Rect) bool {
+	if a.W <= 0 || a.H <= 0 || b.W <= 0 || b.H <= 0 {
+		return false
+	}
+	return int64(a.X) < int64(b.X)+int64(b.W) &&
+		int64(b.X) < int64(a.X)+int64(a.W) &&
+		int64(a.Y) < int64(b.Y)+int64(b.H) &&
+		int64(b.Y) < int64(a.Y)+int64(a.H)
+}
+
+func tintedCardUnder(g *scene.Group, target *scene.Text) (scene.Shape, bool) {
+	var matched scene.Shape
+	found := false
+	for _, entry := range g.Items {
+		if entry == target {
+			break
+		}
+		shape, rect, ok := cardShapeAndRect(entry)
+		if ok && shape.Style == "series-tint" && rectsOverlap(rect, target.Rect) {
+			matched = shape
+			found = true
+		}
+	}
+	return matched, found
 }
 
 func TintPlate(g *scene.Group, item scene.Primitive, t *theme.Theme, bg theme.Colour) *scene.Rect {
@@ -21,8 +48,8 @@ func TintPlate(g *scene.Group, item scene.Primitive, t *theme.Theme, bg theme.Co
 	if !ok || (g.Role != scene.GroupRoleNode && g.Role != scene.GroupRoleGroup) {
 		return nil
 	}
-	shape := cardShape(g.Items[0])
-	if shape.Style != "series-tint" {
+	shape, ok := tintedCardUnder(g, text)
+	if !ok {
 		return nil
 	}
 	var token theme.Token

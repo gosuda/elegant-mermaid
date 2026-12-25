@@ -214,13 +214,35 @@ export class EngineClient {
       };
 
       if (!renderBatch) {
-        this.#dispatchToWorker(worker, this.#workerToken, op, source, optionsJson, revision, false, signal, resolve, reject);
+        this.#dispatchToWorker(
+          worker,
+          this.#workerToken,
+          op,
+          source,
+          optionsJson,
+          revision,
+          false,
+          signal,
+          resolve,
+          reject,
+        );
         return;
       }
 
       if (this.#activeRevision === null || this.#activeRevision === revision) {
         this.#activeRevision = revision;
-        this.#dispatchToWorker(worker, this.#workerToken, op, source, optionsJson, revision, true, signal, resolve, reject);
+        this.#dispatchToWorker(
+          worker,
+          this.#workerToken,
+          op,
+          source,
+          optionsJson,
+          revision,
+          true,
+          signal,
+          resolve,
+          reject,
+        );
         return;
       }
 
@@ -355,7 +377,12 @@ export class EngineClient {
 
   #flushQueuedBatch(): void {
     const worker = this.#worker;
-    if (this.#snapshot.state !== 'ready' || worker === null || this.#activeRevision !== null || this.#queuedBatch === null) {
+    if (
+      this.#snapshot.state !== 'ready' ||
+      worker === null ||
+      this.#activeRevision !== null ||
+      this.#queuedBatch === null
+    ) {
       return;
     }
     const next = this.#queuedBatch;

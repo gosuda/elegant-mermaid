@@ -118,6 +118,17 @@ pub fn names() -> Vec<&'static str> {
         .map(|row| row.name)
         .collect()
 }
+
+fn rects_overlap(a: crate::geom::Rect, b: crate::geom::Rect) -> bool {
+    if a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0 {
+        return false;
+    }
+    i64::from(a.x) < i64::from(b.x) + i64::from(b.w)
+        && i64::from(b.x) < i64::from(a.x) + i64::from(a.w)
+        && i64::from(a.y) < i64::from(b.y) + i64::from(b.h)
+        && i64::from(b.y) < i64::from(a.y) + i64::from(a.h)
+}
+
 impl Theme {
     pub fn name(&self) -> &'static str {
         self.name
@@ -153,16 +164,31 @@ impl Theme {
         let Item::Text(text) = item else {
             return None;
         };
-        let shape = match group.items.first()? {
-            Item::Rect(r) => r.shape,
-            Item::RoundRect(r) => r.shape,
-            _ => return None,
-        };
-        if !matches!(group.role, GroupRole::Node | GroupRole::Group)
-            || shape.style != ShapeStyle::SeriesTint
-        {
+        if !matches!(group.role, GroupRole::Node | GroupRole::Group) {
             return None;
         }
+        let limit = group
+            .items
+            .iter()
+            .position(|entry| std::ptr::eq(entry, item))
+            .or_else(|| group.items.iter().position(|entry| entry == item))
+            .unwrap_or(group.items.len());
+        let shape = group
+            .items
+            .iter()
+            .take(limit)
+            .filter_map(|entry| match entry {
+                Item::Rect(r) if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) => {
+                    Some(r.shape)
+                }
+                Item::RoundRect(r)
+                    if r.shape.style == ShapeStyle::SeriesTint && rects_overlap(r.rect, text.rect) =>
+                {
+                    Some(r.shape)
+                }
+                _ => None,
+            })
+            .next_back()?;
         let token = match text.style {
             TextStyle::Text => Token::Foreground,
             TextStyle::TextMuted => Token::Muted,
@@ -189,3 +215,5 @@ impl Theme {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tint_plate_tests;

@@ -342,7 +342,12 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
   })();
   answers.push(lint);
   await Promise.all(answers);
-  if (!superseded && guard.latest === job.revision && snapshots[id].state === 'ready' && dispatched[id] === job.revision) {
+  if (
+    !superseded &&
+    guard.latest === job.revision &&
+    snapshots[id].state === 'ready' &&
+    dispatched[id] === job.revision
+  ) {
     renderTimes[id] = performance.now() - started;
   }
 }
@@ -593,7 +598,8 @@ async function applyFix(): Promise<void> {
       optionsJson('fix', currentOptions()) === requestOptions &&
       (editor?.getText() ?? source) === text
     ) {
-      message = `The ${ENGINE_NAME[engine]} engine could not apply fixes: ${error instanceof Error ? error.message : String(error)}`;
+      const detail = error instanceof Error ? error.message : String(error);
+      message = `The ${ENGINE_NAME[engine]} engine could not apply fixes: ${detail}`;
     }
   } finally {
     fixing = false;
@@ -770,7 +776,9 @@ onMount(() => {
         <p class="comparison" data-testid="comparison">{comparison.text}</p>
       {/if}
       {#if failed.length > 0}
-        <p>Check your connection, then select {failed.map((id) => `Retry ${ENGINE_NAME[id]} engine`).join(' and ')}.</p>
+        <p>
+          Check your connection, then select {failed.map((id) => `Retry ${ENGINE_NAME[id]} engine`).join(' and ')}.
+        </p>
       {/if}
       {#if message !== ''}
         <p data-testid="message">{message}</p>
@@ -877,8 +885,12 @@ onMount(() => {
             {/if}
             {#if legendEdit !== null}
               <div class="legend-fit">
-                <p id="legend-explanation">The legend overlaps an axis label. Set the right margin to {legendEdit.margin} px in the source.</p>
-                <button type="button" onclick={makeLegendRoom} disabled={fixing} aria-describedby="legend-explanation">Make room for legend</button>
+                <p id="legend-explanation">
+                  The legend overlaps an axis label. Set the right margin to {legendEdit.margin} px in the source.
+                </p>
+                <button type="button" onclick={makeLegendRoom} disabled={fixing} aria-describedby="legend-explanation">
+                  Make room for legend
+                </button>
               </div>
             {/if}
             <div class="panes" data-both={selected.length === 2}>
