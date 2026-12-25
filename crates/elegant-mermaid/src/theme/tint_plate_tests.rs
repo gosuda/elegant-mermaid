@@ -1,10 +1,10 @@
 use crate::geom::{Align, Point, Rect};
 use crate::scene::{
-    Group, GroupRole, Item, PolylineItem, RectItem, RoundRectItem, Run, Shape, ShapeStyle,
-    TextItem, TextRole, TextStyle,
+    Group, GroupRole, Item, PathCommand, PathItem, PolylineItem, RectItem, RoundRectItem, Run,
+    Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
 };
 
-use super::{Token, resolve};
+use super::{Token, contrast, resolve};
 
 fn label_item(rect: Rect, text: &str) -> Item {
     Item::Text(TextItem {
@@ -104,4 +104,58 @@ fn tint_plate_renders_for_gitgraph_release_history_in_nord_without_changing_ligh
         nord_svg.contains("emd-s-plate"),
         "Nord gitGraph branch 0 should emit a contrast plate before the label"
     );
+}
+
+#[test]
+fn flow_centerline_covers_faint_ribbons_in_light_and_dark_themes() {
+    let ribbon_for = |series: u8, width: i32| {
+        let mut shape = Shape::plain(ShapeStyle::SeriesFlow).with_series(series);
+        shape.width = Width::Units(width);
+        Item::Path(PathItem {
+            shape,
+            commands: vec![
+                PathCommand::Move(Point { x: 640, y: 1000 }),
+                PathCommand::Curve {
+                    c1: Point { x: 3200, y: 1000 },
+                    c2: Point { x: 3200, y: 2000 },
+                    to: Point { x: 5760, y: 2000 },
+                },
+                PathCommand::Line(Point {
+                    x: 5760,
+                    y: 2000 + width,
+                }),
+                PathCommand::Curve {
+                    c1: Point {
+                        x: 3200,
+                        y: 2000 + width,
+                    },
+                    c2: Point {
+                        x: 3200,
+                        y: 1000 + width,
+                    },
+                    to: Point {
+                        x: 640,
+                        y: 1000 + width,
+                    },
+                },
+                PathCommand::Close,
+            ],
+        })
+    };
+
+    let light = resolve("elegant-light").expect("light");
+    let light_bg = light.colour(Token::Background);
+    for s in 0..12u8 {
+        assert!(light.flow_centerline(&ribbon_for(s, 65), light_bg).is_some());
+        let ink = light.colour(light.stroke(Token::ALL[Token::Series0 as usize + usize::from(s)]));
+        assert!(contrast(ink, light_bg, 30));
+    }
+
+    let dark = resolve("elegant-dark").expect("dark");
+    let dark_bg = dark.colour(Token::Background);
+    let count = (0..12u8)
+        .filter(|&s| dark.flow_centerline(&ribbon_for(s, 64), dark_bg).is_some())
+        .count();
+    assert_eq!(count, 11);
+    assert!(light.flow_centerline(&ribbon_for(0, 0), light_bg).is_none());
 }

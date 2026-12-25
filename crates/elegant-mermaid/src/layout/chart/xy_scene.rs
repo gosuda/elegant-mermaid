@@ -4,8 +4,8 @@ use crate::geom::{GeomError, Point, floor_div};
 use crate::measure::Role;
 use crate::model::chart::{Plot, PlotKind, Point as ChartPoint};
 use crate::scene::{
-    Group, GroupRole, Item, Line, PathCommand, PathItem, PolylineItem, RectItem, Shape, ShapeStyle,
-    TextItem, TextRole, TextStyle, Width,
+    EllipseItem, Group, GroupRole, Item, Line, PathCommand, PathItem, PolygonItem, PolylineItem,
+    RectItem, Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
 };
 
 use super::tick_labels::TickSelection;
@@ -30,6 +30,10 @@ fn point_of(x: i64, y: i64) -> Result<Point, LayoutError> {
     })
 }
 
+fn polygon_points(coords: &[(i64, i64)]) -> Result<Vec<Point>, LayoutError> {
+    coords.iter().map(|&(x, y)| point_of(x, y)).collect()
+}
+
 fn series_of(plot: usize) -> u8 {
     u8::try_from(plot % SERIES_COUNT).unwrap_or(0)
 }
@@ -43,6 +47,13 @@ fn line_shape(plot: usize) -> Shape {
         .with_series(series_of(plot))
         .with_width(Width::Emphasis)
         .with_line(LINE_STYLES[plot % LINE_STYLES.len()])
+}
+
+fn point_marker_shape(plot: usize) -> Shape {
+    Shape::plain(ShapeStyle::SeriesLine)
+        .with_series(series_of(plot))
+        .with_width(Width::Emphasis)
+        .with_line(Line::Solid)
 }
 
 fn text_role(role: Role) -> TextRole {
@@ -72,6 +83,82 @@ fn line_runs(plot: &Plot) -> Vec<Vec<&ChartPoint>> {
 impl XyPlan<'_> {
     fn placed(&self) -> Result<&Placed, LayoutError> {
         self.placed.as_ref().ok_or(GeomError::Domain)
+    }
+
+    fn point_marker(&self, plot: usize, cx: i64, cy: i64) -> Result<Vec<Item>, LayoutError> {
+        let r = floor_div(2 * self.c.legend_marker, 7);
+        let d = floor_div(self.c.legend_marker, 3);
+        if r <= 0 || d <= 0 {
+            return Ok(Vec::new());
+        }
+        let plate = Shape::plain(ShapeStyle::Plate);
+        let stroke = point_marker_shape(plot);
+        match (plot / 3) % 4 {
+            0 => {
+                let center = point_of(cx, cy)?;
+                let rx = to_i32(r)?;
+                Ok(vec![
+                    Item::Ellipse(EllipseItem {
+                        shape: plate,
+                        cx: center.x,
+                        cy: center.y,
+                        rx,
+                        ry: rx,
+                    }),
+                    Item::Ellipse(EllipseItem {
+                        shape: stroke,
+                        cx: center.x,
+                        cy: center.y,
+                        rx,
+                        ry: rx,
+                    }),
+                ])
+            }
+            1 => {
+                let points = polygon_points(&[
+                    (cx - r, cy - r),
+                    (cx + r, cy - r),
+                    (cx + r, cy + r),
+                    (cx - r, cy + r),
+                ])?;
+                Ok(vec![
+                    Item::Polygon(PolygonItem {
+                        shape: plate,
+                        points: points.clone(),
+                    }),
+                    Item::Polygon(PolygonItem {
+                        shape: stroke,
+                        points,
+                    }),
+                ])
+            }
+            2 => {
+                let points = polygon_points(&[(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)])?;
+                Ok(vec![
+                    Item::Polygon(PolygonItem {
+                        shape: plate,
+                        points: points.clone(),
+                    }),
+                    Item::Polygon(PolygonItem {
+                        shape: stroke,
+                        points,
+                    }),
+                ])
+            }
+            _ => {
+                let points = polygon_points(&[(cx, cy - d), (cx + d, cy + r), (cx - d, cy + r)])?;
+                Ok(vec![
+                    Item::Polygon(PolygonItem {
+                        shape: plate,
+                        points: points.clone(),
+                    }),
+                    Item::Polygon(PolygonItem {
+                        shape: stroke,
+                        points,
+                    }),
+                ])
+            }
+        }
     }
 
     fn axis_base(a: &Axis) -> i64 {
@@ -188,7 +275,11 @@ impl XyPlan<'_> {
     fn box_items(&self, i: usize, b: &BoxSpec) -> Result<Vec<Item>, LayoutError> {
         match b.kind {
             BoxKind::Plot => self.legend_markers(),
-            BoxKind::Line => Ok(vec![self.line_path(b.plot)?]),
+            BoxKind::Line => {
+                let mut items = vec![self.line_path(b.plot)?];
+                items.extend(self.line_markers(b.plot)?);
+                Ok(items)
+            }
             BoxKind::Bar => Ok(vec![Item::Rect(RectItem {
                 shape: bar_shape(b.plot),
                 rect: self.placed()?.box_rects[i],
@@ -214,6 +305,43 @@ impl XyPlan<'_> {
             shape: line_shape(index),
             commands,
         }))
+    }
+
+    fn line_markers(&self, index: usize) -> Result<Vec<Item>, LayoutError> {
+        let Some(&plot_rect) = self.placed()?.box_rects.first() else {
+            return Ok(Vec::new());
+        };
+        if self.cell
+            || self.c.legend_marker < 192
+            || i64::from(plot_rect.w.min(plot_rect.h)) < self.c.legend_marker
+        {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for run in line_runs(&self.xy.plots[index]) {
+            let mut last_x = 0i64;
+            let mut last_y = 0i64;
+            for (j, point) in run.iter().enumerate() {
+                let (x, y) = self.point_xy(point);
+                let draw = if j == 0 {
+                    true
+                } else {
+                    let dist = (x - last_x).abs().max((y - last_y).abs());
+                    if j + 1 == run.len() {
+                        dist >= self.c.legend_marker
+                    } else {
+                        dist >= 2 * self.c.legend_marker
+                    }
+                };
+                if !draw {
+                    continue;
+                }
+                out.extend(self.point_marker(index, x, y)?);
+                last_x = x;
+                last_y = y;
+            }
+        }
+        Ok(out)
     }
 
     fn legend_markers(&self) -> Result<Vec<Item>, LayoutError> {
@@ -242,6 +370,9 @@ impl XyPlan<'_> {
                     PathCommand::Line(point_of(x + c.legend_marker - c.edge, middle)?),
                 ],
             }));
+            if !self.cell && c.legend_marker >= 192 {
+                items.extend(self.point_marker(i, x + floor_div(c.legend_marker - c.edge, 2), middle)?);
+            }
         }
         Ok(items)
     }
@@ -279,5 +410,79 @@ impl XyPlan<'_> {
             series: 0,
             lines,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use crate::scene::{GroupRole, Item};
+
+    fn marker_sig(item: &Item) -> Option<&'static str> {
+        match item {
+            Item::Ellipse(_) => Some("circle"),
+            Item::Polygon(poly) => match poly.points.len() {
+                3 => Some("triangle"),
+                4 if poly.points[0].y == poly.points[1].y => Some("square"),
+                4 => Some("diamond"),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn twelve_line_series_emit_distinct_dash_and_marker_combinations_matching_legend() {
+        let mut src = String::from("xychart\n  x-axis [a, b, c, d]\n  y-axis 0 --> 130\n");
+        for i in 0..12 {
+            let base = (i + 1) * 10;
+            src.push_str(&format!(
+                "  line \"S{}\" [{}, {}, {}, {}]\n",
+                i + 1,
+                base,
+                base + 3,
+                base + 1,
+                base + 5
+            ));
+        }
+        let doc = crate::parse(&src);
+        let scene = crate::layout(&doc, &crate::LayoutOptions::default()).expect("xy layout");
+        let plot = scene
+            .items()
+            .iter()
+            .find(|g| g.role == GroupRole::Node && g.owner == "plot")
+            .expect("plot group");
+
+        let mut legend_pairs = Vec::new();
+        let mut idx = 0;
+        while idx < plot.items.len() {
+            if let Item::Path(path) = &plot.items[idx] {
+                let sig = marker_sig(&plot.items[idx + 2]).expect("legend marker shape");
+                legend_pairs.push(format!("{}:{sig}", path.shape.line.as_str()));
+                idx += 3;
+            } else {
+                idx += 1;
+            }
+        }
+        assert_eq!(legend_pairs.len(), 12);
+
+        let mut seen = BTreeSet::new();
+        for i in 0..12 {
+            let owner = format!("p{i}");
+            let group = scene
+                .items()
+                .iter()
+                .find(|g| g.role == GroupRole::Node && g.owner == owner)
+                .expect("series group");
+            let Item::Path(path) = &group.items[0] else {
+                panic!("expected line path first");
+            };
+            let sig = marker_sig(&group.items[2]).expect("trace marker shape");
+            let combo = format!("{}:{sig}", path.shape.line.as_str());
+            assert_eq!(combo, legend_pairs[i]);
+            assert!(seen.insert(combo), "duplicate dash+marker combo at series {i}");
+        }
+        assert_ne!(legend_pairs[0], legend_pairs[6]);
     }
 }

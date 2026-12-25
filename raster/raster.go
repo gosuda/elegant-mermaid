@@ -192,7 +192,67 @@ func (r *renderer) group(g *scene.Group) error {
 		if err := r.primitive(p); err != nil {
 			return err
 		}
+		if center := scenelink.FlowCenterline(p, &r.theme, r.bg); center != nil {
+			if err := r.flowCenterline(p, center); err != nil {
+				return err
+			}
+		}
 	}
+	return nil
+}
+
+func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scene.Path) error {
+	ribbon, ok := ribbonItem.(*scene.Path)
+	if !ok {
+		return nil
+	}
+	ribbonContours, err := pathContours(ribbon.Commands)
+	if err != nil {
+		return err
+	}
+	centerContours, err := pathContours(center.Commands)
+	if err != nil {
+		return err
+	}
+	strokePaths := strokeContours(centerContours, width(center.Width), center.Line)
+	if len(ribbonContours) == 0 || len(strokePaths) == 0 {
+		return nil
+	}
+	rows := r.coverageRows(ribbonContours)
+	if rows.Empty() {
+		return nil
+	}
+	r.rasterize(ribbonContours, rows)
+	if rows.Max.Y < r.image.Bounds().Max.Y && r.hasCoverageTail() {
+		rows = r.image.Bounds()
+		r.rasterize(ribbonContours, rows)
+	}
+	b := r.mask.Bounds()
+	clipAlpha := image.NewAlpha(b)
+	r.mask.DrawOp = draw.Src
+	r.mask.Draw(clipAlpha, b, image.Opaque, image.Point{})
+	r.mask.DrawOp = draw.Over
+
+	r.rasterize(strokePaths, rows)
+	strokeAlpha := image.NewAlpha(b)
+	r.mask.DrawOp = draw.Src
+	r.mask.Draw(strokeAlpha, b, image.Opaque, image.Point{})
+	r.mask.DrawOp = draw.Over
+
+	for i, a := range strokeAlpha.Pix {
+		if a != 0 {
+			strokeAlpha.Pix[i] = uint8((uint16(a)*uint16(clipAlpha.Pix[i]) + 127) / 255)
+		}
+	}
+	row, err := style(center.Style)
+	if err != nil {
+		return err
+	}
+	ink, err := r.strokePaint(row.Stroke, center.Series, 255)
+	if err != nil {
+		return err
+	}
+	draw.DrawMask(r.image, rows, image.NewUniform(ink), image.Point{}, strokeAlpha, image.Point{}, draw.Over)
 	return nil
 }
 

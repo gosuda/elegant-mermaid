@@ -102,3 +102,64 @@ func TestTintPlateMatchesMostRecentOverlappingCard(t *testing.T) {
 		t.Fatal("Nord series 0 falls below 4.5:1 and should emit a plate")
 	}
 }
+
+func TestFlowCenterlineCoversFaintRibbonsAcrossThemes(t *testing.T) {
+	ribbonFor := func(series uint8, width int32) *scene.Path {
+		return &scene.Path{
+			Shape: scene.Shape{
+				Style:  "series-flow",
+				Series: series,
+				Width:  scene.Width{Kind: scene.WidthUnits, Units: width},
+			},
+			Commands: []scene.Command{
+				&scene.MoveTo{P: geom.Point{X: 640, Y: 1000}},
+				&scene.CubicTo{
+					C1: geom.Point{X: 3200, Y: 1000},
+					C2: geom.Point{X: 3200, Y: 2000},
+					P:  geom.Point{X: 5760, Y: 2000},
+				},
+				&scene.LineTo{P: geom.Point{X: 5760, Y: 2000 + width}},
+				&scene.CubicTo{
+					C1: geom.Point{X: 3200, Y: 2000 + width},
+					C2: geom.Point{X: 3200, Y: 1000 + width},
+					P:  geom.Point{X: 640, Y: 1000 + width},
+				},
+				&scene.ClosePath{},
+			},
+		}
+	}
+
+	light, err := theme.Resolve("elegant-light")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lightBG := light.Colour(theme.Background)
+	for s := range uint8(12) {
+		center := FlowCenterline(ribbonFor(s, 65), &light, lightBG)
+		if center == nil {
+			t.Fatalf("elegant-light series %d should emit a flow centerline", s)
+		}
+		ink := light.Colour(light.Stroke(theme.Series0 + theme.Token(s)))
+		if !theme.Contrast(ink, lightBG, 30) {
+			t.Fatalf("elegant-light series %d centerline failed 3:1 against canvas", s)
+		}
+	}
+
+	dark, err := theme.Resolve("elegant-dark")
+	if err != nil {
+		t.Fatal(err)
+	}
+	darkBG := dark.Colour(theme.Background)
+	count := 0
+	for s := range uint8(12) {
+		if FlowCenterline(ribbonFor(s, 64), &dark, darkBG) != nil {
+			count++
+		}
+	}
+	if count != 11 {
+		t.Fatalf("expected 11 of 12 elegant-dark series to emit a flow centerline, got %d", count)
+	}
+	if got := FlowCenterline(ribbonFor(0, 0), &light, lightBG); got != nil {
+		t.Fatalf("zero-width ribbon must not emit a centerline: %+v", got)
+	}
+}

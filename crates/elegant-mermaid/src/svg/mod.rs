@@ -21,6 +21,8 @@ mod markers_tests;
 mod paths_tests;
 #[cfg(test)]
 mod primitive_tests;
+#[cfg(test)]
+mod sankey_centerline_tests;
 mod sketch;
 #[cfg(test)]
 mod tests;
@@ -148,8 +150,12 @@ fn group_body(
             if let Some(rect) = renderer.theme.tint_plate(g, p, bg) {
                 body.push_str(&renderer.primitive(&rect, index)?);
             }
-            body.push_str(&renderer.primitive(p, index)?);
+            let item_index = index;
+            body.push_str(&renderer.primitive(p, item_index)?);
             index += 1;
+            if let Some(center) = renderer.theme.flow_centerline(p, bg) {
+                body.push_str(&renderer.flow_centerline(p, &center, item_index, opts.id_prefix)?);
+            }
         }
         body.push_str("</g>\n");
         if link.is_some() {
@@ -176,7 +182,7 @@ fn escape(s: &str) -> String {
             '\"' => "&quot;".into(),
             '\'' => "&apos;".into(),
             '\n' | '\r' | '\t' => c.to_string(),
-            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => "�".into(),
+            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => "".into(),
             _ => c.to_string(),
         })
         .collect()
@@ -335,6 +341,34 @@ impl Renderer {
         }
         s.push_str("}\n");
         Ok(s)
+    }
+    fn flow_centerline(
+        &mut self,
+        ribbon_item: &Item,
+        center: &PathItem,
+        item_index: usize,
+        id_prefix: &str,
+    ) -> Result<String, ConfigError> {
+        let Item::Path(ribbon) = ribbon_item else {
+            return Ok(String::new());
+        };
+        let name = center.shape.style.name();
+        let r = row(name)?;
+        let key = class(name, center.shape.series);
+        self.used.insert(key.clone());
+        let clip_id = format!("{}fc{item_index}", escape(id_prefix));
+        let ribbon_d = geometry::path(&ribbon.commands)?;
+        let center_d = geometry::path(&center.commands)?;
+        let mut stroke_attrs = String::new();
+        if r.stroke != "none" {
+            stroke_attrs.push_str(&format!(
+                " stroke-width='{}'",
+                geometry::number(self.stroke_width(center.shape.width))
+            ));
+        }
+        Ok(format!(
+            "<clipPath id='{clip_id}'><path d='{ribbon_d}'/></clipPath>\n<path class='emd-s-{key}' d='{center_d}'{stroke_attrs} clip-path='url(#{clip_id})'/>\n"
+        ))
     }
     fn element(&mut self, tag: &str, shape: Shape, g: String) -> Result<String, ConfigError> {
         let name = shape.style.name();

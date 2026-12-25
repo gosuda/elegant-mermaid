@@ -201,6 +201,63 @@ impl Theme {
             rect: text.rect,
         }))
     }
+    pub(crate) fn flow_centerline(
+        &self,
+        item: &crate::scene::Item,
+        bg: Colour,
+    ) -> Option<crate::scene::PathItem> {
+        use crate::geom::Point;
+        use crate::scene::{Item, PathCommand, PathItem, Shape, ShapeStyle, Width};
+        let Item::Path(path) = item else {
+            return None;
+        };
+        if path.shape.style != ShapeStyle::SeriesFlow {
+            return None;
+        }
+        let Width::Units(width) = path.shape.width else {
+            return None;
+        };
+        if width <= 0 {
+            return None;
+        }
+        let [
+            PathCommand::Move(a),
+            PathCommand::Curve { c1, c2, to: b },
+            PathCommand::Line(_),
+            PathCommand::Curve { .. },
+            PathCommand::Close,
+        ] = path.commands.as_slice()
+        else {
+            return None;
+        };
+        let index = Token::Series0 as usize + usize::from(path.shape.series % 12);
+        let stroke_tok = self.stroke(Token::ALL[index]);
+        let ink = self.colour(stroke_tok);
+        if contrast(ink.tinted_over(bg), bg, 30) {
+            return None;
+        }
+        let (style, series) = if !contrast(ink, bg, 30) && contrast(self.colour(Token::Foreground), bg, 30) {
+            (ShapeStyle::InkLine, 0)
+        } else {
+            (ShapeStyle::SeriesLine, path.shape.series)
+        };
+        let half = i64::from(width).div_euclid(2);
+        let shift = |pt: &Point| -> Option<Point> {
+            let y = i32::try_from(i64::from(pt.y).checked_add(half)?).ok()?;
+            Some(Point { x: pt.x, y })
+        };
+        Some(PathItem {
+            shape: Shape::plain(style).with_series(series),
+            commands: vec![
+                PathCommand::Move(shift(a)?),
+                PathCommand::Curve {
+                    c1: shift(c1)?,
+                    c2: shift(c2)?,
+                    to: shift(b)?,
+                },
+            ],
+        })
+    }
     pub fn series_text(&self, index: u8) -> TextChoice {
         match crate::r#gen::seriestext::SERIES_TEXT
             .iter()

@@ -633,6 +633,45 @@ def lineShape (plot : Nat) : Paint :=
   { style := "series-line", series := fin12 plot, width := .emphasis,
     line := [LineStyle.solid, .dashed, .dotted].getD (plot % 3) .solid }
 
+def pointMarkerShape (plot : Nat) : Paint :=
+  { style := "series-line", series := fin12 plot, width := .emphasis, line := .solid }
+
+def xyAbs (v : Int) : Int := if v < 0 then -v else v
+
+def pointMarker (c : XYConsts) (plot : Nat) (cx cy : Int) :
+    Except LayoutError (List Primitive) := do
+  let r := Int.fdiv (2 * c.legendMarker) 7
+  let d := Int.fdiv c.legendMarker 3
+  if r ≤ 0 || d ≤ 0 then
+    return []
+  checkMagnitude [r, d]
+  let plate := plain "plate"
+  let stroke := pointMarkerShape plot
+  match (plot / 3) % 4 with
+  | 0 =>
+    let at_ ← pointOf cx cy
+    return [.ellipse at_.x at_.y r r plate, .ellipse at_.x at_.y r r stroke]
+  | 1 =>
+    let p0 ← pointOf (cx - r) (cy - r)
+    let p1 ← pointOf (cx + r) (cy - r)
+    let p2 ← pointOf (cx + r) (cy + r)
+    let p3 ← pointOf (cx - r) (cy + r)
+    let pts := [p0, p1, p2, p3]
+    return [.polygon pts plate, .polygon pts stroke]
+  | 2 =>
+    let p0 ← pointOf cx (cy - d)
+    let p1 ← pointOf (cx + d) cy
+    let p2 ← pointOf cx (cy + d)
+    let p3 ← pointOf (cx - d) cy
+    let pts := [p0, p1, p2, p3]
+    return [.polygon pts plate, .polygon pts stroke]
+  | _ =>
+    let p0 ← pointOf cx (cy - d)
+    let p1 ← pointOf (cx + d) (cy + r)
+    let p2 ← pointOf (cx - d) (cy + r)
+    let pts := [p0, p1, p2]
+    return [.polygon pts plate, .polygon pts stroke]
+
 def axisPrimitives (c : XYConsts) (ax : Axis) : Except LayoutError (List Primitive) := do
   let mut out : List Primitive := []
   for (s, i) in (axisSegments c ax).zipIdx do
@@ -673,9 +712,13 @@ def legendMarkers (a : Arranged) (c : XYConsts) (inp : Input) : Except LayoutErr
       if pl.isBar then
         items := items ++ [.rect ⟨x, y, c.legendMarker, c.legendMarker⟩ (barShape i)]
       else
-        let from_ ← pointOf x (y + Int.fdiv c.legendMarker 2)
-        let to ← pointOf (x + c.legendMarker - c.edge) (y + Int.fdiv c.legendMarker 2)
+        let middle := y + Int.fdiv c.legendMarker 2
+        let from_ ← pointOf x middle
+        let to ← pointOf (x + c.legendMarker - c.edge) middle
         items := items ++ [.path [.M from_, .L to] (lineShape i)]
+        if c.legendMarker ≥ 192 then
+          let mk ← pointMarker c i (x + Int.fdiv (c.legendMarker - c.edge) 2) middle
+          items := items ++ mk
     return items
 
 def lineRuns (pl : XPlot) : List (List XPoint) :=
@@ -696,12 +739,37 @@ def linePath (a : Arranged) (c : XYConsts) (inp : Input) (index : Nat) (pl : XPl
       if j > 0 || run.length == 1 then cmds := cmds ++ [.L at_]
   return .path cmds (lineShape index)
 
+def lineMarkers (a : Arranged) (c : XYConsts) (inp : Input) (plotRect : Rect) (index : Nat)
+    (pl : XPlot) : Except LayoutError (List Primitive) := do
+  if c.legendMarker < 192 || min plotRect.w plotRect.h < c.legendMarker then
+    return []
+  let mut out : List Primitive := []
+  for run in lineRuns pl do
+    let mut lastX : Int := 0
+    let mut lastY : Int := 0
+    for (pt, j) in run.zipIdx do
+      let xy := a.pointXY c inp.horizontal pt
+      let dist := max (xyAbs (xy.1 - lastX)) (xyAbs (xy.2 - lastY))
+      let draw :=
+        if j == 0 then true
+        else if j + 1 == run.length then decide (dist ≥ c.legendMarker)
+        else decide (dist ≥ 2 * c.legendMarker)
+      if draw then
+        let mk ← pointMarker c index xy.1 xy.2
+        out := out ++ mk
+        lastX := xy.1
+        lastY := xy.2
+  return out
+
 def boxItems (a : Arranged) (c : XYConsts) (inp : Input) (items : List Item) (placed : List Placed)
     (rects : List Rect) (b : BoxSpec) (i : Nat) : Except LayoutError (List Primitive) := do
   let pl : XPlot := (inp.plots[b.plot]?).getD ⟨0, "", []⟩
   let head : List Primitive ←
     if b.isPlot then legendMarkers a c inp
-    else if b.isLine then do pure [← linePath a c inp b.plot pl]
+    else if b.isLine then do
+      let lp ← linePath a c inp b.plot pl
+      let mks ← lineMarkers a c inp (rects.getD 0 zeroRect) b.plot pl
+      pure (lp :: mks)
     else pure [.rect (rects.getD i zeroRect) (barShape b.plot)]
   return head ++ textItems items placed b.id
 
