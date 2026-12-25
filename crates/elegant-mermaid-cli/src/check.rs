@@ -1,7 +1,7 @@
 use crate::error::{CliError, UsageError};
 use crate::{diagnostics, input, options, report};
 use elegant_mermaid::{DiagramKind, diag, markdown, source::Span};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 struct Checked {
     source: String,
@@ -149,7 +149,10 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
     for root in roots {
         let mut found = Vec::new();
         if root == "-" {
-            found.push(root.clone());
+            found.push(InputPath {
+                key: PathBuf::from(root),
+                display: root.clone(),
+            });
         } else {
             walk_input(Path::new(root), &mut found)?;
         }
@@ -158,26 +161,96 @@ pub(crate) fn collect(paths: &[String]) -> Result<Vec<String>, CliError> {
         }
         inputs.extend(found);
     }
-    inputs.sort();
-    inputs.dedup();
-    Ok(inputs)
-}
-
-fn eval_symlinks(path: &Path) -> Result<std::path::PathBuf, std::io::Error> {
-    let resolved = std::fs::canonicalize(path)?;
-    if path.is_relative() {
-        let cwd = std::fs::canonicalize(std::env::current_dir()?)?;
-        if let Ok(relative) = resolved.strip_prefix(&cwd) {
-            if relative.as_os_str().is_empty() {
-                return Ok(std::path::PathBuf::from("."));
-            }
-            return Ok(relative.to_path_buf());
+    let mut seen = std::collections::BTreeSet::new();
+    let mut outputs = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        if seen.insert(input.key) {
+            outputs.push(input.display);
         }
     }
-    Ok(resolved)
+    outputs.sort();
+    Ok(outputs)
 }
 
-fn walk_input(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
+struct InputPath {
+    key: PathBuf,
+    display: String,
+}
+
+fn eval_symlinks(path: &Path) -> Result<PathBuf, std::io::Error> {
+    eval_symlinks_inner(path, 0)
+}
+
+fn eval_symlinks_inner(path: &Path, depth: usize) -> Result<PathBuf, std::io::Error> {
+    if depth > 255 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "EvalSymlinks: too many links",
+        ));
+    }
+    let components: Vec<Component<'_>> = path.components().collect();
+    let mut dest = PathBuf::new();
+    for (index, component) in components.iter().enumerate() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => dest.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => push_parent(&mut dest),
+            Component::Normal(name) => {
+                dest.push(name);
+                let metadata = std::fs::symlink_metadata(&dest)?;
+                if metadata.file_type().is_symlink() {
+                    let link = std::fs::read_link(&dest)?;
+                    let parent = dest.parent().unwrap_or(Path::new(""));
+                    let mut next = parent.join(link);
+                    for remaining in &components[index + 1..] {
+                        push_component(&mut next, *remaining);
+                    }
+                    return eval_symlinks_inner(&next, depth + 1);
+                }
+                if !metadata.is_dir() && index + 1 < components.len() {
+                    return Err(std::io::ErrorKind::NotADirectory.into());
+                }
+            }
+        }
+    }
+    if dest.as_os_str().is_empty() {
+        dest.push(".");
+    }
+    Ok(dest)
+}
+
+fn push_component(path: &mut PathBuf, component: Component<'_>) {
+    match component {
+        Component::Prefix(_) | Component::RootDir | Component::CurDir | Component::ParentDir => {
+            path.push(component.as_os_str());
+        }
+        Component::Normal(name) => path.push(name),
+    }
+}
+
+fn push_parent(path: &mut PathBuf) {
+    if path
+        .file_name()
+        .is_some_and(|name| name != std::ffi::OsStr::new(".."))
+    {
+        path.pop();
+    } else if !path.has_root() {
+        path.push("..");
+    }
+}
+
+fn display_path(path: &Path) -> String {
+    let mut components = path.components();
+    if matches!(components.next(), Some(Component::CurDir)) {
+        let rest = components.as_path();
+        if !rest.as_os_str().is_empty() {
+            return rest.to_string_lossy().into_owned();
+        }
+    }
+    path.to_string_lossy().into_owned()
+}
+
+fn walk_input(path: &Path, out: &mut Vec<InputPath>) -> Result<(), CliError> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
     if metadata.file_type().is_symlink() {
@@ -188,7 +261,7 @@ fn walk_input(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
     walk(&resolved, out)
 }
 
-fn walk(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
+fn walk(path: &Path, out: &mut Vec<InputPath>) -> Result<(), CliError> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
     if metadata.file_type().is_symlink() {
@@ -198,11 +271,16 @@ fn walk(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
         return walk_dir(path, out);
     }
     if markdown_host(path) || mermaid_source(path) {
-        out.push(crate::paths::clean(&path.to_string_lossy()));
+        let key = std::fs::canonicalize(path)
+            .map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
+        out.push(InputPath {
+            key,
+            display: display_path(path),
+        });
     }
     Ok(())
 }
-fn walk_dir(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
+fn walk_dir(path: &Path, out: &mut Vec<InputPath>) -> Result<(), CliError> {
     let entries =
         std::fs::read_dir(path).map_err(|e| input::read_error(&path.to_string_lossy(), e))?;
     let mut entries = entries
@@ -218,8 +296,7 @@ fn walk_dir(path: &Path, out: &mut Vec<String>) -> Result<(), CliError> {
         {
             continue;
         }
-        let child = crate::paths::join(&path.to_string_lossy(), &name.to_string_lossy());
-        walk(Path::new(&child), out)?;
+        walk(&entry.path(), out)?;
     }
     Ok(())
 }
@@ -320,6 +397,70 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
+    fn relative_path(from: &Path, to: &Path) -> PathBuf {
+        let from: Vec<_> = from.components().collect();
+        let to: Vec<_> = to.components().collect();
+        let common = from
+            .iter()
+            .zip(&to)
+            .take_while(|(left, right)| left == right)
+            .count();
+        let mut relative = PathBuf::new();
+        for _ in common..from.len() {
+            relative.push("..");
+        }
+        for component in &to[common..] {
+            relative.push(component.as_os_str());
+        }
+        relative
+    }
+
+    #[test]
+    fn relative_sibling_scan_deduplicates_by_resolved_path() -> Result<(), std::io::Error> {
+        let dir = temp_tree()?;
+        let file = dir.join("a.mmd");
+        std::fs::write(&file, "flowchart LR\n  A --> B\n")?;
+        let cwd = std::fs::canonicalize(std::env::current_dir()?)?;
+        let canonical_dir = std::fs::canonicalize(&dir)?;
+        let relative_dir = relative_path(&cwd, &canonical_dir);
+        assert!(relative_dir.is_relative());
+
+        let root = relative_dir.to_string_lossy().into_owned();
+        let absolute_file = file.to_string_lossy().into_owned();
+        let collected = collect(&args(&[&root, &absolute_file])).map_err(std::io::Error::other)?;
+        let want = relative_dir.join("a.mmd").to_string_lossy().into_owned();
+        assert_eq!(collected, vec![want]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn nested_operand_deduplicates_across_sorted_outputs() -> Result<(), std::io::Error> {
+        let cwd = std::env::current_dir()?;
+        let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let root_name = format!("zdedupe-{}-{id}", std::process::id());
+        let root = cwd.join(&root_name);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        std::fs::write(root.join("a.mmd"), "flowchart LR\n  A --> B\n")?;
+        let interposer_name = format!("0-check-dedupe-interposer-{}-{id}.mmd", std::process::id());
+        let interposer = cwd.join(&interposer_name);
+        std::fs::write(&interposer, "flowchart LR\n  C --> D\n")?;
+
+        let absolute_file = root.join("a.mmd").to_string_lossy().into_owned();
+        let collected = collect(&args(&[&root_name, &interposer_name, &absolute_file]))
+            .map_err(std::io::Error::other)?;
+        let want = Path::new(&root_name)
+            .join("a.mmd")
+            .to_string_lossy()
+            .into_owned();
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&interposer);
+        assert_eq!(collected, vec![interposer_name.clone(), want]);
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[test]
     fn resolves_parent_symlinks_before_cleaning() -> Result<(), std::io::Error> {

@@ -142,7 +142,65 @@ func TestCheckPathsResolveParentSymlinksBeforeCleaning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0] != filepath.Clean(right) {
+	if len(got) != 1 || got[0].display != filepath.Clean(right) {
 		t.Fatalf("got %v, want %q", got, filepath.Clean(right))
+	}
+}
+
+func TestRelativeSiblingScanDeduplicatesByResolvedPath(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "a.mmd"), "flowchart LR\n  A --> B\n")
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeDir, err := filepath.Rel(cwd, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.IsAbs(relativeDir) {
+		t.Fatalf("fixture did not produce a relative operand: %q", relativeDir)
+	}
+
+	got, err := collectCheckPaths([]string{relativeDir, filepath.Join(dir, "a.mmd")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Clean(filepath.Join(relativeDir, "a.mmd"))
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("got %v, want %q", got, want)
+	}
+}
+
+func TestNestedOperandDeduplicatesAcrossSortedOutputs(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(cwd, "zdedupe-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(root) }()
+	writeTestFile(t, filepath.Join(root, "a.mmd"), "flowchart LR\n  A --> B\n")
+	interposerFile, err := os.CreateTemp(cwd, "0-check-dedupe-interposer-*.mmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	interposer := interposerFile.Name()
+	if err := interposerFile.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, interposer, "flowchart LR\n  C --> D\n")
+	defer func() { _ = os.Remove(interposer) }()
+
+	relativeRoot := filepath.Base(root)
+	got, err := collectCheckPaths([]string{relativeRoot, filepath.Base(interposer), filepath.Join(root, "a.mmd")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Clean(filepath.Join(relativeRoot, "a.mmd"))
+	if len(got) != 2 || got[0] != filepath.Base(interposer) || got[1] != want {
+		t.Fatalf("got %v, want [%s %s]", got, filepath.Base(interposer), want)
 	}
 }
