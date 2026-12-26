@@ -23,6 +23,7 @@ func layoutState(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	if err != nil {
 		return s, ds, err
 	}
+	refineStateGroupBoundaries(in, &s)
 	if err := paintState(in, &s); err != nil {
 		return s, ds, err
 	}
