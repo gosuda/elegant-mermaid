@@ -10,7 +10,6 @@ use crate::{
     source::Span,
 };
 
-mod boundary;
 mod paint;
 
 pub(crate) fn from_state(
@@ -348,10 +347,7 @@ pub(super) fn layout(
             })
         })
         .collect::<Result<Vec<_>, super::layered::LayoutError>>()?;
-    let mut spans = super::layered::pipeline::LabelSpans::default();
-    let (mut scene, budget) =
-        super::layered::pipeline::layout_with_spans(input, &edges, Some(&mut spans))?;
-    boundary::refine_group_boundaries(input, &mut scene, &spans);
+    let (scene, budget) = super::layered::pipeline::layout_family(input, &edges)?;
     Ok((paint::paint(input, scene)?, budget))
 }
 

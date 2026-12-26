@@ -1,6 +1,5 @@
 import Elegant.Kinds.Common
 import Elegant.Kinds.SwimlaneProximity
-import Elegant.Kinds.SwimlaneBoundary
 import Elegant.Layered.LaneEnds
 import Elegant.Layered.LayeredAdmission
 
@@ -10,8 +9,7 @@ set_option autoImplicit false
 top-level subgraph is a lane cluster. The layered family lays the whole model out with the
 flowchart sizes, labelled edges asking for the minimum length the dump gives; the lane-band pass
 (`Layered.LaneBands.pinLanes`) then pins each lane to its cross-axis band, as the Go swimlane
-layout does, before shortening cross-lane boundary detours and placing captions beside the final
-vector routes or projecting cell attachments.
+layout does, before placing captions beside the final vector routes or projecting cell attachments.
 
 Admission guards (parity-neutral on real inputs; both answer
 `.error (.geometry .domain)`): `nestedInLaneB` rejects a model whose nested boxes do
@@ -47,14 +45,14 @@ def nestedInLaneB (boxes : List ModelBox) : Bool :=
 
 def finishCaptions (m : Model) (s : Scene) : Scene :=
   if (Layered.LaneBands.lanesOf m.boxes).isEmpty || m.options.profile != .vector then s
-  else nearCaptions (shortenBoundaries m s)
+  else nearCaptions s
 
 theorem finishCaptions_valid (m : Model) (s : Scene) (h : HardConstraints s.layoutDump) :
     HardConstraints (finishCaptions m s).layoutDump := by
   unfold finishCaptions
   split
   · exact h
-  · exact nearCaptions_valid _ (shortenBoundaries_valid m s h)
+  · exact nearCaptions_valid s h
 
 def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
   match nestedInLaneB m.boxes with

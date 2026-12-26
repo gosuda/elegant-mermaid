@@ -5,7 +5,6 @@ import Elegant.Layered.Pipeline
 import Elegant.Layered.LayeredAdmission
 import Elegant.Kinds.FlowchartIcons
 import Elegant.Kinds.FlowchartFeedback
-import Elegant.Kinds.FlowchartHub
 import Elegant.Layered.RouteOrientation
 import ElegantGeometry.Trig
 
@@ -311,38 +310,22 @@ def restore (ids : Std.HashSet String) (s : Scene) : Scene :=
     routes := s.routes.map (Layered.orientFeedbackRoute ids.contains)
     items := restoreItems ids s.items }
 
-def chooseFeedback (m : Model) (base : Layered.FamilyResult) : Layered.FamilyResult :=
-  let ids := feedbackIds m
-  if ids.isEmpty then base
-  else
-    let crossings := crossingCount base.scene
-    if crossings = 0 then base
-    else
-      match family (reverseModel ids m) with
-      | .error _ => base
-      | .ok alternative =>
-        let trial := restore ids alternative.scene
-        let best := if feedbackImproves base.scene trial crossings then
-          { alternative with scene := trial } else base
-        { best with budgetExhausted := base.budgetExhausted || alternative.budgetExhausted }
-
-def chooseHub (m : Model) (best : Layered.FamilyResult) : Layered.FamilyResult :=
-  let crossings := crossingCount best.scene
-  if crossings = 0 then best
-  else
-    match trialReciprocalHubPorts m best.scene with
-    | none => best
-    | some rawTrial =>
-      let hubTrial : Scene :=
-        { rawTrial with items := OutlinePorts.project m rawTrial rawTrial.items }
-      if Validator.check hubTrial.layoutDump = true ∧
-          feedbackImproves best.scene hubTrial crossings = true then
-        { best with scene := hubTrial }
-      else best
-
 def choose (m : Model) (base : Layered.FamilyResult) : Layered.FamilyResult :=
-  if m.options.profile == .cell || decide (m.options.thoroughness ≤ 1) then base
-  else chooseHub m (chooseFeedback m base)
+  if m.options.profile == .cell || m.options.thoroughness == 1 then base
+  else
+    let ids := feedbackIds m
+    if ids.isEmpty then base
+    else
+      let crossings := crossingCount base.scene
+      if crossings = 0 then base
+      else
+        match family (reverseModel ids m) with
+        | .error _ => base
+        | .ok alternative =>
+          let trial := restore ids alternative.scene
+          let best := if feedbackImproves base.scene trial crossings then
+            { alternative with scene := trial } else base
+          { best with budgetExhausted := base.budgetExhausted || alternative.budgetExhausted }
 
 def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
   (family m).map (choose m)

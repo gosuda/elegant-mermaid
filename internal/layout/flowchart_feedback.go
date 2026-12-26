@@ -11,42 +11,24 @@ func layoutFlowchartFamily(in Input, base scene.Scene, budget bool) (scene.Scene
 	if in.Profile != scene.ProfileVector || base.Options.Thoroughness <= 1 {
 		return base, budget
 	}
-	best := base
-	before, err := scene.MeasureMetrics(&best.Dump, 0)
-	if err != nil || !before.HardOK || before.Crossings == 0 {
-		return best, budget
-	}
-	best, before, budget = flowchartFeedbackBest(in, base, best, before, budget)
-	return flowchartHubBest(in, best, before), budget
-}
-
-func flowchartFeedbackBest(in Input, base, best scene.Scene, before scene.Metrics, budget bool) (scene.Scene, scene.Metrics, bool) {
 	flipped := feedbackIDs(in)
 	if len(flipped) == 0 {
-		return best, before, budget
+		return base, budget
+	}
+	before, err := scene.MeasureMetrics(&base.Dump, 0)
+	if err != nil || !before.HardOK || before.Crossings == 0 {
+		return base, budget
 	}
 	trial, capped, _, err := layoutLayered(reverseFeedback(in, flipped))
 	if err != nil {
-		return best, before, budget
+		return base, budget
 	}
 	budget = budget || capped
 	restoreFeedback(&trial, base.Routes, flipped)
-	if !fewerCrossings(&trial.Dump, before.Crossings, before.SoftCost) {
-		return best, before, budget
+	if fewerCrossings(&trial.Dump, before.Crossings, before.SoftCost) {
+		return trial, budget
 	}
-	after, _ := scene.MeasureMetrics(&trial.Dump, 0)
-	return trial, after, budget
-}
-
-func flowchartHubBest(in Input, best scene.Scene, before scene.Metrics) scene.Scene {
-	if !before.HardOK || before.Crossings == 0 {
-		return best
-	}
-	hubTrial, ok := trialReciprocalHubPorts(in, best)
-	if ok && fewerCrossings(&hubTrial.Dump, before.Crossings, before.SoftCost) {
-		return hubTrial
-	}
-	return best
+	return base, budget
 }
 
 func fewerCrossings(dump *scene.Dump, crossings, cost int64) bool {

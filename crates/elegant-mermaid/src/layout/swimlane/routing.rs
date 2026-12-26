@@ -7,25 +7,25 @@ use crate::geom::{Point, Rect};
 use crate::scene::{self, Item, Profile};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct GridPoint {
-    pub(super) cross: i64,
-    pub(super) rank: i64,
+struct GridPoint {
+    cross: i64,
+    rank: i64,
 }
 
 impl Axis {
-    pub(super) fn other(self) -> Self {
+    fn other(self) -> Self {
         match self {
             Self::X => Self::Y,
             Self::Y => Self::X,
         }
     }
-    pub(super) fn at(self, cross: i32, rank: i32) -> Point {
+    fn at(self, cross: i32, rank: i32) -> Point {
         match self {
             Self::X => Point { x: cross, y: rank },
             Self::Y => Point { x: rank, y: cross },
         }
     }
-    pub(super) fn grid(self, p: Point) -> GridPoint {
+    fn grid(self, p: Point) -> GridPoint {
         GridPoint {
             cross: i64::from(self.value(p)),
             rank: i64::from(self.other().value(p)),
@@ -34,7 +34,7 @@ impl Axis {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Obstacle {
+struct Obstacle {
     cross0: i64,
     cross1: i64,
     rank0: i64,
@@ -42,7 +42,7 @@ pub(super) struct Obstacle {
 }
 
 impl Obstacle {
-    pub(super) fn new(axis: Axis, r: Rect) -> Self {
+    fn new(axis: Axis, r: Rect) -> Self {
         let cross0 = i64::from(axis.start(r));
         let rank0 = i64::from(axis.other().start(r));
         Self {
@@ -52,7 +52,7 @@ impl Obstacle {
             rank1: rank0 + i64::from(axis.other().len(r)),
         }
     }
-    pub(super) fn padded(self, gap: i64) -> Self {
+    fn padded(self, gap: i64) -> Self {
         Self {
             cross0: self.cross0 - gap,
             cross1: self.cross1 + gap,
@@ -75,14 +75,14 @@ impl Obstacle {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Reservation {
+struct Reservation {
     a: GridPoint,
     b: GridPoint,
     shared: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Channel {
+enum Channel {
     Separate,
     AllowOverlap,
 }
@@ -125,16 +125,16 @@ impl Reservation {
     }
 }
 
-pub(super) struct Grid<'a> {
-    pub(super) cross: Vec<i64>,
-    pub(super) rank: Vec<i64>,
+struct Grid<'a> {
+    cross: Vec<i64>,
+    rank: Vec<i64>,
     obstacles: &'a [Obstacle],
     reserved: &'a [Reservation],
     channel: Channel,
 }
 
 impl<'a> Grid<'a> {
-    pub(super) fn new(
+    fn new(
         obstacles: &'a [Obstacle],
         reserved: &'a [Reservation],
         channel: Channel,
@@ -160,11 +160,11 @@ impl<'a> Grid<'a> {
             channel,
         }
     }
-    pub(super) fn vertex(&self, p: GridPoint) -> usize {
+    fn vertex(&self, p: GridPoint) -> usize {
         self.cross.partition_point(|&v| v < p.cross) * self.rank.len()
             + self.rank.partition_point(|&v| v < p.rank)
     }
-    pub(super) fn point(&self, v: usize) -> GridPoint {
+    fn point(&self, v: usize) -> GridPoint {
         GridPoint {
             cross: self.cross[v / self.rank.len()],
             rank: self.rank[v % self.rank.len()],
@@ -181,7 +181,7 @@ impl<'a> Grid<'a> {
         };
         (i < self.cross.len() && j < self.rank.len()).then_some(i * self.rank.len() + j)
     }
-    pub(super) fn free(&self, a: GridPoint, b: GridPoint) -> bool {
+    fn free(&self, a: GridPoint, b: GridPoint) -> bool {
         a.bounded()
             && b.bounded()
             && !self.obstacles.iter().any(|o| o.hits(a, b))
@@ -190,7 +190,7 @@ impl<'a> Grid<'a> {
     }
 }
 
-pub(super) struct Search<'a> {
+struct Search<'a> {
     grid: &'a Grid<'a>,
     goal: usize,
     end_move: usize,
@@ -202,26 +202,7 @@ pub(super) struct Search<'a> {
     best: Option<(i64, usize)>,
 }
 
-impl<'a> Search<'a> {
-    pub(super) fn new(
-        grid: &'a Grid<'a>,
-        goal: usize,
-        end_move: usize,
-        bend: i64,
-        cross_cost: i64,
-    ) -> Self {
-        Self {
-            grid,
-            goal,
-            end_move,
-            bend,
-            cross_cost,
-            dist: BTreeMap::new(),
-            pred: BTreeMap::new(),
-            queue: BinaryHeap::new(),
-            best: None,
-        }
-    }
+impl Search<'_> {
     fn turn(&self, from: usize, to: usize) -> i64 {
         if from == to { 0 } else { self.bend }
     }
@@ -295,11 +276,7 @@ impl<'a> Search<'a> {
         }
         Ok(())
     }
-    pub(super) fn run(
-        mut self,
-        start: usize,
-        start_move: usize,
-    ) -> Result<Option<Vec<usize>>, LayoutError> {
+    fn run(mut self, start: usize, start_move: usize) -> Result<Option<Vec<usize>>, LayoutError> {
         let first = start * 4 + start_move;
         self.dist.insert(first, 0);
         self.queue.push(Reverse((self.heuristic(start), first)));
@@ -338,7 +315,7 @@ struct Ends {
     end_move: usize,
 }
 
-pub(super) fn outward(axis: Axis, boxed: Rect, rank: i64) -> i64 {
+fn outward(axis: Axis, boxed: Rect, rank: i64) -> i64 {
     let start = i64::from(axis.other().start(boxed));
     if 2 * rank >= 2 * start + i64::from(axis.other().len(boxed)) {
         1
@@ -415,13 +392,17 @@ impl Router {
                 inflate,
                 (ends.entry, ends.exit),
             );
-            let search = Search::new(
-                &grid,
-                grid.vertex(ends.exit),
-                ends.end_move,
-                self.bend,
+            let search = Search {
+                grid: &grid,
+                goal: grid.vertex(ends.exit),
+                end_move: ends.end_move,
+                bend: self.bend,
                 cross_cost,
-            );
+                dist: BTreeMap::new(),
+                pred: BTreeMap::new(),
+                queue: BinaryHeap::new(),
+                best: None,
+            };
             let Some(path) = search.run(grid.vertex(ends.entry), ends.start_move)? else {
                 continue;
             };
@@ -558,7 +539,7 @@ impl Router {
     }
 }
 
-pub(super) fn reserve(out: &mut Vec<Reservation>, a: GridPoint, b: GridPoint, shared: bool) {
+fn reserve(out: &mut Vec<Reservation>, a: GridPoint, b: GridPoint, shared: bool) {
     if a == b || (a.rank != b.rank && a.cross != b.cross) {
         return;
     }

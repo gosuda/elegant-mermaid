@@ -50,6 +50,7 @@ pub fn number(
         proper: p,
         x,
         extents,
+        sizes,
         ..
     } = input;
     if let Some(reserved) = input.reserved_x
@@ -65,8 +66,16 @@ pub fn number(
                 + i64::from(extents.get(i).copied().unwrap_or(0)),
         );
     }
+    let max_label = g
+        .edges
+        .iter()
+        .zip(sizes)
+        .filter(|(e, _)| e.reversed)
+        .map(|(_, s)| s.0)
+        .max()
+        .unwrap_or(0);
     let mut lanes = Vec::new();
-    collect_lanes(&mut lanes, input, r, all, right)?;
+    collect_lanes(&mut lanes, input, r, all, (right, max_label))?;
     for gap in 0..r.gaps.len() {
         route::jog_gap(r, gap)?;
         route::number_gap(&mut r.gaps[gap])?;
@@ -79,17 +88,17 @@ fn collect_lanes(
     input: LaneInput<'_>,
     r: &mut Routing,
     all: &Routing,
-    right: i64,
+    spacing: (i64, i32),
 ) -> Result<(), LayoutError> {
     let LaneInput {
         graph: g,
         proper: p,
         x,
-        sizes,
         reserved_x,
         ..
     } = input;
-    let mut offset = 0i64;
+    let (right, max_label) = spacing;
+    let mut fallback = 0usize;
     for (i, edge) in g
         .edges
         .iter()
@@ -115,15 +124,11 @@ fn collect_lanes(
             None => {
                 let lane = narrow(
                     right
-                        .checked_add(i64::from(g.params.slot))
-                        .and_then(|v| v.checked_add(offset))
-                        .ok_or(LayoutError::Overflow)?,
+                        + i64::from(g.params.slot)
+                        + i64::try_from(fallback).map_err(|_| LayoutError::Overflow)?
+                            * (2 * i64::from(g.params.slot) + i64::from(max_label)),
                 )?;
-                let label_w = i64::from(sizes.get(i).map_or(0, |s| s.0.max(0)));
-                let step = (2 * i64::from(g.params.slot))
-                    .checked_add(label_w)
-                    .ok_or(LayoutError::Overflow)?;
-                offset = offset.checked_add(step).ok_or(LayoutError::Overflow)?;
+                fallback += 1;
                 lane
             }
         };

@@ -6,12 +6,10 @@ pub mod chart;
 pub mod class;
 pub mod cynefin;
 mod direct;
-mod direct_straighten;
 pub mod er;
 pub mod eventmodeling;
 pub mod families;
 pub mod flowchart;
-mod flowchart_hub;
 pub mod gantt;
 pub mod gitgraph;
 pub(crate) mod grid;
@@ -43,6 +41,3 @@ pub mod usecase;
 pub mod venn;
 pub mod wardley;
 pub mod xychart;
-
-#[cfg(test)]
-mod routing_quality_tests;

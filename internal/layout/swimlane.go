@@ -193,7 +193,6 @@ func pinBands(in Input, s *scene.Scene) error {
 	if err = attachLaneEnds(s, axis, frames); err != nil {
 		return err
 	}
-	shortenSwimlaneBoundaries(in, s, axis, spacing.slot)
 	return improveLaneLabels(s, spacing.slot)
 }
 

@@ -399,11 +399,13 @@ def componentCandidateR (spec : Option RegionSpec) (g : Graph) (comp : List Nat)
 def makeLaneR (slot : Int) (p : Proper) (base : Routing) (x : List Int)
     (reversed : List Bool) (widths : List Int) (reserved : List (Option Int))
     (originals : List Nat) (o index : Nat) : RouteImpl.ReversedLane :=
-  let offset := (originals.take index).foldl (fun acc oo =>
-    if (reserved.getD oo none).isNone then acc + 2 * slot + max 0 (widths.getD oo 0) else acc) 0
+  let maxLabel := (List.range reversed.length).foldl (fun m i =>
+    if reversed.getD i false then max m (widths.getD i 0) else m) 0
+  let fallback := (originals.take index).foldl (fun n oo =>
+    if (reserved.getD oo none).isNone then n + 1 else n) 0
   let lane := match reserved.getD o none with
     | some lx => lx
-    | none => RouteImpl.laneRight p x + slot + offset
+    | none => RouteImpl.laneRight p x + slot + (fallback : Int) * (2 * slot + maxLabel)
   let es := RouteImpl.edgesOf p o
   let first := es.headD 0
   let last := es.getLast?.getD 0

@@ -15,14 +15,7 @@ func layoutState(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	options := resolveOptions(in.Options)
 	options.Profile, options.Direction = in.Profile, in.Direction
 	var budget bool
-	s, err := layered.LayoutFamily(input, layered.Options{
-		Scene:           options,
-		BudgetExhausted: &budget,
-		PlaceLabels: func(s *scene.Scene) error {
-			refineStateGroupBoundaries(in, s)
-			return nil
-		},
-	})
+	s, err := layered.LayoutFamily(input, layered.Options{Scene: options, BudgetExhausted: &budget})
 	var ds []diag.Diagnostic
 	if budget {
 		ds = append(ds, diag.Diagnostic{Code: "layout/budget-exhausted", Severity: diag.SeverityInfo, Message: "layout stopped at its iteration cap"})

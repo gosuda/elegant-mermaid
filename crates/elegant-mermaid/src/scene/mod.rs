@@ -327,10 +327,6 @@ impl Scene {
         self.canvas
     }
 
-    pub(crate) fn set_canvas(&mut self, canvas: Size) {
-        self.canvas = canvas;
-    }
-
     /// The layout profile, which is the profile of the dump options.
     pub fn profile(&self) -> Profile {
         self.dump.options.profile
@@ -349,10 +345,6 @@ impl Scene {
     /// The labels of the dump part.
     pub fn labels(&self) -> &[SceneLabel] {
         &self.dump.labels
-    }
-
-    pub(crate) fn labels_mut(&mut self) -> &mut [SceneLabel] {
-        &mut self.dump.labels
     }
 
     /// The relation section that `spec/layout-dump.md` serializes, without the draw groups.
