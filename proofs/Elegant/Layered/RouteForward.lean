@@ -67,9 +67,9 @@ theorem junction_miss {G : Geo} {n K : Nat} (hG : G.Ok n K) {d v : Nat} (hd : d 
   have hvn := hG.hv_nn v hv
   have hdn := hG.hv_nn d hd
   have hKv := hG.rk_lt v hv
-  have hKd := hG.rk_lt v hv
+  have hKd := hG.rk_lt d hd
   rcases Nat.lt_trichotomy (G.rk v) (G.rk d) with hlt | heq | hgt
-  · have hm := hG.mono _ _ hlt (hG.rk_lt d hd)
+  · have hm := hG.mono _ _ hlt hKd
     apply miss_below
     geo_omega
   · exact range_miss (hG.range_apart hd hv heq.symm (Ne.symm hvd) hnt hpos) h1 h2
@@ -434,14 +434,14 @@ theorem pieceOf_cases {p : Proper} {slot : Int} {y top heights : List Int} {r : 
   split at h
   · simp at h
   · split at h
-      · next hx =>
+    · next hx =>
+      simp only [Except.ok.injEq] at h
+      exact Or.inl ⟨h.symm, hx⟩
+    · split at h
+      · simp at h
+      · next hx _ =>
         simp only [Except.ok.injEq] at h
-        exact Or.inl ⟨h.symm, hx⟩
-      · split at h
-        · simp at h
-        · next hx _ =>
-          simp only [Except.ok.injEq] at h
-          exact Or.inr ⟨h.symm, hx⟩
+        exact Or.inr ⟨h.symm, hx⟩
 
 theorem pieceOf_basic {p : Proper} {slot : Int} {y top heights : List Int} {r : Routing}
     {i : Nat} {pc : List Point} (h : pieceOf p slot y top heights r i = .ok pc) :

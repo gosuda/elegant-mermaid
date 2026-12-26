@@ -382,7 +382,7 @@ func compareBaseCandidate(base, candidate []fixture, baseHashes, candHashes, bas
 			note = " (worse outlier; reviewer decision required)"
 		}
 		lines = append(lines, fmt.Sprintf("compare %s [%s]: crossings %d -> %d (%+d), soft_cost %d -> %d (%+d)%s",
-			path, cause, b.Crossings, c.Crossings, dc, b.Cost, b.Cost, ds, note))
+			path, cause, b.Crossings, c.Crossings, dc, b.Cost, c.Cost, ds, note))
 	}
 	return lines, nil
 }
