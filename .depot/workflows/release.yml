@@ -11,8 +11,6 @@ name: "release"
       - "main"
     paths:
       - "version.go"
-      - "Cargo.toml"
-      - ".depot/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,7 +39,17 @@ jobs:
         id: "apt"
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools clang clang-tools lld llvm zip file
+          sudo apt-get install -y --no-install-recommends musl-tools clang lld llvm zip file
+          llvm_bindir="$(dirname "$(readlink -f "$(command -v clang)")")"
+          if ! command -v clang-cl >/dev/null 2>&1; then
+            sudo ln -sf "$llvm_bindir/clang" /usr/local/bin/clang-cl
+          fi
+          if ! command -v lld-link >/dev/null 2>&1 && [[ -x "$llvm_bindir/lld-link" ]]; then
+            sudo ln -sf "$llvm_bindir/lld-link" /usr/local/bin/lld-link
+          fi
+          if ! command -v llvm-lib >/dev/null 2>&1 && [[ -x "$llvm_bindir/llvm-lib" ]]; then
+            sudo ln -sf "$llvm_bindir/llvm-lib" /usr/local/bin/llvm-lib
+          fi
           command -v musl-gcc
           command -v clang-cl
           command -v lld-link
@@ -537,6 +545,25 @@ jobs:
                   time.sleep(2 * (attempt + 1))
               raise RuntimeError(f"request failed after retries: {last_err}")
 
+          # Verify tag->commit integrity before creating/updating any release or deleting existing assets.
+          encoded_tag = urllib.parse.quote(tag, safe="")
+          ref_status, ref_resp = api_request(
+              "GET", f"{api_url}/repos/{repo}/git/ref/tags/{encoded_tag}"
+          )
+          if ref_status == 200:
+              obj = ref_resp.get("object", {})
+              while obj.get("type") == "tag":
+                  _, tag_obj = api_request(
+                      "GET", f"{api_url}/repos/{repo}/git/tags/{obj['sha']}"
+                  )
+                  obj = tag_obj.get("object", {})
+              tag_commit_sha = obj.get("sha", "")
+              if tag_commit_sha != sha:
+                  raise SystemExit(
+                      f"refusing to replace release {tag}: existing tag points to {tag_commit_sha}, "
+                      f"which does not match current checkout {sha}; bump version.go or dispatch on the tagged commit"
+                  )
+
           generated_notes = ""
           status, notes_resp = api_request(
               "POST",
@@ -588,7 +615,7 @@ jobs:
           if status == 200 and isinstance(recent_releases, list):
               rel = next((item for item in recent_releases if item.get("tag_name") == tag), None)
           if rel is None:
-              status, tag_rel = api_request("GET", f"{api_url}/repos/{repo}/releases/tags/{tag}")
+              status, tag_rel = api_request("GET", f"{api_url}/repos/{repo}/releases/tags/{encoded_tag}")
               if status == 200:
                   rel = tag_rel
           if rel is None:
@@ -638,7 +665,7 @@ jobs:
               "draft": False,
               "prerelease": prerelease,
           }
-          if rel.get("draft", False):
+          if rel.get("draft", False) and ref_status == 404:
               patch_payload["target_commitish"] = sha
 
           _, final_rel = api_request(
