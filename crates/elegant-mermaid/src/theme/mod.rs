@@ -211,6 +211,9 @@ impl Theme {
                 .get(key)
                 .and_then(|value| Colour::parse_hex(value).ok())
         };
+        let primary_override = parse_opt("primaryColor").is_some();
+        let explicit_text =
+            parse_opt("primaryTextColor").is_some() || parse_opt("nodeTextColor").is_some();
 
         let mut has_bg = false;
         if let Some(bg) = parse_opt("background") {
@@ -293,8 +296,30 @@ impl Theme {
             }
         }
 
+        self.correct_primary_text_contrast(primary_override, explicit_text);
         self.custom_variables = true;
         self.recompute_choices();
+    }
+
+    fn correct_primary_text_contrast(&mut self, primary_override: bool, explicit_text: bool) {
+        if !primary_override || explicit_text {
+            return;
+        }
+        let fill = self.colours[Token::Surface as usize];
+        let text = self.colours[Token::Foreground as usize];
+        if contrast(text, fill, 45) {
+            return;
+        }
+        let y = luminance(fill) + 3277;
+        self.colours[Token::Foreground as usize] = if y * y >= 3277 * (65536 + 3277) {
+            Colour::default()
+        } else {
+            Colour {
+                r: 255,
+                g: 255,
+                b: 255,
+            }
+        };
     }
 
     fn recompute_choices(&mut self) {
