@@ -1,4 +1,4 @@
 package mermaid
 
-// Version is the release version that emd --version prints.
+// Version is the release version reported by emd --version and info diagrams.
 const Version = "0.2.0"
