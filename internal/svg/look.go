@@ -34,7 +34,7 @@ func (r *renderer) sketchRules(key string, row gen.Style, n, flags uint8) error 
 		if err != nil {
 			return err
 		}
-		r.WriteString(".emd-f-" + key + "{fill:" + fill)
+		r.WriteString(r.scope + ".emd-f-" + key + "{fill:" + fill)
 		if row.Tint == 1 {
 			r.WriteString(";fill-opacity:0.4")
 		}
@@ -45,7 +45,7 @@ func (r *renderer) sketchRules(key string, row gen.Style, n, flags uint8) error 
 		if err != nil {
 			return err
 		}
-		r.WriteString(".emd-h-" + key + "{fill:none;stroke:" + stroke + ";stroke-linecap:round;stroke-linejoin:round")
+		r.WriteString(r.scope + ".emd-h-" + key + "{fill:none;stroke:" + stroke + ";stroke-linecap:round;stroke-linejoin:round")
 		if row.Tint == 2 {
 			r.WriteString(";stroke-opacity:0.4")
 		}

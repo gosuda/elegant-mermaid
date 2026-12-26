@@ -11,15 +11,19 @@ type reservedLane struct {
 }
 
 type laneSequence struct {
-	right, maxLabel, fallback int64
+	right, offset int64
 }
 
 func (s *laneSequence) next(p *Proper, edge int) (int32, error) {
 	if edge < len(p.reservedLanes) && p.reservedLanes[edge].ok {
 		return p.reservedLanes[edge].x, nil
 	}
-	lane, err := coordinate(s.right + int64(p.Slot) + s.fallback*(2*int64(p.Slot)+s.maxLabel))
-	s.fallback++
+	lane, err := coordinate(s.right + int64(p.Slot) + s.offset)
+	var labelW int64
+	if e := p.Original[edge]; e.Label != nil && e.Label.W > 0 {
+		labelW = int64(e.Label.W)
+	}
+	s.offset += 2*int64(p.Slot) + labelW
 	return lane, err
 }
 

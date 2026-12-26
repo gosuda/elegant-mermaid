@@ -32,16 +32,16 @@ func (d *Diagram) pieInput(profile scene.Profile, options scene.Options) (Input,
 	return FromPie(d.pie, profile, options)
 }
 
-func FromPie(m *piemodel.Model, _ scene.Profile, options scene.Options) (Input, []diag.Diagnostic, error) {
+func FromPie(m *piemodel.Model, profile scene.Profile, options scene.Options) (Input, []diag.Diagnostic, error) {
 	options = resolveOptions(options)
 	options.Config = pieConfig(m)
-	options.Profile = scene.ProfileVector
+	options.Profile = profile
 	chart := piePayload(m)
 	skeleton, err := chartlayout.ModelSkeleton(chart)
 	if err != nil {
 		return Input{}, nil, err
 	}
-	in := Input{Kind: pieKind, Profile: scene.ProfileVector, Direction: scene.DirectionTB, Options: options, RegionSets: pieRegions(chart)}
+	in := Input{Kind: pieKind, Profile: profile, Direction: scene.DirectionTB, Options: options, RegionSets: pieRegions(chart)}
 	for _, b := range skeleton.Boxes {
 		in.Boxes = append(in.Boxes, Box{ID: b.ID, Role: b.Role, Parent: b.Parent, Exclusive: b.Exclusive})
 	}
@@ -131,6 +131,6 @@ func decodePieLabel(chart *chartmodel.Chart, l Label) {
 
 func layoutPie(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	options := in.Options
-	options.Profile = scene.ProfileVector
+	options.Profile = in.Profile
 	return chartlayout.Layout(context.Background(), pieFromInput(in), options)
 }

@@ -38,8 +38,15 @@ pub fn viewport_rows(state: &ViewState) -> Vec<String> {
     if state.panel != Panel::None {
         return panel_rows(state, rows);
     }
+    if state.missing_blocks {
+        let message = format!(
+            "no Mermaid blocks found in {}; add a fenced code block labelled mermaid",
+            state.path
+        );
+        return message_rows(&message, state.width, rows);
+    }
     if state.empty {
-        return empty_rows(state.width, rows);
+        return message_rows(EMPTY_MESSAGE, state.width, rows);
     }
     if state.mode == Mode::Cells && state.frame_rev != 0 {
         return text_rows(state, rows);
@@ -76,7 +83,7 @@ pub fn wrap_words(text: &str, width: usize) -> Vec<String> {
     }
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
-    for word in text.split(' ') {
+    for word in text.split_whitespace() {
         if scalar_len(&current) + usize::from(!current.is_empty()) + scalar_len(word) <= width {
             if !current.is_empty() {
                 current.push(' ');
@@ -113,9 +120,9 @@ fn split_at_scalar(text: &str, at: usize) -> (String, &str) {
     (text[..boundary].to_string(), &text[boundary..])
 }
 
-fn empty_rows(width: usize, rows: usize) -> Vec<String> {
+fn message_rows(message: &str, width: usize, rows: usize) -> Vec<String> {
     let mut out = vec![String::new(); rows];
-    for (index, line) in wrap_words(EMPTY_MESSAGE, width).into_iter().enumerate() {
+    for (index, line) in wrap_words(message, width).into_iter().enumerate() {
         if index >= rows {
             break;
         }
@@ -160,26 +167,72 @@ fn panel_bottom(width: usize) -> String {
     format!("+{}+", "-".repeat(width.saturating_sub(2)))
 }
 
+fn slice_scalars(text: &str, skip: usize) -> String {
+    text.chars().skip(skip).collect()
+}
+
 fn panel_body(state: &ViewState, slots: usize) -> Vec<String> {
     let content = panel_content(state);
     let inner = state.width.saturating_sub(4);
-    let (shown, footer) = panel_split(&content, slots);
-    let mut out: Vec<String> = shown
+    let lines = panel_lines(state, &content, slots, inner);
+    let mut out: Vec<String> = lines
         .iter()
         .map(|line| format!("| {} |", fit_row(line, inner)))
         .collect();
-    out.extend(footer.map(|line| format!("| {} |", fit_row(&line, inner))));
     out.resize(slots, format!("| {} |", fit_row("", inner)));
     out
 }
 
-fn panel_split(content: &[String], slots: usize) -> (&[String], Option<String>) {
-    if slots == 0 || content.len() <= slots {
-        return (content, None);
+fn panel_lines(state: &ViewState, content: &[String], slots: usize, inner: usize) -> Vec<String> {
+    if slots == 0 || content.is_empty() {
+        return Vec::new();
     }
-    let shown = slots - 1;
-    let hidden = content.len() - shown;
-    (&content[..shown], Some(format!("... {hidden} more")))
+    let (index, scroll) = match state.panel {
+        Panel::Keys => (state.keys_index, state.keys_scroll),
+        Panel::Diagnostics | Panel::None => (state.diag_index, state.diag_scroll),
+    };
+    let sel = index.min(content.len() - 1);
+    let max_scroll = scalar_len(&content[sel]).saturating_sub(inner);
+    let scroll = scroll.min(max_scroll);
+    if slots == 1 {
+        return vec![slice_scalars(&content[sel], scroll)];
+    }
+    let mut out = Vec::new();
+    if content.len() <= slots {
+        for (i, line) in content.iter().enumerate() {
+            if i == sel {
+                out.push(slice_scalars(line, scroll));
+            } else {
+                out.push(line.clone());
+            }
+        }
+    } else {
+        let list_slots = slots - 1;
+        let start = sel
+            .saturating_sub(list_slots - 1)
+            .min(content.len() - list_slots);
+        for (i, line) in content.iter().enumerate().skip(start).take(list_slots) {
+            if i == sel {
+                out.push(slice_scalars(line, scroll));
+            } else {
+                out.push(line.clone());
+            }
+        }
+        out.push(format!("... {} more", content.len() - list_slots));
+    }
+    if state.panel == Panel::Diagnostics
+        && scalar_len(&content[sel]) > inner
+        && out.len() + 2 <= slots
+    {
+        out.push(String::new());
+        for detail in wrap_words(&content[sel], inner) {
+            if out.len() >= slots {
+                break;
+            }
+            out.push(detail);
+        }
+    }
+    out
 }
 
 fn panel_content(state: &ViewState) -> Vec<String> {
@@ -719,11 +772,16 @@ mod tests {
                 errors: self.count(3),
                 warnings: self.count(3),
                 empty: self.flag(),
+                missing_blocks: self.flag(),
                 displayed: u64::from(self.count(9)),
                 frame_rev: u64::from(self.count(9)),
                 panel,
                 auto_panel: false,
                 diagnostics,
+                diag_index: self.range(0, 35),
+                diag_scroll: self.range(0, 80),
+                keys_index: self.range(0, 15),
+                keys_scroll: self.range(0, 40),
                 watch_lost: self.flag(),
                 text,
                 colored_text: Default::default(),

@@ -20,7 +20,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 
 ## Built-in themes and palettes
 
-- themes-11: The nine built-in themes MUST be `elegant-light` and `elegant-dark` from Radix Colors 3.0.0 (MIT), `github-light` and `github-dark` from Primer primitives 11.10.0 (MIT), `catppuccin-latte` and `catppuccin-mocha` from `@catppuccin/palette` 1.8.0 (MIT), `nord` (MIT), and `solarized-light` and `solarized-dark` (MIT). [just gen-check]
+- themes-11: The twelve built-in themes MUST be `elegant-light`, `elegant-dark`, `neutral-light`, and `neutral-dark` from Radix Colors 3.0.0 (MIT), `glimmer`, `github-light` and `github-dark` from Primer primitives 11.10.0 (MIT), `catppuccin-latte` and `catppuccin-mocha` from `@catppuccin/palette` 1.8.0 (MIT), `nord` (MIT), and `solarized-light` and `solarized-dark` (MIT). [just gen-check]
 - themes-12: Every colour MUST come from a published palette, held in one file per palette at `spec/data/palettes/<palette>.json` (`radix`, `primer`, `catppuccin`, `nord`, `solarized`, `colorbrewer-paired`), with its source URL and SHA-256 in `spec/data/SOURCES.json`. [just gen-check]
 - themes-13: The series colours MUST be ColorBrewer `Paired` 12 (Apache-2.0), in this order: `#a6cee3 #1f78b4 #b2df8a #33a02c #fb9a99 #e31a1c #fdbf6f #ff7f00 #cab2d6 #6a3d9a #ffff99 #b15928`. [just gen-check]
 - themes-14: The default theme MUST be `elegant-light`. [just go-check]
@@ -90,12 +90,15 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
   |`nord`|10.83, 8.72|9.24, 7.44|10.25, 8.26|9.24, 7.44|6.24, 5.02|
   |`solarized-light`|12.05, 12.05|4.98, 4.98|4.98, 4.98|4.12, 4.12|3.41, 3.41|
   |`solarized-dark`|12.25, 10.60|5.61, 4.86|4.74, 4.11|4.74, 4.11|4.07, 3.53|
+  |`neutral-light`|15.98, 15.58|5.79, 5.64|4.64, 4.53|3.69, 3.59|3.53, 3.45|
+  |`neutral-dark`|16.24, 13.70|9.05, 7.63|8.97, 7.56|4.44, 3.75|6.75, 5.69|
+  |`glimmer`|16.00, 11.04|10.69, 7.37|10.69, 7.37|7.26, 5.00|12.68, 8.75|
 
 - themes-25: `theme-check` MUST repeat the contrast check with the integer rule, and a failure there MUST be treated as a defect in the palette data or the generator, never as a reason to change a step. [just theme-check]
 
 ## Status and series strokes
 
-- themes-26: `tools/specgen` MUST write the generated table `strokeok` with one row per theme name, in all 20 names, and per token `error`, `warning`, `success`, and `series0` to `series11`, keyed and sorted by `(theme, token)` bytewise. [just gen-check]
+- themes-26: `tools/specgen` MUST write the generated table `strokeok` with one row per theme name, in all 23 names, and per token `error`, `warning`, `success`, and `series0` to `series11`, keyed and sorted by `(theme, token)` bytewise. [just gen-check]
 - themes-27: `ok` MUST be 1 when the colour reaches 3:1 against both `bg` and `surface` of the theme by the integer rule, and 0 otherwise. [just gen-check]
 - themes-28: Where a style strokes with a token whose `ok` is 0, which are `error`, `warning`, `success`, and `series-line`, every back end MUST stroke with `line` instead, and the cell back end MUST colour those cells as `line`. A `series-flow` ribbon MUST use this same stroke choice for its fill and for its braille centerline. [just theme-check]
 - themes-29: A series fill other than a `series-flow` ribbon MUST keep its colour, because its outline is `line` already. [just go-check]
@@ -105,11 +108,11 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
   - `error` in `nord`.
   - `success` in `solarized-light`.
   - `error` and `warning` in `solarized-dark`.
-  - Series 0, 2, 4, 6, 7, 8, 10 in `elegant-light`, `github-light`, and `solarized-light`.
+  - Series 0, 2, 4, 6, 7, 8, 10 in `elegant-light`, `neutral-light`, `github-light`, and `solarized-light`.
   - Series 0, 2, 3, 4, 6, 7, 8, 10 in `catppuccin-latte`.
-  - Series 9 in `elegant-dark`, `github-dark`, and `catppuccin-mocha`.
+  - Series 9 in `elegant-dark`, `neutral-dark`, `github-dark`, and `catppuccin-mocha`.
   - Series 1, 3, 5, 9, 11 in `nord`.
-  - Series 1, 5, 9, 11 in `solarized-dark`.
+  - Series 1, 5, 9, 11 in `solarized-dark` and `glimmer`.
 
 - themes-31: Meaning MUST never rest on a series or status colour alone: each such element MUST also carry its label, and series lines MUST differ by dash pattern. [just go-check]
 
@@ -117,7 +120,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 
 - themes-32: The eleven upstream theme names MUST stay valid: `base`, `dark`, `default`, `forest`, `neutral`, `neo`, `neo-dark`, `redux`, `redux-dark`, `redux-color`, and `redux-dark-color`. [just go-check]
 - themes-33: `tools/upstream-oracle/themes.mjs` MUST evaluate the eleven upstream theme classes and write their computed variables into `spec/data/themes.json`. [just gen-check]
-- themes-34: A `theme` config value outside the 20 names, which are the nine built-in plus the eleven upstream names, MUST raise `config/malformed` (error); the exit code of `-t` with an unknown name is fixed in `spec/cli.md`. [just go-check]
+- themes-34: A `theme` config value outside the 23 names, which are the twelve built-in plus the eleven upstream names, MUST raise `config/malformed` (error); the exit code of `-t` with an unknown name is fixed in `spec/cli.md`. [just go-check]
 - themes-35: An upstream theme MUST be drawn with these variables mapped unchanged to tokens. [just go-check]
 
   |Upstream variable|Token|
@@ -135,7 +138,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
   |`pie1` to `pie12`|`series[0]` to `series[11]`|
   |`cScale12`, for the upstream theme `dark` only, which defines no `pie12`|`series[11]`|
 
-- themes-36: The contrast gate MUST cover the nine built-in themes only and MUST NOT run on the eleven upstream themes. [just theme-check]
+- themes-36: The contrast gate MUST cover the twelve built-in themes only and MUST NOT run on the eleven upstream themes. [just theme-check]
 
 ## Integer colour arithmetic for the `base` derivation
 
@@ -188,7 +191,7 @@ This file fixes the token model, the built-in themes, the contrast gate, the ups
 - themes-57: A label on a series fill MUST take `fg` or `bg`, whichever has the higher contrast with that fill, and that pair MUST reach 4.5:1; if neither reaches 4.5:1, the label MUST keep its place and MUST get a `plate`, which is a `Rect` of its text box in style `plate` with fill `bg`, and the text MUST take `fg`. [just theme-check: TestBuiltInThemeContrast]
 - themes-58: A label on any other fill MUST reach 4.5:1 against that fill. [just theme-check: TestBuiltInThemeContrast]
     For a node or group drawn on a rectangular or rounded `series-tint` card, the SVG and raster back ends test each label’s own `fg` or `muted` ink against the tint on the output background. Each channel is `floor_div(2 * series + 3 * background + 2, 5)`. When the pair falls below 4.5:1, the back end paints a `plate` in the theme background color in the text rectangle before it draws the label. This does not change layout or cell output.
-- themes-59: `tools/specgen` MUST compute the `text-on-series` choice from `spec/data/themes.json` with the integer contrast rule, and MUST write the `seriestext` table with one row per theme name (all 20) and per series index, keyed and sorted by `(theme, series)`. [just gen-check]
+- themes-59: `tools/specgen` MUST compute the `text-on-series` choice from `spec/data/themes.json` with the integer contrast rule, and MUST write the `seriestext` table with one row per theme name (all 23) and per series index, keyed and sorted by `(theme, series)`. [just gen-check]
 
 ## Look variants
 

@@ -249,20 +249,20 @@ fn face_expression_follows_the_score_midpoint() {
 }
 
 #[test]
-fn cell_face_is_one_ring_symbol() {
+fn cell_face_renders_score_digit() {
     let input = fixture(Profile::Cell);
     let res = plan(&input, Profile::Cell);
-    let symbols: Vec<&str> = res
-        .groups
-        .iter()
-        .flat_map(|group| &group.items)
-        .filter_map(|item| match item {
-            Item::SymbolRef(symbol) => Some(symbol.symbol.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(symbols.len(), input.tasks.len());
-    assert!(symbols.iter().all(|name| *name == "ring"));
+    for (index, task) in input.tasks.iter().enumerate() {
+        let group = &res.groups[input.sections.len() + 1 + index];
+        assert!(matches!(group.items[1], Item::Text(_)));
+        if let Item::Text(text) = &group.items[1] {
+            assert_eq!(text.rect.x, res.faces[index].x);
+            assert_eq!(text.rect.y, res.faces[index].y);
+            assert_eq!(text.rect.w, 1);
+            assert_eq!(text.rect.h, 1);
+            assert_eq!(text.lines[0][0].text, task.score.to_string());
+        }
+    }
 }
 
 #[test]

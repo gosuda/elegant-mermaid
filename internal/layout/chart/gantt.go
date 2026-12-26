@@ -3,6 +3,7 @@ package chart
 import (
 	"math/bits"
 	"strconv"
+	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/civil"
 	"github.com/gosuda/elegant-mermaid/internal/diag"
@@ -217,6 +218,26 @@ func (p *ganttPlan) buildBoxes() {
 	p.rows = int64(len(p.g.Rows))
 }
 
+func ganttTaskLabelText(t chartmodel.GanttTask, cell bool) string {
+	if !cell || t.Label == "" {
+		return t.Label
+	}
+	var flags []string
+	if t.Crit {
+		flags = append(flags, "crit")
+	}
+	if t.Active {
+		flags = append(flags, "active")
+	}
+	if t.Done {
+		flags = append(flags, "done")
+	}
+	if len(flags) == 0 {
+		return t.Label
+	}
+	return t.Label + " [" + strings.Join(flags, ", ") + "]"
+}
+
 func (p *ganttPlan) buildLabels() {
 	add := func(label ganttLabel) {
 		if label.text != "" {
@@ -229,7 +250,7 @@ func (p *ganttPlan) buildLabels() {
 		case ganttBoxSection:
 			add(ganttLabel{id: b.id + ".label", owner: b.id, text: p.g.Sections[b.index], kind: ganttLabelSection, index: b.index})
 		case ganttBoxTask, ganttBoxVert:
-			add(ganttLabel{id: b.id + ".label", owner: b.id, text: p.g.Tasks[b.index].Label, kind: ganttLabelTask, index: b.index})
+			add(ganttLabel{id: b.id + ".label", owner: b.id, text: ganttTaskLabelText(p.g.Tasks[b.index], p.cell), kind: ganttLabelTask, index: b.index})
 		}
 	}
 	for k, text := range p.tickText {

@@ -35,7 +35,7 @@ func TestNamesAreSpecThemes(t *testing.T) {
 	}
 	slices.Sort(want)
 	got := theme.Names()
-	if len(want) != 20 || !slices.Equal(got, want) {
+	if len(want) != 23 || !slices.Equal(got, want) {
 		t.Fatalf("theme names %q, want the %d sorted names of spec/data/themes.json %q", got, len(want), want)
 	}
 }

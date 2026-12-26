@@ -609,6 +609,66 @@ pub(crate) const SERIES_TEXT: &[SeriesTextRow] = &[
         choice: 1,
     },
     SeriesTextRow {
+        theme: "glimmer",
+        series: 0,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 1,
+        choice: 2,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 2,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 3,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 4,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 5,
+        choice: 2,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 6,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 7,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 8,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 9,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 10,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "glimmer",
+        series: 11,
+        choice: 2,
+    },
+    SeriesTextRow {
         theme: "neo",
         series: 0,
         choice: 0,
@@ -785,6 +845,126 @@ pub(crate) const SERIES_TEXT: &[SeriesTextRow] = &[
     },
     SeriesTextRow {
         theme: "neutral",
+        series: 11,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 0,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 1,
+        choice: 2,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 2,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 3,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 4,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 5,
+        choice: 2,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 6,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 7,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 8,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 9,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 10,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-dark",
+        series: 11,
+        choice: 2,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 0,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 1,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 2,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 3,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 4,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 5,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 6,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 7,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 8,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 9,
+        choice: 1,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
+        series: 10,
+        choice: 0,
+    },
+    SeriesTextRow {
+        theme: "neutral-light",
         series: 11,
         choice: 1,
     },

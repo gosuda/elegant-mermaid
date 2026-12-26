@@ -6,30 +6,42 @@ use crate::layout::layered::cycles::break_cycles;
 use crate::layout::layered::graph::{Edge, Graph, Node, Params};
 use crate::scene::{BoxRole, GroupRole, Item, Profile, Scene, ShapeStyle, metrics};
 
-pub(super) fn improve(input: &Input, base: Scene, budget: bool) -> (Scene, bool) {
+pub(super) fn improve(input: &Input, base: Scene, mut budget: bool) -> (Scene, bool) {
     if input.profile != Profile::Vector || input.options.thoroughness <= 1 {
         return (base, budget);
     }
-    let Ok(flipped) = feedback_ids(input) else {
-        return (base, budget);
-    };
-    if flipped.is_empty() {
-        return (base, budget);
-    }
-    let Ok(before) = metrics::measure(&base, 0) else {
-        return (base, budget);
+    let mut best = base;
+    let Ok(mut before) = metrics::measure(&best, 0) else {
+        return (best, budget);
     };
     if !before.hard_ok || before.crossings == 0 {
-        return (base, budget);
+        return (best, budget);
     }
-    let Ok((mut trial, capped)) = super::flowchart_family(&reversed(input, &flipped)) else {
-        return (base, budget);
-    };
-    restore(&mut trial, &flipped);
-    let better = metrics::measure(&trial, 0).is_ok_and(|after| {
-        after.hard_ok && after.crossings < before.crossings && after.soft_cost <= before.soft_cost
-    });
-    (if better { trial } else { base }, budget || capped)
+    if let Ok(flipped) = feedback_ids(input)
+        && !flipped.is_empty()
+        && let Ok((mut trial, capped)) = super::flowchart_family(&reversed(input, &flipped))
+    {
+        budget = budget || capped;
+        restore(&mut trial, &flipped);
+        if let Ok(after) = metrics::measure(&trial, 0)
+            && after.hard_ok
+            && after.crossings < before.crossings
+            && after.soft_cost <= before.soft_cost
+        {
+            best = trial;
+            before = after;
+        }
+    }
+    if before.hard_ok
+        && before.crossings > 0
+        && let Some(hub_trial) = crate::layout::flowchart_hub::trial_reciprocal_hub_ports(input, &best)
+        && metrics::measure(&hub_trial, 0).is_ok_and(|after| {
+            after.hard_ok && after.crossings < before.crossings && after.soft_cost <= before.soft_cost
+        })
+    {
+        best = hub_trial;
+    }
+    (best, budget)
 }
 
 fn feedback_graph(input: &Input) -> Result<Graph, LayoutError> {

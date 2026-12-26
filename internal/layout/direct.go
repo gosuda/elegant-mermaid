@@ -55,6 +55,7 @@ func preferDirect(in Input, s *scene.Scene) {
 		return
 	}
 	if !slices.ContainsFunc(s.Routes, routedCorner) {
+		straightenVectorJogs(in, s)
 		return
 	}
 	c := clearChannel{scene: s, boxes: make(map[string]directSpan, len(s.Boxes)), gap: 1, portGap: 1}
@@ -77,6 +78,7 @@ func preferDirect(in Input, s *scene.Scene) {
 	for i := range s.Routes {
 		c.shorten(i)
 	}
+	straightenVectorJogs(in, s)
 }
 
 func routedCorner(r scene.Route) bool {
@@ -193,7 +195,7 @@ func exchangeEnds(boxes []Box, routes []scene.Route) map[string]incident {
 	ends := make(map[string]incident, len(boxes))
 	for _, b := range boxes {
 		switch b.Shape {
-		case "", "rect", "squareRect", "roundedRect":
+		case "", "rect", "squareRect", "roundedRect", "rounded":
 			ends[b.ID] = incident{}
 		}
 	}

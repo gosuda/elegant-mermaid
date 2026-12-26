@@ -13,7 +13,7 @@ This file fixes the structure of the SVG document that the SVG back end writes f
 
 ## Document order
 
-- render-svg-07: The root element MUST be `<svg>` with the attributes `xmlns`, `viewBox` (`0 0 W H`), `width`, `height`, `font-family`, and the accessibility attributes of this file. [just go-check]
+- render-svg-07: The root element MUST be `<svg>` with an `id='PREFIXsvg'` attribute when `IDPrefix` is non-empty (and no `id` attribute when `IDPrefix` is empty), followed by `xmlns`, `viewBox` (`0 0 W H`), `width`, `height`, `font-family`, and the accessibility attributes of this file. [just go-check]
 - render-svg-08: `<title id='PREFIXtitle'>` MUST follow the root, with the text that the accessibility rule of this file fixes. [just theme-check: TestCorpusSVGTitles]
 - render-svg-09: `<desc id='PREFIXdesc'>` MUST follow the `<title>` only when `accDescr` is not empty. [just go-check]
 - render-svg-10: One `<style>` element MUST follow the title and the optional description. [just go-check]
@@ -23,7 +23,7 @@ This file fixes the structure of the SVG document that the SVG back end writes f
 
 ## Style block
 
-- render-svg-14: The `<style>` element MUST hold, in this order, `.emd-bg`, one rule for each shape style and each text style that the document uses in the order of the style tables, and the three text role rules `.emd-t-title`, `.emd-t-label`, and `.emd-t-body`. [just go-check]
+- render-svg-14: The `<style>` element MUST hold, in this order, `.emd-bg`, one rule for each shape style and each text style that the document uses in the order of the style tables, and the three text role rules `.emd-t-title`, `.emd-t-label`, and `.emd-t-body`; when `IDPrefix` is non-empty, every selector MUST be prefixed with `#ESCAPED_ID ` where `ESCAPED_ID` escapes any non-`[A-Za-z0-9_-]` character of `PREFIXsvg` with a leading backslash (`\`). [just go-check]
 - render-svg-15: A shape style class MUST be `emd-s-STYLE`, and a series style class MUST be `emd-s-STYLE-N`, where `N` is the series index. [just go-check]
 - render-svg-16: A text role rule MUST set `font-weight` only, from the role table of `spec/text-measurement.md`, because a class rule would override the `font-size` attribute. [just go-check]
 - render-svg-17: A shape rule MUST set `fill` and `stroke` from its row in the `shape` array of `spec/data/styles.json`: a colour token MUST give its hex colour, `series` MUST give the colour of series `N` with the `themes-28` color choice for `series-flow`, and `none` MUST give `none`. [just go-check]

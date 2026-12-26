@@ -61,6 +61,8 @@ func LayoutWithDiagnostics(ctx context.Context, d *Document, o LayoutOptions) (*
 	if err != nil {
 		return nil, nil, renderError(err)
 	}
+	value.Theme = config.Theme
+	value.ThemeVariables = config.ThemeVariables
 	ds = append(ds, layout.PlaceIcons(&value, d.diagram.IconRefs(), in.IconPacks)...)
 	return &Scene{value: value, config: config}, publicDiagnostics(ds), nil
 }

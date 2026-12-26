@@ -1,3 +1,6 @@
+#[path = "class_multiplicity.rs"]
+mod class_multiplicity;
+
 use super::input::{Box, Group, Input, Label, RegionSet, Route, SizeRule};
 use crate::{
     geom::{GeomError, Size},
@@ -120,6 +123,22 @@ fn append_relations(input: &mut Input, model: &Model) {
     let ids = route_ids(&input.boxes, model.relations.len() + model.notes.len());
     for (index, relation) in model.relations.iter().enumerate() {
         let id = ids[index].clone();
+        let mult_start = relation
+            .multiplicity_start
+            .as_deref()
+            .filter(|s| !s.is_empty());
+        let mult_end = relation
+            .multiplicity_end
+            .as_deref()
+            .filter(|s| !s.is_empty());
+        if let Some(start_text) = mult_start {
+            input.labels.push(Label {
+                id: format!("{id}.start"),
+                owner: id.clone(),
+                role: TextRole::Label,
+                text: start_text.to_owned(),
+            });
+        }
         if !relation.label.is_empty() {
             input.labels.push(Label {
                 id: format!("{id}.label"),
@@ -128,6 +147,20 @@ fn append_relations(input: &mut Input, model: &Model) {
                 text: relation.label.clone(),
             });
         }
+        if let Some(end_text) = mult_end {
+            input.labels.push(Label {
+                id: format!("{id}.end"),
+                owner: id.clone(),
+                role: TextRole::Label,
+                text: end_text.to_owned(),
+            });
+        }
+        let min_length = if mult_start.is_some() || !relation.label.is_empty() || mult_end.is_some()
+        {
+            2
+        } else {
+            1
+        };
         input.routes.push(Route {
             id,
             from: relation.from.clone(),
@@ -136,7 +169,7 @@ fn append_relations(input: &mut Input, model: &Model) {
             marker_start: relation.marker_start.clone(),
             marker_end: relation.marker_end.clone(),
             line: if relation.dashed { "dashed" } else { "normal" }.into(),
-            min_length: 1,
+            min_length,
             from_side: None,
             to_side: None,
         });
@@ -314,6 +347,7 @@ fn layout_error(error: GeomError) -> super::layered::LayoutError {
 }
 
 pub fn layout(input: &Input) -> Result<(crate::scene::Scene, bool), super::layered::LayoutError> {
+    let has_mult = class_multiplicity::has_any_mult(input);
     let edges = input
         .routes
         .iter()
@@ -321,14 +355,24 @@ pub fn layout(input: &Input) -> Result<(crate::scene::Scene, bool), super::layer
             marker_start: marker(&route.marker_start),
             marker_end: marker(&route.marker_end),
             stroke: &route.line,
-            min_length: 1,
+            min_length: if has_mult && class_multiplicity::route_has_mult(&input.labels, &route.id)
+            {
+                2
+            } else {
+                1
+            },
         })
         .collect::<Vec<_>>();
-    let stripped = if input.region_sets.is_empty() {
+    let stripped = if input.region_sets.is_empty() && !has_mult {
         std::borrow::Cow::Borrowed(input)
     } else {
         let mut owned = input.clone();
         owned.region_sets.clear();
+        if has_mult {
+            owned
+                .labels
+                .retain(|l| class_multiplicity::is_mult_label(&input.routes, l).is_none());
+        }
         std::borrow::Cow::Owned(owned)
     };
     let (scene, budget) = super::layered::pipeline::layout_family(&stripped, &edges)?;
@@ -381,11 +425,16 @@ fn table_scene(
             crate::scene::has_font_family(&input.options.config),
         )?;
     }
-    Ok(crate::scene::Scene::new(
+    let mut dump = scene.dump_part().clone();
+    let canvas = class_multiplicity::place_multiplicities(
+        input,
         scene.canvas(),
-        scene.dump_part().clone(),
-        groups,
-    ))
+        &dump.boxes,
+        &dump.routes,
+        &mut dump.labels,
+        &mut groups,
+    )?;
+    Ok(crate::scene::Scene::new(canvas, dump, groups))
 }
 
 fn counted_compartments<'a>(text: &'a str, regions: &[usize]) -> [Option<&'a str>; 3] {

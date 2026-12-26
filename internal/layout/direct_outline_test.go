@@ -3,6 +3,8 @@ package layout
 import (
 	"testing"
 
+	"github.com/gosuda/elegant-mermaid/internal/geom"
+
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 	"github.com/stretchr/testify/require"
 )
@@ -32,4 +34,11 @@ func TestShortcutsPreservePaintedEllipseContacts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTallStadiumVerticalContactUsesLowerCapCenter(t *testing.T) {
+	outline := portOutline{box: geom.Rect{X: 100, Y: 200, W: 56, H: 104}, kind: portStadium}
+	contact, err := outline.stadiumContact(geom.Point{X: 140, Y: 304}, geom.Point{X: 140, Y: 305})
+	require.NoError(t, err)
+	require.Equal(t, geom.Point{X: 140, Y: 301}, contact)
 }

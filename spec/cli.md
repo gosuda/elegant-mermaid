@@ -142,7 +142,7 @@ This file fixes the `emd` command line: the subcommands, invocation, help, defau
 - cli-36: Colour MUST be resolved as follows. If a caller supplies terminal environment values, the CLI MUST use those values for colour and theme decisions. The CLI MUST NOT replace them with process environment values. [just go-check]
 
     - `--color always` wins.
-    - Under `auto`, in order: non-empty `NO_COLOR` turns colour off; `CLICOLOR_FORCE=1` or non-empty, non-zero `FORCE_COLOR` turns it on; `CLICOLOR=0` or `TERM=dumb` turns it off; else colour is on only when stdout is a terminal.
+    - Under `auto`, in order: non-empty `NO_COLOR` turns colour off; `CLICOLOR_FORCE=1` or non-empty, non-zero `FORCE_COLOR` turns it on; `CLICOLOR=0` or `TERM=dumb` turns it off; else colour is on only when the output destination is a terminal (`stdout` is a terminal and neither `-o` nor `-a` directs rendered text to files).
     - Machine formats never carry colour.
     - Depth: `COLORTERM=truecolor` or `24bit` gives truecolor; `TERM` ending `256color` gives 256; else 16.
     - `NO_COLOR` does not change SVG or PNG.

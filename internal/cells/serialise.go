@@ -36,13 +36,21 @@ func (c *Canvas) writeRow(out *strings.Builder, row int, charset Charset, mode C
 		text := cellText(v, charset)
 		token := v.colourToken()
 		if mode != ColorNone && text != "" && text != " " && token != current {
-			out.WriteString(SGR(mode, token, lookup))
-			current = token
+			seq := SGR(mode, token, lookup)
+			if seq == defaultForegroundSGR {
+				if current != TokenFG {
+					out.WriteString(seq)
+					current = TokenFG
+				}
+			} else {
+				out.WriteString(seq)
+				current = token
+			}
 		}
 		out.WriteString(text)
 	}
 	if mode != ColorNone && current != TokenFG {
-		out.WriteString("\x1b[39m")
+		out.WriteString(defaultForegroundSGR)
 	}
 	out.WriteByte('\n')
 }

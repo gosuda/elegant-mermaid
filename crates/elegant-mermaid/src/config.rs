@@ -16,6 +16,8 @@ pub struct EffectiveConfig {
     max_edges: u32,
     font_family: String,
     font_span: Span,
+    theme: String,
+    theme_variables: Vec<(String, String)>,
     site_diagnostics: Vec<Diagnostic>,
 }
 
@@ -27,6 +29,8 @@ impl Default for EffectiveConfig {
             max_edges: 500,
             font_family: String::new(),
             font_span: Span { start: 0, end: 0 },
+            theme: String::new(),
+            theme_variables: Vec::new(),
             site_diagnostics: Vec::new(),
         }
     }
@@ -79,6 +83,14 @@ impl EffectiveConfig {
         &self.font_family
     }
 
+    pub fn theme(&self) -> &str {
+        &self.theme
+    }
+
+    pub fn theme_variables(&self) -> &[(String, String)] {
+        &self.theme_variables
+    }
+
     /// Add effective shared layout keys to the canonical dump options.
     pub fn apply_to(&self, options: &mut crate::scene::DumpOptions) {
         if self.font_family.is_empty() {
@@ -111,6 +123,40 @@ impl EffectiveConfig {
                     ConfigValue::String(value) => {
                         self.font_family.clone_from(value);
                         self.font_span = entry.key_span;
+                    }
+                    _ => diagnostics.push(crate::look::malformed(entry)),
+                },
+                "theme" => match &entry.value {
+                    ConfigValue::String(value) if is_known_theme(value) => {
+                        self.theme.clone_from(value);
+                    }
+                    _ => diagnostics.push(crate::look::malformed(entry)),
+                },
+                "themeVariables" => match &entry.value {
+                    ConfigValue::Mapping(vars) => {
+                        let mut replacement: Vec<(String, String)> = Vec::new();
+                        for sub in vars {
+                            let scalar = match &sub.value {
+                                ConfigValue::String(text) | ConfigValue::Integer(text) => {
+                                    Some(text.as_str())
+                                }
+                                ConfigValue::Bool(flag) => {
+                                    Some(if *flag { "true" } else { "false" })
+                                }
+                                _ => None,
+                            };
+                            if let Some(val) = scalar {
+                                if let Some(existing) =
+                                    replacement.iter_mut().find(|(k, _)| k == &sub.key)
+                                {
+                                    existing.1.clear();
+                                    existing.1.push_str(val);
+                                } else {
+                                    replacement.push((sub.key.clone(), val.to_owned()));
+                                }
+                            }
+                        }
+                        self.theme_variables = replacement;
                     }
                     _ => diagnostics.push(crate::look::malformed(entry)),
                 },
@@ -161,6 +207,13 @@ impl EffectiveConfig {
         }
         diagnostics
     }
+}
+
+fn is_known_theme(name: &str) -> bool {
+    !name.is_empty()
+        && crate::r#gen::themes::THEMES
+            .iter()
+            .any(|row| row.name == name)
 }
 
 fn cap(value: &ConfigValue) -> Option<u32> {
@@ -217,7 +270,7 @@ pub(crate) fn look_with(base: Look, text: Option<&str>) -> Result<Look, RenderEr
 
 #[cfg(test)]
 mod tests {
-    use super::{look_with, parse_text};
+    use super::{ConfigValue, EffectiveConfig, look_with, parse_text, parse_yaml_doc};
     use crate::look::{Look, LookKind};
 
     #[test]
@@ -244,5 +297,28 @@ mod tests {
         assert!(parse_text("- a\n").is_err());
         assert!(parse_text("").is_ok());
         assert!(parse_text("null").is_err());
+    }
+    fn mapping(text: &str) -> ConfigValue {
+        let parsed = parse_yaml_doc(text, 0, text.len());
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        parsed.value
+    }
+
+    #[test]
+    fn theme_variables_replace_across_layers() {
+        let base = mapping("themeVariables: {lineColor: '#cc3311', textColor: '#111111'}\n");
+        let partial = mapping("themeVariables: {lineColor: '#123456'}\n");
+        let empty = mapping("themeVariables: {}\n");
+
+        let (config, diagnostics) = EffectiveConfig::read(&[&base, &partial]);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            config.theme_variables(),
+            &[("lineColor".to_owned(), "#123456".to_owned())]
+        );
+
+        let (config, diagnostics) = EffectiveConfig::read(&[&base, &empty]);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(config.theme_variables().is_empty());
     }
 }

@@ -187,6 +187,12 @@ structure PlacedLabel where
   shown : Bool
   chip : Bool
 
+def taskStatusSuffix (task : Task) : String :=
+  let flags := (if task.crit then ["crit"] else []) ++
+    (if task.active then ["active"] else []) ++
+    (if task.done then ["done"] else [])
+  if flags.isEmpty then "" else " [" ++ String.intercalate ", " flags ++ "]"
+
 def measureLabel (p : Plan) (l : ModelLabel) : Except LayoutError LabelSpec := do
   let (kind, index, role, size) :=
     if l.id == "title" then (LabelKind.title, 0, Measure.Role.title, 16)
@@ -197,6 +203,10 @@ def measureLabel (p : Plan) (l : ModelLabel) : Except LayoutError LabelSpec := d
     else if l.id.startsWith "xt.t" then
       (.topTick, ((String.ofList (l.id.toList.drop 4)).toNat?).getD 0, .label, 10)
     else (.tick, ((String.ofList (l.id.toList.drop 3)).toNat?).getD 0, .label, 10)
+  let text := if p.model.profile == .cell && kind == .task && !l.text.isEmpty then
+      l.text ++ ((p.tasks[index]?).map taskStatusSuffix).getD ""
+    else l.text
+  let l := { l with text }
   let box ← XY.measureText (fontFamily := p.model.options.fontFamily) (p.model.profile == .cell) l.text role size
   pure ⟨l, kind, index, role, size, box⟩
 
@@ -245,12 +255,38 @@ def Plan.labelRect (p : Plan) (boxes : List Box) (l : LabelSpec) : Except Layout
 def hasSeries (task : Task) : Bool :=
   !task.crit && !task.done && !task.active && 0 ≤ task.section
 
-def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (spec : LabelSpec) :
-    Except LayoutError PlacedLabel := do
-  let (r, align) ← p.labelRect boxes spec
-  let r := { r with
-    x := clamp r.x 0 (max (p.c.width - r.w) 0)
-    y := clamp r.y 0 (max (p.height - r.h) 0) }
+def isVertLabel (p : Plan) (spec : LabelSpec) : Bool :=
+  spec.kind == .task && (p.tasks[spec.index]?).any (·.vert)
+
+private def insertInt (x : Int) : List Int → List Int
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertInt x ys
+
+private def sortInts : List Int → List Int
+  | [] => []
+  | x :: xs => insertInt x (sortInts xs)
+
+def packVertRect (p : Plan) (previous : List PlacedLabel) (r : Rect) : Rect :=
+  let rx := clamp r.x 0 (max (p.c.width - r.w) 0)
+  let horiz := previous.filter fun other =>
+    other.shown && isVertLabel p other.spec &&
+    decide (rx < other.rect.x + other.rect.w + p.c.labelGap) &&
+    decide (other.rect.x < rx + r.w + p.c.labelGap)
+  let candidates := sortInts (r.y :: horiz.map (fun v => v.rect.y + v.rect.h + p.c.tickGap))
+  let chosen := (candidates.find? fun y =>
+    horiz.all fun v =>
+      decide (y + r.h + p.c.tickGap ≤ v.rect.y ∨ v.rect.y + v.rect.h + p.c.tickGap ≤ y)).getD r.y
+  ⟨rx, max chosen 0, r.w, r.h⟩
+
+def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (height : Int)
+    (spec : LabelSpec) : Except LayoutError PlacedLabel := do
+  let (r0, align) ← p.labelRect boxes spec
+  let r :=
+    if isVertLabel p spec then packVertRect p previous r0
+    else
+      { r0 with
+        x := clamp r0.x 0 (max (p.c.width - r0.w) 0)
+        y := clamp r0.y 0 (max (height - r0.h) 0) }
   let overlap := p.model.profile == .cell && previous.any (fun other =>
     other.shown && r.x < other.rect.x + other.rect.w + p.c.edge &&
     other.rect.x < r.x + r.w + p.c.edge && r.y < other.rect.y + other.rect.h &&
@@ -261,13 +297,48 @@ def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (spec
         (p.tasks[spec.index]?).any (fun task => !task.vert && !task.milestone && hasSeries task)
       pure ⟨spec, r, align, true, chip⟩
 
-def placeLabels (p : Plan) (boxes : List Box) : List ModelLabel → List PlacedLabel →
-    Except LayoutError (List PlacedLabel)
-  | [], previous => pure previous
-  | source :: rest, previous => do
+private def grownHeight (p : Plan) (height : Int) (placed : PlacedLabel) : Int :=
+  if placed.shown && isVertLabel p placed.spec then
+    max height (placed.rect.y + placed.rect.h + p.c.tickGap)
+  else height
+
+private def placeLabelsFrom (p : Plan) (boxes : List Box) : List ModelLabel → List PlacedLabel →
+    Int → Except LayoutError (List PlacedLabel)
+  | [], previous, _ => pure previous
+  | source :: rest, previous, height => do
     let spec ← measureLabel p source
-    let placed ← placeLabel p boxes previous spec
-    placeLabels p boxes rest (previous ++ [placed])
+    let placed ← placeLabel p boxes previous height spec
+    placeLabelsFrom p boxes rest (previous ++ [placed]) (grownHeight p height placed)
+
+def placeLabels (p : Plan) (boxes : List Box) (sources : List ModelLabel)
+    (previous : List PlacedLabel) : Except LayoutError (List PlacedLabel) :=
+  placeLabelsFrom p boxes sources previous p.height
+
+def canvasHeight (p : Plan) (labels : List PlacedLabel) : Int :=
+  labels.foldl
+    (fun h l =>
+      if l.shown && isVertLabel p l.spec then max h (l.rect.y + l.rect.h + p.c.tickGap) else h)
+    p.height
+
+private theorem foldl_vert_ge (p : Plan) :
+    ∀ (ls : List PlacedLabel) (acc : Int),
+      acc ≤ ls.foldl
+        (fun h l =>
+          if l.shown && isVertLabel p l.spec then max h (l.rect.y + l.rect.h + p.c.tickGap) else h)
+        acc
+  | [], acc => Int.le_refl acc
+  | l :: ls, acc => by
+    simp only [List.foldl_cons]
+    have hstep : acc ≤ (if l.shown && isVertLabel p l.spec then
+        max acc (l.rect.y + l.rect.h + p.c.tickGap) else acc) := by
+      split
+      · exact Int.le_max_left _ _
+      · exact Int.le_refl _
+    exact Int.le_trans hstep (foldl_vert_ge p ls _)
+
+theorem canvasHeight_ge (p : Plan) (labels : List PlacedLabel) :
+    p.height ≤ canvasHeight p labels :=
+  foldl_vert_ge p labels p.height
 
 def ruleLine (x0 y0 x1 y1 : Int) : Primitive :=
   .polyline [⟨x0, y0⟩, ⟨x1, y1⟩] 0 { style := "rule" }
@@ -321,7 +392,8 @@ def sceneOf (p : Plan) (boxes : List Box) (labels : List PlacedLabel)
         | none => []
     { role := GroupRole.node, owner := b.id, items := shapes ++ labelItems b.id labels : Group }
   { kind := "gantt", profile := p.model.profile,
-    options := { p.model.options with direction := .TB }, canvas := ⟨p.c.width, p.height⟩,
+    options := { p.model.options with direction := .TB },
+    canvas := ⟨p.c.width, canvasHeight p labels⟩,
     boxes := boxes,
     labels := labels.map (fun l => {
       id := l.spec.source.id

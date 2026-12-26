@@ -350,5 +350,7 @@ type Group struct {
 
 type Scene struct {
 	Dump
-	Groups []*Group
+	Groups         []*Group
+	Theme          string
+	ThemeVariables [][2]string
 }

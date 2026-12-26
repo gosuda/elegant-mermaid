@@ -1,12 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const IDENTICAL = 'Layout: identical · Text: identical';
+const IDENTICAL = 'Layout: identical · Text: identical · SVG: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 
 async function openPlayground(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.getByTestId('comparison')).toHaveText(IDENTICAL);
 }
 
@@ -59,8 +60,9 @@ export function emdCall(op, source, optionsJson) {
   });
 
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
 
   await expect(page.getByTestId('comparison')).toHaveText('Comparison unavailable: Rust engine failed');
   await expect(page.getByTestId('comparison')).not.toContainText('current source has errors');
@@ -80,6 +82,22 @@ export function emdCall(op, source, optionsJson) {
   await expect(rustLayoutPane.locator('pre')).toContainText('"canvas"');
 });
 
+test('expires the manual fallback share link immediately when source or theme changes', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    });
+  });
+  await page.goto('./');
+  await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByLabel('Shared link')).toBeVisible();
+
+  await page.getByLabel('Theme').selectOption('nord');
+  await expect(page.getByLabel('Shared link')).toHaveCount(0);
+});
+
 test('evicts failed explanation lookups so subsequent hovers recover', async ({ page }) => {
   let failExplain = true;
   await page.route(/elegant_mermaid_wasm\.js(?:\?.*)?$/, async (route) => {
@@ -95,8 +113,8 @@ export function emdCall(op, source, optionsJson) {
     failExplain = false;
   });
 
-  await openPlayground(page);
-  await page.getByRole('radio', { name: 'Rust' }).check();
+  await page.goto('./');
+  await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
   await setSource(page, BROKEN_SOURCE);
   await expect(page.locator('.cm-lintRange-error')).toHaveCount(1);
 
@@ -105,9 +123,6 @@ export function emdCall(op, source, optionsJson) {
   await expect(tooltip).toContainText('unreadable response');
 
   await page.mouse.move(0, 0);
-  await page.evaluate(() => {
-    // Allow future worker calls if evaluated on window; restart Rust worker without injected failure.
-  });
   await page.unroute(/elegant_mermaid_wasm\.js(?:\?.*)?$/);
   expect(failExplain).toBe(false);
 });

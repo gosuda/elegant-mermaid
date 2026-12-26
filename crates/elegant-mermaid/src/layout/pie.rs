@@ -2,9 +2,10 @@
 //!
 //! [`from_pie`] authors the model-stage input: the dump skeleton as boxes and labels, the
 //! typed config entries as options, and the legend flag and section values as region
-//! sets, because the closed [`Input`] has no chart payload. The pie is drawn from the
-//! vector scene only, so every profile gives the vector input. [`layout`] decodes that
-//! input again and runs the chart family.
+//! sets, because the closed [`Input`] has no chart payload. The requested profile is kept
+//! on [`Input`] so cell renders pair every legend entry with its share while still emitting
+//! a vector-profile scene for braille rendering. [`layout`] decodes that input again and
+//! runs the chart family.
 
 use std::collections::BTreeMap;
 
@@ -23,11 +24,11 @@ const SHOW_DATA: usize = 1;
 
 pub(crate) fn from_pie(
     model: &mp::Model,
-    _profile: Profile,
+    profile: Profile,
     mut options: DumpOptions,
 ) -> Result<Input, LayoutError> {
     options.set_kind_config(config_of(&model.config));
-    options.profile = Profile::Vector;
+    options.profile = profile;
     let payload = payload(model);
     let skeleton = chart::pie_skeleton(&payload)?;
     let boxes = skeleton
@@ -56,7 +57,7 @@ pub(crate) fn from_pie(
         .collect();
     Ok(Input {
         kind: KIND,
-        profile: Profile::Vector,
+        profile,
         direction: Direction::Tb,
         options,
         boxes,
@@ -160,7 +161,7 @@ fn decode_label(payload: &mut PiePayload, id: &str, text: &str) {
 
 pub fn layout(input: &Input) -> Result<(Scene, bool), LayoutError> {
     let mut options = input.options.clone();
-    options.profile = Profile::Vector;
+    options.profile = input.profile;
     chart::layout_pie(&payload_of(input), &options)
 }
 

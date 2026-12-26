@@ -306,6 +306,8 @@ pub struct Scene {
     canvas: Size,
     dump: Dump,
     items: Vec<Group>,
+    theme: String,
+    theme_variables: Vec<(String, String)>,
 }
 
 impl Scene {
@@ -315,12 +317,18 @@ impl Scene {
             canvas,
             dump,
             items,
+            theme: String::new(),
+            theme_variables: Vec::new(),
         }
     }
 
     /// The canvas size in profile units.
     pub fn canvas(&self) -> Size {
         self.canvas
+    }
+
+    pub(crate) fn set_canvas(&mut self, canvas: Size) {
+        self.canvas = canvas;
     }
 
     /// The layout profile, which is the profile of the dump options.
@@ -343,6 +351,10 @@ impl Scene {
         &self.dump.labels
     }
 
+    pub(crate) fn labels_mut(&mut self) -> &mut [SceneLabel] {
+        &mut self.dump.labels
+    }
+
     /// The relation section that `spec/layout-dump.md` serializes, without the draw groups.
     pub fn dump_part(&self) -> &Dump {
         &self.dump
@@ -359,6 +371,20 @@ impl Scene {
 
     pub(crate) fn items_mut(&mut self) -> &mut [Group] {
         &mut self.items
+    }
+
+    pub(crate) fn set_theme_config(&mut self, theme: &str, vars: &[(String, String)]) {
+        self.theme.clear();
+        self.theme.push_str(theme);
+        self.theme_variables = vars.to_vec();
+    }
+
+    pub(crate) fn doc_theme(&self) -> &str {
+        &self.theme
+    }
+
+    pub(crate) fn theme_variables(&self) -> &[(String, String)] {
+        &self.theme_variables
     }
 
     /// The canonical layout dump of `spec/layout-dump.md`.

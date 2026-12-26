@@ -114,6 +114,9 @@ fn built_in_theme_contrast() {
     for name in [
         "elegant-light",
         "elegant-dark",
+        "neutral-light",
+        "neutral-dark",
+        "glimmer",
         "github-light",
         "github-dark",
         "catppuccin-latte",
@@ -309,6 +312,9 @@ fn theme_specified_fallbacks() {
         ("elegant-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
         ("github-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
         ("elegant-dark", &[9][..], &[][..]),
+        ("neutral-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
+        ("neutral-dark", &[9][..], &[][..]),
+        ("glimmer", &[1, 5, 9, 11][..], &[][..]),
         ("github-dark", &[9][..], &[][..]),
         ("catppuccin-mocha", &[9][..], &[][..]),
     ] {

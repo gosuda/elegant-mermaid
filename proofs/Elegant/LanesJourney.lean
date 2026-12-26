@@ -322,7 +322,10 @@ theorem journey_people_inside_section (g : Input) (c : Constants)
       (journey_origin_preserves_containment _ _ dx dy hc)
 
 def face (p : Profile) (c : Constants) (pos : Point) (score : Int) : List Primitive :=
-  if p == .cell then [.symbolRef "ring" pos "ink-line"] else
+  if p == .cell then
+    [.text { rect := ⟨pos.x, pos.y, 1, 1⟩, role := .label, size := 14, align := .middle,
+             style := "text", lines := [[⟨toString score, false, false⟩]] }]
+  else
   let third := Int.fdiv c.radius 3
   let eye := max (Int.fdiv c.radius 6) 1
   let y := pos.y + Int.fdiv (7 * c.radius) 15

@@ -759,6 +759,81 @@ pub(crate) const STROKE_OK: &[StrokeOkRow] = &[
         ok: 1,
     },
     StrokeOkRow {
+        theme: "glimmer",
+        token: "error",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series0",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series1",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series10",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series11",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series2",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series3",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series4",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series5",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series6",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series7",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series8",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "series9",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "success",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "glimmer",
+        token: "warning",
+        ok: 1,
+    },
+    StrokeOkRow {
         theme: "neo",
         token: "error",
         ok: 0,
@@ -980,6 +1055,156 @@ pub(crate) const STROKE_OK: &[StrokeOkRow] = &[
     },
     StrokeOkRow {
         theme: "neutral",
+        token: "warning",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "error",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series0",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series1",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series10",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series11",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series2",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series3",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series4",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series5",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series6",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series7",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series8",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "series9",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "success",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-dark",
+        token: "warning",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "error",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series0",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series1",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series10",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series11",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series2",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series3",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series4",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series5",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series6",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series7",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series8",
+        ok: 0,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "series9",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
+        token: "success",
+        ok: 1,
+    },
+    StrokeOkRow {
+        theme: "neutral-light",
         token: "warning",
         ok: 1,
     },

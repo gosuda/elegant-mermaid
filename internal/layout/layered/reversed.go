@@ -24,8 +24,7 @@ func drawChain(p *Proper, e ProperEdge) bool {
 }
 
 func reversedRuns(p *Proper, x []int32, r *Routing) error {
-	right, maxLabel := reversedLaneBounds(p, x)
-	lanes := laneSequence{right: right, maxLabel: maxLabel}
+	lanes := laneSequence{right: reversedLaneRight(p, x)}
 	for i, e := range p.Original {
 		if !e.Reversed || e.Synthetic || e.SelfLoop() {
 			continue
@@ -43,17 +42,12 @@ func reversedRuns(p *Proper, x []int32, r *Routing) error {
 	return nil
 }
 
-func reversedLaneBounds(p *Proper, x []int32) (int64, int64) {
-	var right, maxLabel int64
+func reversedLaneRight(p *Proper, x []int32) int64 {
+	var right int64
 	for i, n := range p.Nodes {
 		right = max(right, int64(x[i])-int64(n.W)/2+int64(n.W)+int64(n.Extent))
 	}
-	for _, e := range p.Original {
-		if e.Reversed && e.Label != nil {
-			maxLabel = max(maxLabel, int64(e.Label.W))
-		}
-	}
-	return right, maxLabel
+	return right
 }
 
 func newReversedRun(p *Proper, r *Routing, i, lane int32) (ReversedRun, error) {

@@ -114,6 +114,8 @@ pub(super) struct Geom {
 
 pub(super) struct PiePlan<'a> {
     pub payload: &'a PiePayload,
+    pub cell: bool,
+    pub total: i64,
     pub c: Consts,
     pub slices: Vec<Slice>,
     pub g: Geom,
@@ -132,6 +134,15 @@ pub(super) fn slice_id(section: usize) -> String {
 
 fn legend_id(index: usize) -> String {
     format!("legend.{index}")
+}
+
+fn cell_share_text(value: i64, total: i64) -> String {
+    let percent = floor_div(200 * value + total, 2 * total);
+    if value > 0 && percent == 0 {
+        "<1%".to_owned()
+    } else {
+        format!("{percent}%")
+    }
 }
 
 fn sweeps_of(values: &[i64], total: i64) -> Vec<i64> {
@@ -299,7 +310,7 @@ impl Bounds {
 }
 
 impl<'a> PiePlan<'a> {
-    pub(super) fn new(payload: &'a PiePayload) -> Result<PiePlan<'a>, LayoutError> {
+    pub(super) fn new(payload: &'a PiePayload, cell: bool) -> Result<PiePlan<'a>, LayoutError> {
         let c = load_consts()?;
         let values: Vec<i64> = payload.sections.iter().map(|s| s.value).collect();
         let total: i64 = values.iter().sum();
@@ -317,6 +328,8 @@ impl<'a> PiePlan<'a> {
         let slices = slices_of(&values, total);
         let mut plan = PiePlan {
             payload,
+            cell,
+            total,
             c,
             slices,
             g: geometry(&c, donut, text_position),
@@ -334,11 +347,15 @@ impl<'a> PiePlan<'a> {
 
     fn legend_text(&self, section: usize) -> String {
         let s = &self.payload.sections[section];
-        if self.payload.show_data {
+        let mut text = if self.payload.show_data {
             format!("{} [{}]", s.label, super::scale::format_number(s.value))
         } else {
             s.label.clone()
+        };
+        if self.cell && self.total > 0 {
+            text.push_str(&format!(" ({})", cell_share_text(s.value, self.total)));
         }
+        text
     }
 
     fn label_specs(&self) -> Vec<Label> {
@@ -352,18 +369,20 @@ impl<'a> PiePlan<'a> {
                 index: 0,
             });
         }
-        for (i, s) in self.slices.iter().enumerate() {
-            if s.percent == 0 {
-                continue;
+        if !self.cell {
+            for (i, s) in self.slices.iter().enumerate() {
+                if s.percent == 0 {
+                    continue;
+                }
+                let id = slice_id(s.section);
+                out.push(Label {
+                    id: format!("{id}.pct"),
+                    owner: id,
+                    text: format!("{}%", s.percent),
+                    kind: LabelKind::Percent,
+                    index: i,
+                });
             }
-            let id = slice_id(s.section);
-            out.push(Label {
-                id: format!("{id}.pct"),
-                owner: id,
-                text: format!("{}%", s.percent),
-                kind: LabelKind::Percent,
-                index: i,
-            });
         }
         for i in 0..self.payload.sections.len() {
             out.push(Label {
@@ -465,6 +484,9 @@ impl<'a> PiePlan<'a> {
     }
 
     fn move_crowded_percents(&mut self) -> Result<(), LayoutError> {
+        if self.cell {
+            return Ok(());
+        }
         let moved = self.crowded_percents();
         if moved.is_empty() {
             return Ok(());
@@ -606,7 +628,7 @@ pub(crate) fn layout_pie(
     payload: &PiePayload,
     options: &DumpOptions,
 ) -> Result<(Scene, bool), LayoutError> {
-    let mut plan = PiePlan::new(payload)?;
+    let mut plan = PiePlan::new(payload, options.profile == Profile::Cell)?;
     plan.measure_all()?;
     plan.move_crowded_percents()?;
     plan.place()?;
@@ -621,7 +643,7 @@ pub(crate) fn layout_pie(
 }
 
 pub(crate) fn pie_skeleton(payload: &PiePayload) -> Result<Skeleton, LayoutError> {
-    let plan = PiePlan::new(payload)?;
+    let plan = PiePlan::new(payload, false)?;
     Ok(Skeleton {
         boxes: plan.dump_boxes()?,
         labels: plan.dump_labels()?,
