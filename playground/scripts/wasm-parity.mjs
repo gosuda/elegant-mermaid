@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -42,6 +42,78 @@ CONFIG_FIXTURES.push({
   ops: OPS,
   accepted: true,
 });
+
+const LINT_POLICY = {
+  severity: { 'flowchart/prefer-flowchart': 'error' },
+};
+
+const CONTRACT_FIXTURES = [
+  {
+    file: 'contract/dark-svg-background',
+    text: 'flowchart LR\nA[Start] --> B[Done]\n',
+    accepted: true,
+    ops: [
+      {
+        name: 'render_svg',
+        optionsJson: JSON.stringify({ theme: 'elegant-dark', background: '#101418' }),
+        args: ['render', '-e', 'svg', '-t', 'elegant-dark', '-b', '#101418'],
+      },
+    ],
+  },
+  {
+    file: 'contract/lint-policy-error',
+    text: 'graph LR\nA --> B\n',
+    accepted: false,
+    ops: [
+      {
+        name: 'lint',
+        optionsJson: JSON.stringify({ lint: LINT_POLICY }),
+        emdJson: JSON.stringify({ lint: LINT_POLICY }),
+        args: ['lint', '--output-format', 'json', '-'],
+      },
+    ],
+  },
+  {
+    file: 'contract/fix-safe-once',
+    text: 'graph LR\nA --> B\n',
+    accepted: true,
+    expectedApplied: 1,
+    expectedOutput: 'flowchart LR\nA --> B\n',
+    ops: [
+      {
+        name: 'fix',
+        optionsJson: '{}',
+        args: ['lint', '--fix', '-'],
+      },
+    ],
+  },
+  {
+    file: 'contract/fix-noop-second',
+    text: 'flowchart LR\nA --> B\n',
+    accepted: true,
+    expectedApplied: 0,
+    expectedOutput: 'flowchart LR\nA --> B\n',
+    ops: [
+      {
+        name: 'fix',
+        optionsJson: '{}',
+        args: ['lint', '--fix', '-'],
+      },
+    ],
+  },
+  {
+    file: 'contract/known-rejection',
+    text: 'flowchart LR\nA -->\n',
+    accepted: false,
+    ops: [...OPS, { name: 'render_svg', args: ['render', '-e', 'svg', '-t', 'elegant-light'] }],
+  },
+  {
+    file: 'contract/version',
+    text: '',
+    accepted: true,
+    ops: [{ name: 'version', args: ['--version'] }],
+  },
+];
 
 const PAIRS = [
   ['go-wasm', 'emd-go'],
@@ -85,9 +157,9 @@ export function corpusFiles(repositoryRoot = root) {
 }
 
 function sleep(ms) {
-  const { promise, resolve } = Promise.withResolvers();
-  setTimeout(resolve, ms);
-  return promise;
+  return new Promise((resolvePromise) => {
+    setTimeout(resolvePromise, ms);
+  });
 }
 
 async function loadGo() {
@@ -117,49 +189,141 @@ async function loadRust() {
   return (op, source, optionsJson) => module.emdCall(op, source, optionsJson);
 }
 
-function runWasm(call, op, source) {
+export function runWasm(call, op, source, optionsJson = '{}') {
   try {
-    const response = JSON.parse(call(op, source, '{}'));
-    if (typeof response.ok !== 'boolean' || typeof response.output !== 'string') {
-      return { error: 'response lacks ok or output' };
+    const response = JSON.parse(call(op, source, optionsJson));
+    if (
+      typeof response.ok !== 'boolean' ||
+      typeof response.output !== 'string' ||
+      !Array.isArray(response.diagnostics) ||
+      !Number.isInteger(response.applied) ||
+      response.applied < 0
+    ) {
+      return { error: 'response lacks valid ok, output, diagnostics, or applied' };
     }
-    return { ok: response.ok, output: Buffer.from(response.output, 'utf8') };
+    if (op !== 'fix' && response.applied !== 0) {
+      return { error: `non-fix op ${op} returned applied=${response.applied}` };
+    }
+    return {
+      ok: response.ok,
+      output: Buffer.from(response.output, 'utf8'),
+      diagnostics: response.diagnostics,
+      applied: response.applied,
+    };
   } catch (error) {
     return { error: String(error) };
   }
 }
 
-function runNative(binary, args, input, cwd) {
-  const result = spawnSync(binary, args, { input, cwd, maxBuffer: 1 << 28 });
-  if (result.error) {
-    return { error: String(result.error) };
+export function runNative(binary, args, input, cwd, emdJson = undefined) {
+  const configPath = join(cwd, 'emd.json');
+  if (emdJson !== undefined) {
+    writeFileSync(configPath, emdJson, 'utf8');
   }
-  return { ok: result.status === 0, output: result.stdout };
+  try {
+    const result = spawnSync(binary, args, { input, cwd, maxBuffer: 1 << 28 });
+    if (result.error) {
+      return { error: String(result.error) };
+    }
+    if (result.signal !== null || typeof result.status !== 'number') {
+      return { error: `terminated by signal ${result.signal ?? 'unknown'}` };
+    }
+    if (result.status !== 0 && result.status !== 1) {
+      return { error: `unexpected native exit status ${result.status}: ${result.stderr.toString('utf8').trim()}` };
+    }
+    return { ok: result.status === 0, output: result.stdout };
+  } finally {
+    if (emdJson !== undefined) {
+      try {
+        unlinkSync(configPath);
+      } catch {}
+    }
+  }
 }
 
-function samePair(a, b) {
-  if (a.error !== undefined || b.error !== undefined) {
-    return false;
+export function diagnosticSummary(diagnostics) {
+  if (!Array.isArray(diagnostics)) {
+    return null;
   }
-  return a.ok === b.ok && a.output.equals(b.output);
+  const out = [];
+  for (const d of diagnostics) {
+    if (
+      typeof d !== 'object' ||
+      d === null ||
+      typeof d.code !== 'string' ||
+      typeof d.severity !== 'string' ||
+      typeof d.span !== 'object' ||
+      d.span === null ||
+      !Number.isInteger(d.span.start) ||
+      !Number.isInteger(d.span.end)
+    ) {
+      return null;
+    }
+    out.push({ code: d.code, severity: d.severity, start: d.span.start, end: d.span.end });
+  }
+  return out;
 }
 
-function describeResult(result) {
-  if (result.error !== undefined) {
-    return `error: ${result.error}`;
+export function parseNativeDiagnosticsJson(buffer) {
+  const parsed = JSON.parse(buffer.toString('utf8'));
+  const files = parsed?.files;
+  if (!Array.isArray(files) || files.length === 0) {
+    return [];
   }
-  const text = result.output.toString('utf8');
-  return `ok=${result.ok} ${result.output.length} bytes ${JSON.stringify(text.slice(0, 80))}`;
+  const summary = diagnosticSummary(files[0].diagnostics);
+  if (summary === null) {
+    throw new Error('malformed native diagnostics JSON');
+  }
+  return summary;
 }
 
-function fixtureErrors(fixture, operation, results) {
+export function compareObservableContracts({ fixture, op, results, nativeDiagnostics }) {
   const errors = [];
+  const goWasm = results['go-wasm'];
+  const rustWasm = results['rust-wasm'];
+
+  if (goWasm.error === undefined && rustWasm.error === undefined) {
+    if (goWasm.applied !== rustWasm.applied) {
+      errors.push(`wasm applied mismatch: go-wasm=${goWasm.applied} vs rust-wasm=${rustWasm.applied}`);
+    }
+    if (fixture.expectedApplied !== undefined && goWasm.applied !== fixture.expectedApplied) {
+      errors.push(`expected applied=${fixture.expectedApplied}, got go-wasm=${goWasm.applied}`);
+    }
+    const goDiag = diagnosticSummary(goWasm.diagnostics);
+    const rustDiag = diagnosticSummary(rustWasm.diagnostics);
+    if (goDiag === null) {
+      errors.push('go-wasm returned malformed diagnostics');
+    } else if (rustDiag === null) {
+      errors.push('rust-wasm returned malformed diagnostics');
+    } else if (JSON.stringify(goDiag) !== JSON.stringify(rustDiag)) {
+      errors.push(`wasm diagnostics mismatch: ${JSON.stringify(goDiag)} vs ${JSON.stringify(rustDiag)}`);
+    } else if (nativeDiagnostics !== undefined && JSON.stringify(goDiag) !== JSON.stringify(nativeDiagnostics)) {
+      errors.push(
+        `wasm vs native diagnostics mismatch: wasm=${JSON.stringify(goDiag)} native=${JSON.stringify(nativeDiagnostics)}`,
+      );
+    }
+  }
+
   for (const [engine, result] of Object.entries(results)) {
-    if (fixture.accepted && (result.error !== undefined || !result.ok)) {
-      errors.push(`${engine}: expected accepted configured diagram`);
+    if (result.error !== undefined) {
+      errors.push(`${engine}: ${result.error}`);
       continue;
     }
-    if (fixture.warnings !== undefined && operation === 'check') {
+    if (fixture.accepted === true && !result.ok) {
+      errors.push(`${engine}: expected accepted result (ok=true)`);
+      continue;
+    }
+    if (fixture.accepted === false && result.ok) {
+      errors.push(`${engine}: expected rejected result (ok=false)`);
+      continue;
+    }
+    if (fixture.expectedOutput !== undefined && result.output.toString('utf8') !== fixture.expectedOutput) {
+      errors.push(`${engine}: unexpected output ${JSON.stringify(result.output.toString('utf8'))}`);
+    }
+    if (op === 'version' && result.output.toString('utf8').trim() === '') {
+      errors.push(`${engine}: empty version output`);
+    }
+    if (fixture.warnings !== undefined && op === 'check') {
       try {
         const diagnostics = JSON.parse(result.output.toString('utf8')).files[0].diagnostics;
         const warnings = diagnostics.filter((diagnostic) => diagnostic.code === 'config/unknown-key');
@@ -175,7 +339,7 @@ function fixtureErrors(fixture, operation, results) {
         errors.push(`${engine}: invalid configured check report: ${String(error)}`);
       }
     }
-    if (fixture.font !== undefined && operation === 'layout') {
+    if (fixture.font !== undefined && op === 'layout') {
       try {
         if (JSON.parse(result.output.toString('utf8')).options?.fontFamily !== fixture.font) {
           errors.push(`${engine}: configured font is absent from the layout`);
@@ -186,6 +350,56 @@ function fixtureErrors(fixture, operation, results) {
     }
   }
   return errors;
+}
+
+export function samePair(a, b) {
+  if (a.error !== undefined || b.error !== undefined) {
+    return false;
+  }
+  return a.ok === b.ok && a.output.equals(b.output);
+}
+
+function describeResult(result) {
+  if (result.error !== undefined) {
+    return `error: ${result.error}`;
+  }
+  const text = result.output.toString('utf8');
+  return `ok=${result.ok} ${result.output.length} bytes ${JSON.stringify(text.slice(0, 80))}`;
+}
+
+function expectedNativeDiagnostics(opSpec, inputBuffer, results, scratch) {
+  if (opSpec.name === 'explain' || opSpec.name === 'version') {
+    return [];
+  }
+  if (opSpec.name === 'check' || opSpec.name === 'lint') {
+    const nativeOut = results['emd-go'];
+    if (nativeOut.error !== undefined) {
+      return undefined;
+    }
+    return parseNativeDiagnosticsJson(nativeOut.output);
+  }
+  if (opSpec.name === 'fix') {
+    const fixed = results['emd-go'];
+    if (fixed.error !== undefined) {
+      return undefined;
+    }
+    const postLint = runNative(
+      binaries['emd-go'],
+      ['lint', '--output-format', 'json', '-'],
+      fixed.output,
+      scratch,
+      opSpec.emdJson,
+    );
+    if (postLint.error !== undefined) {
+      return undefined;
+    }
+    return parseNativeDiagnosticsJson(postLint.output);
+  }
+  const checkRes = runNative(binaries['emd-go'], ['check', '--output-format', 'json', '-'], inputBuffer, scratch);
+  if (checkRes.error !== undefined) {
+    return undefined;
+  }
+  return parseNativeDiagnosticsJson(checkRes.output);
 }
 
 async function main() {
@@ -215,6 +429,7 @@ async function main() {
   const fixtures = [
     ...files.map((file) => ({ file, text: new TextDecoder().decode(readFileSync(join(root, file))), ops: OPS })),
     ...CONFIG_FIXTURES,
+    ...CONTRACT_FIXTURES,
     {
       file: 'explain/duplicate-ids',
       text: 'flowchart/duplicate-ids',
@@ -229,15 +444,23 @@ async function main() {
     for (const fixture of fixtures) {
       const { file, text } = fixture;
       const input = Buffer.from(text, 'utf8');
-      for (const { name, args } of fixture.ops) {
+      for (const opSpec of fixture.ops) {
+        const { name, args, optionsJson = '{}', emdJson } = opSpec;
         const results = {
-          'go-wasm': runWasm(goCall, name, text),
-          'rust-wasm': runWasm(rustCall, name, text),
-          'emd-go': runNative(binaries['emd-go'], args, input, scratch),
-          'emd-rs': runNative(binaries['emd-rs'], args, input, scratch),
+          'go-wasm': runWasm(goCall, name, text, optionsJson),
+          'rust-wasm': runWasm(rustCall, name, text, optionsJson),
+          'emd-go': runNative(binaries['emd-go'], args, input, scratch, emdJson),
+          'emd-rs': runNative(binaries['emd-rs'], args, input, scratch, emdJson),
         };
+        let nativeDiagnostics;
+        try {
+          nativeDiagnostics = expectedNativeDiagnostics(opSpec, input, results, scratch);
+        } catch (error) {
+          nativeDiagnostics = undefined;
+          results['emd-go'] = { error: `native diagnostics parse failed: ${String(error)}` };
+        }
         const broken = PAIRS.filter(([a, b]) => !samePair(results[a], results[b]));
-        const errors = fixtureErrors(fixture, name, results);
+        const errors = compareObservableContracts({ fixture, op: name, results, nativeDiagnostics });
         if (broken.length === 0 && errors.length === 0) {
           continue;
         }
