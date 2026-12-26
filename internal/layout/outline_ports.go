@@ -290,12 +290,90 @@ func stadiumVerticalContact(b geom.Rect, p, adjacent geom.Point, r, cy int64) (g
 	return geom.Point{X: p.X, Y: y}, true, err
 }
 
-func (o portOutline) stadiumContact(p, adjacent geom.Point) (geom.Point, error) {
-	b := o.box
-	r := int64(min(b.W, b.H) / 2)
-	if r <= 0 {
-		return p, nil
+func verticalStadiumCapCenter(y, topCY, bottomCY int64) (int64, bool) {
+	if y < topCY {
+		return topCY, true
 	}
+	if y > bottomCY {
+		return bottomCY, true
+	}
+	return 0, false
+}
+
+func verticalStadiumHorizontalX(b geom.Rect, p, adjacent geom.Point, cx, reach int64) (int64, bool) {
+	switch {
+	case p.X == b.X && adjacent.X < p.X:
+		return cx - reach, true
+	case int64(p.X) == int64(b.X)+int64(b.W) && adjacent.X > p.X:
+		return cx + reach, true
+	default:
+		return 0, false
+	}
+}
+
+func verticalStadiumHorizontalContact(b geom.Rect, p, adjacent geom.Point, r, cx, topCY, bottomCY int64) (geom.Point, bool, error) {
+	if p.Y != adjacent.Y || p.X == adjacent.X {
+		return p, false, nil
+	}
+	cy, capped := verticalStadiumCapCenter(int64(p.Y), topCY, bottomCY)
+	if !capped {
+		return p, false, nil
+	}
+	k := abs64(int64(p.Y) - cy)
+	if k > r {
+		return p, false, nil
+	}
+	reach, err := geom.Isqrt(r*r - k*k)
+	if err != nil {
+		return geom.Point{}, false, err
+	}
+	x64, ok := verticalStadiumHorizontalX(b, p, adjacent, cx, reach)
+	if !ok {
+		return p, false, nil
+	}
+	x, err := stateCoordinate(x64)
+	return geom.Point{X: x, Y: p.Y}, true, err
+}
+
+func verticalStadiumVerticalContact(b geom.Rect, p, adjacent geom.Point, r, cx, topCY, bottomCY int64) (geom.Point, bool, error) {
+	if p.X != adjacent.X || p.Y == adjacent.Y {
+		return p, false, nil
+	}
+	k := abs64(int64(p.X) - cx)
+	if k > r {
+		return p, false, nil
+	}
+	reach, err := geom.Isqrt(r*r - k*k)
+	if err != nil {
+		return geom.Point{}, false, err
+	}
+	var y64 int64
+	switch {
+	case p.Y == b.Y && adjacent.Y < p.Y:
+		y64 = topCY - reach
+	case int64(p.Y) == int64(b.Y)+int64(b.H) && adjacent.Y > p.Y:
+		y64 = bottomCY + reach
+	default:
+		return p, false, nil
+	}
+	y, err := stateCoordinate(y64)
+	return geom.Point{X: p.X, Y: y}, true, err
+}
+
+func verticalStadiumContact(b geom.Rect, p, adjacent geom.Point, r int64) (geom.Point, error) {
+	cx := int64(b.X) + int64(b.W/2)
+	topCY := int64(b.Y) + r
+	bottomCY := int64(b.Y) + int64(b.H) - r
+	if contact, ok, err := verticalStadiumHorizontalContact(b, p, adjacent, r, cx, topCY, bottomCY); ok || err != nil {
+		return contact, err
+	}
+	if contact, ok, err := verticalStadiumVerticalContact(b, p, adjacent, r, cx, topCY, bottomCY); ok || err != nil {
+		return contact, err
+	}
+	return p, nil
+}
+
+func horizontalStadiumContact(b geom.Rect, p, adjacent geom.Point, r int64) (geom.Point, error) {
 	cy := int64(b.Y) + int64(b.H/2)
 	if contact, ok, err := stadiumHorizontalContact(b, p, adjacent, r, cy); ok || err != nil {
 		return contact, err
@@ -304,6 +382,18 @@ func (o portOutline) stadiumContact(p, adjacent geom.Point) (geom.Point, error) 
 		return contact, err
 	}
 	return p, nil
+}
+
+func (o portOutline) stadiumContact(p, adjacent geom.Point) (geom.Point, error) {
+	b := o.box
+	r := int64(min(b.W, b.H) / 2)
+	if r <= 0 {
+		return p, nil
+	}
+	if b.H > b.W {
+		return verticalStadiumContact(b, p, adjacent, r)
+	}
+	return horizontalStadiumContact(b, p, adjacent, r)
 }
 
 func (o portOutline) hexagonContact(p, adjacent geom.Point) (geom.Point, error) {

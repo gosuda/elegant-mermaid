@@ -276,13 +276,17 @@ func classMultBoxOK(s *scene.Scene, x, y, w, h int64) bool {
 	return true
 }
 
+func classMultLabelCollision(l scene.Label, x, y, w, h, pad int64) bool {
+	lx, ly, lw, lh := int64(l.Rect.X), int64(l.Rect.Y), int64(l.Rect.W), int64(l.Rect.H)
+	return x+w+pad > lx && lx+lw+pad > x && y+h > ly && ly+lh > y
+}
+
 func classMultLabelOK(s *scene.Scene, x, y, w, h, pad int64) bool {
 	for _, l := range s.Labels {
 		if l.Rect.W <= 0 || l.Rect.H <= 0 {
 			continue
 		}
-		lx, ly, lw, lh := int64(l.Rect.X), int64(l.Rect.Y), int64(l.Rect.W), int64(l.Rect.H)
-		if x+w+pad > lx && lx+lw+pad > x && y+h > ly && ly+lh > y {
+		if classMultLabelCollision(l, x, y, w, h, pad) {
 			return false
 		}
 	}
@@ -317,6 +321,40 @@ func classMultWireOK(profile scene.Profile, routes []scene.Route, x, y, w, h int
 	return true
 }
 
+func classMultGutterNextY(labels []scene.Label, fx, fy, tw, th, pad int64) int64 {
+	next := int64(-1)
+	for _, l := range labels {
+		if l.Rect.W <= 0 || l.Rect.H <= 0 || !classMultLabelCollision(l, fx, fy, tw, th, pad) {
+			continue
+		}
+		bottom := int64(l.Rect.Y) + int64(l.Rect.H)
+		if bottom > fy && bottom > next {
+			next = bottom
+		}
+	}
+	return next
+}
+
+func classMultGutterRect(s *scene.Scene, tip geom.Point, tw, th, pad int64) (geom.Rect, error) {
+	maxRight := int64(s.Canvas.W)
+	for _, b := range s.Boxes {
+		maxRight = max(maxRight, int64(b.Rect.X)+int64(b.Rect.W))
+	}
+	fx := maxRight + pad
+	fy := max(int64(0), int64(tip.Y))
+	for range int64(len(s.Labels) + 1) {
+		if classMultHardOK(s, fx, fy, tw, th, pad) {
+			return geom.Rect{X: int32(fx), Y: int32(fy), W: int32(tw), H: int32(th)}, nil
+		}
+		next := classMultGutterNextY(s.Labels, fx, fy, tw, th, pad)
+		if next < 0 {
+			break
+		}
+		fy = next
+	}
+	return geom.Rect{}, geom.ErrOverflow
+}
+
 func chooseClassMultRect(profile scene.Profile, s *scene.Scene, tip, adj geom.Point, marker string, tw, th, pad int64) (geom.Rect, error) {
 	cands := classMultCandidates(profile, tip, adj, marker, tw, th)
 	for _, c := range cands {
@@ -329,17 +367,5 @@ func chooseClassMultRect(profile scene.Profile, s *scene.Scene, tip, adj geom.Po
 			return geom.Rect{X: int32(c[0]), Y: int32(c[1]), W: int32(tw), H: int32(th)}, nil
 		}
 	}
-	maxRight := int64(s.Canvas.W)
-	for _, b := range s.Boxes {
-		maxRight = max(maxRight, int64(b.Rect.X)+int64(b.Rect.W))
-	}
-	fx := maxRight + pad
-	fyBase := max(int64(0), int64(tip.Y))
-	for k := range int64(len(s.Labels) + 1) {
-		fy := fyBase + k*(th+pad)
-		if classMultHardOK(s, fx, fy, tw, th, pad) {
-			return geom.Rect{X: int32(fx), Y: int32(fy), W: int32(tw), H: int32(th)}, nil
-		}
-	}
-	return geom.Rect{}, geom.ErrOverflow
+	return classMultGutterRect(s, tip, tw, th, pad)
 }

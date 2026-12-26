@@ -128,3 +128,17 @@ func TestClassMultiplicityZeroCountControl(t *testing.T) {
 	require.Len(t, sCtrl.Labels, 1)
 	require.Equal(t, "e0.label", sCtrl.Labels[0].ID)
 }
+
+func TestClassMultiplicityGutterSkipsTallLabels(t *testing.T) {
+	s := &scene.Scene{Dump: scene.Dump{
+		Canvas: geom.Size{W: 20, H: 40},
+		Labels: []scene.Label{{
+			ID: "tall", Owner: "e0", Text: "tall",
+			Rect: geom.Rect{X: 21, Y: 10, W: 10, H: 8},
+		}},
+	}}
+	chosen, err := chooseClassMultRect(scene.ProfileCell, s,
+		geom.Point{X: 0, Y: 10}, geom.Point{X: -1, Y: 10}, "", 2, 1, 1)
+	require.NoError(t, err)
+	require.Equal(t, geom.Rect{X: 21, Y: 18, W: 2, H: 1}, chosen)
+}
