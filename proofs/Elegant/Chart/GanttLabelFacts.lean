@@ -36,15 +36,18 @@ private theorem labelFacts_mapM_mem {α β : Type} (f : α → Except LayoutErro
 theorem gantt_scene_boxes_origin (m : Model) (result : Layered.FamilyResult)
     (h : Kinds.Gantt.layout m = .ok result) :
     ∃ p : Plan, prepare m = .ok p ∧
-      result.scene.canvas = ⟨p.c.width, p.height⟩ ∧
+      result.scene.canvas.w = p.c.width ∧
+      p.height ≤ result.scene.canvas.h ∧
       ∀ box ∈ result.scene.layoutDump.boxes, ∃ b ∈ m.boxes,
         p.boxRect b = .ok box.rect ∧ box.id = b.id ∧ box.parent = b.parent ∧
         box.exclusive = b.exclusive ∧ box.role = b.role.id := by
   rcases Kinds.Gantt.successful_scene m result h with
     ⟨p, boxes, labels, excluded, hp, hb, _, _, hs, _, _⟩
-  refine ⟨p, hp, ?_, ?_⟩
+  refine ⟨p, hp, ?_, ?_, ?_⟩
   · rw [hs]
     rfl
+  · rw [hs]
+    exact canvasHeight_ge p labels
   · have hbox : result.scene.layoutDump.boxes = boxes := by rw [hs]; rfl
     rw [hbox]
     intro box hmem
@@ -56,14 +59,14 @@ theorem gantt_scene_boxes_origin (m : Model) (result : Layered.FamilyResult)
 
 theorem gantt_c1 (m : Model) (result : Layered.FamilyResult)
     (h : Kinds.Gantt.layout m = .ok result) : Validator.C1 result.scene.layoutDump := by
-  obtain ⟨p, hp, hcanvas, horigin⟩ := gantt_scene_boxes_origin m result h
+  obtain ⟨p, hp, hcw, hch, horigin⟩ := gantt_scene_boxes_origin m result h
   obtain ⟨c, hload, hpc, _⟩ := prepare_decompose m p hp
   have hc := Kinds.Gantt.successful_constants m result h
   rw [hload] at hc
   rw [← hpc] at hc
   have hplot : (Validator.canvasRect result.scene.layoutDump).Contained p.plot := by
-    simp only [Validator.canvasRect, Scene.layoutDump, hcanvas, Plan.plot,
-      Plan.height, Plan.axisY, Rect.Contained]
+    simp only [Validator.canvasRect, Scene.layoutDump, hcw, Plan.plot,
+      Plan.height, Plan.axisY, Rect.Contained] at *
     omega
   intro box hb
   obtain ⟨b, hbm, hr, _⟩ := horigin box hb
@@ -71,7 +74,7 @@ theorem gantt_c1 (m : Model) (result : Layered.FamilyResult)
 
 theorem gantt_c3 (m : Model) (result : Layered.FamilyResult)
     (h : Kinds.Gantt.layout m = .ok result) : Validator.C3 result.scene.layoutDump := by
-  obtain ⟨p, hp, _, horigin⟩ := gantt_scene_boxes_origin m result h
+  obtain ⟨p, hp, _, _, horigin⟩ := gantt_scene_boxes_origin m result h
   intro box hb hnon parent hlookup
   obtain ⟨b, hbm, hr, _, hpar, _⟩ := horigin box hb
   have hparent := Kinds.Gantt.successful_box_parent m result h b hbm
@@ -98,7 +101,7 @@ theorem gantt_c3 (m : Model) (result : Layered.FamilyResult)
 theorem gantt_c7 (m : Model) (result : Layered.FamilyResult)
     (h : Kinds.Gantt.layout m = .ok result) :
     Validator.C7 result.scene.layoutDump := by
-  obtain ⟨_, _, _, horigin⟩ := gantt_scene_boxes_origin m result h
+  obtain ⟨_, _, _, _, horigin⟩ := gantt_scene_boxes_origin m result h
   intro l _ b hb hex
   obtain ⟨a, ha, _, _, _, he, _⟩ := horigin b hb
   have hfalse := (Kinds.Gantt.successful_supported_box m result h a ha).2
@@ -107,7 +110,7 @@ theorem gantt_c7 (m : Model) (result : Layered.FamilyResult)
 theorem gantt_c8 (m : Model) (result : Layered.FamilyResult)
     (h : Kinds.Gantt.layout m = .ok result) :
     Validator.C8 result.scene.layoutDump := by
-  obtain ⟨_, _, _, horigin⟩ := gantt_scene_boxes_origin m result h
+  obtain ⟨_, _, _, _, horigin⟩ := gantt_scene_boxes_origin m result h
   have hrole : ∀ g ∈ result.scene.layoutDump.boxes, g.role ≠ "group" := by
     intro g hg hgr
     obtain ⟨a, ha, _, _, _, _, hr⟩ := horigin g hg
