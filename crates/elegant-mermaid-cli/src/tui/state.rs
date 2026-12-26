@@ -641,8 +641,7 @@ impl ViewState {
         }
         let Some(kind) = &self.kind else {
             return String::from("-");
-        }
-;
+        };
         match self.block {
             Some((index, count)) => format!("{kind} {index}/{count}"),
             None => kind.clone(),
