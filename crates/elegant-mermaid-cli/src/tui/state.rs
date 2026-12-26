@@ -1,4 +1,6 @@
 use crate::termgfx::Mode;
+use crate::tui::frame::{KEYS_CONTENT, NO_DIAGNOSTICS, scalar_len};
+use std::path::Path;
 
 pub const DEFAULT_THEME: &str = "elegant-light";
 pub const BUILTIN_THEMES: [&str; 12] = [
@@ -183,11 +185,16 @@ pub struct ViewState {
     pub errors: u32,
     pub warnings: u32,
     pub empty: bool,
+    pub missing_blocks: bool,
     pub displayed: u64,
     pub frame_rev: u64,
     pub panel: Panel,
     pub auto_panel: bool,
     pub diagnostics: Vec<String>,
+    pub diag_index: usize,
+    pub diag_scroll: usize,
+    pub keys_index: usize,
+    pub keys_scroll: usize,
     pub watch_lost: bool,
     pub text: Vec<String>,
     pub colored_text: std::sync::Arc<[String]>,
@@ -219,6 +226,7 @@ pub struct RevisionResult {
     pub errors: u32,
     pub warnings: u32,
     pub empty: bool,
+    pub missing_blocks: bool,
     pub diagnostics: Vec<String>,
     pub frame: Option<FrameData>,
     pub error_codes: Vec<String>,
@@ -233,6 +241,7 @@ impl RevisionResult {
             errors: 0,
             warnings: 0,
             empty: false,
+            missing_blocks: false,
             diagnostics: Vec::new(),
             frame: None,
             error_codes: Vec::new(),
@@ -266,6 +275,25 @@ impl ViewState {
             cell_h: DEFAULT_CELL_H,
             ..Self::default()
         }
+    }
+
+    pub fn set_source_blocks(&mut self, source: &[u8]) {
+        if !crate::check::markdown_host(Path::new(&self.path)) {
+            self.block = None;
+            return;
+        }
+        let (repaired, _) = elegant_mermaid::source::repair_utf8(source);
+        let count = elegant_mermaid::markdown::blocks(repaired.as_bytes()).len();
+        let Ok(count) = u32::try_from(count) else {
+            self.block = None;
+            return;
+        };
+        if count == 0 {
+            self.block = None;
+            return;
+        }
+        let current = self.block.map_or(1, |(index, _)| index.max(1)).min(count);
+        self.block = Some((current, count));
     }
 
     pub fn viewport_rows(&self) -> usize {
@@ -304,6 +332,78 @@ impl ViewState {
         scaled_size(self.src_h, self.zoom)
     }
 
+    pub fn clamp_panel_state(&mut self) {
+        let inner = self.width.saturating_sub(4).max(1);
+        if self.diagnostics.is_empty() {
+            self.diag_index = 0;
+            self.diag_scroll = 0;
+        } else {
+            if self.diag_index >= self.diagnostics.len() {
+                self.diag_index = self.diagnostics.len() - 1;
+                self.diag_scroll = 0;
+            }
+            let max_scroll = scalar_len(&self.diagnostics[self.diag_index]).saturating_sub(inner);
+            self.diag_scroll = self.diag_scroll.min(max_scroll);
+        }
+        self.keys_index = self.keys_index.min(KEYS_CONTENT.len() - 1);
+        let max_keys_scroll = scalar_len(KEYS_CONTENT[self.keys_index]).saturating_sub(inner);
+        self.keys_scroll = self.keys_scroll.min(max_keys_scroll);
+    }
+
+    fn pan_panel(mut self, dir: PanDir) -> Self {
+        let inner = self.width.saturating_sub(4).max(1);
+        let step = (inner / 2).max(1);
+        match self.panel {
+            Panel::Diagnostics => {
+                let count = self.diagnostics.len().max(1);
+                self.diag_index = self.diag_index.min(count - 1);
+                let line_len = self
+                    .diagnostics
+                    .get(self.diag_index)
+                    .map_or_else(|| scalar_len(NO_DIAGNOSTICS), |s| scalar_len(s));
+                let max_scroll = line_len.saturating_sub(inner);
+                match dir {
+                    PanDir::Up => {
+                        if self.diag_index > 0 {
+                            self.diag_index -= 1;
+                            self.diag_scroll = 0;
+                        }
+                    }
+                    PanDir::Down => {
+                        if self.diag_index + 1 < count {
+                            self.diag_index += 1;
+                            self.diag_scroll = 0;
+                        }
+                    }
+                    PanDir::Left => self.diag_scroll = self.diag_scroll.saturating_sub(step),
+                    PanDir::Right => self.diag_scroll = (self.diag_scroll + step).min(max_scroll),
+                }
+            }
+            Panel::Keys => {
+                self.keys_index = self.keys_index.min(KEYS_CONTENT.len() - 1);
+                let max_scroll = scalar_len(KEYS_CONTENT[self.keys_index]).saturating_sub(inner);
+                match dir {
+                    PanDir::Up => {
+                        if self.keys_index > 0 {
+                            self.keys_index -= 1;
+                            self.keys_scroll = 0;
+                        }
+                    }
+                    PanDir::Down => {
+                        if self.keys_index + 1 < KEYS_CONTENT.len() {
+                            self.keys_index += 1;
+                            self.keys_scroll = 0;
+                        }
+                    }
+                    PanDir::Left => self.keys_scroll = self.keys_scroll.saturating_sub(step),
+                    PanDir::Right => self.keys_scroll = (self.keys_scroll + step).min(max_scroll),
+                }
+            }
+            Panel::None => {}
+        }
+        self
+    }
+
     pub fn fit_to_screen(mut self) -> Self {
         self.fit = true;
         self.zoom = fit_zoom(
@@ -336,6 +436,9 @@ impl ViewState {
     }
 
     pub fn pan(mut self, dir: PanDir) -> Self {
+        if self.panel != Panel::None {
+            return self.pan_panel(dir);
+        }
         if self.mode.is_pixel() {
             let dx = self.cell_width();
             let dy = self.cell_height();
@@ -361,6 +464,7 @@ impl ViewState {
         let max_y = max_offset(self.scaled_height(), self.viewport_pixel_height());
         self.offset_x = self.offset_x.min(max_x);
         self.offset_y = self.offset_y.min(max_y);
+        self.clamp_panel_state();
         self
     }
 
@@ -369,10 +473,24 @@ impl ViewState {
         let max_y = self.content_h.saturating_sub(self.viewport_rows());
         self.offset_x = self.offset_x.min(max_x);
         self.offset_y = self.offset_y.min(max_y);
+        self.clamp_panel_state();
         self
     }
 
     pub fn home(mut self) -> Self {
+        match self.panel {
+            Panel::Diagnostics => {
+                self.diag_index = 0;
+                self.diag_scroll = 0;
+                return self;
+            }
+            Panel::Keys => {
+                self.keys_index = 0;
+                self.keys_scroll = 0;
+                return self;
+            }
+            Panel::None => {}
+        }
         if self.mode.is_pixel() {
             return self.fit_to_screen();
         }
@@ -467,6 +585,7 @@ impl ViewState {
         let old_rows = self.viewport_rows();
         self.width = width;
         self.height = height;
+        self.clamp_panel_state();
         if self.mode.is_pixel() {
             self.offset_x = shift_offset(self.offset_x, old_vw, self.viewport_pixel_width());
             self.offset_y = shift_offset(self.offset_y, old_vh, self.viewport_pixel_height());
@@ -517,12 +636,13 @@ impl ViewState {
     }
 
     pub fn kind_text(&self) -> String {
-        if self.displayed == 0 || self.empty {
+        if self.displayed == 0 || self.empty || self.missing_blocks {
             return String::from("-");
         }
         let Some(kind) = &self.kind else {
             return String::from("-");
-        };
+        }
+;
         match self.block {
             Some((index, count)) => format!("{kind} {index}/{count}"),
             None => kind.clone(),
@@ -582,6 +702,9 @@ impl ViewState {
     }
 
     pub fn display(&mut self, result: &RevisionResult) {
+        if result.number < self.displayed {
+            return;
+        }
         self.displayed = result.number;
         self.errors = result.errors;
         self.warnings = result.warnings;
@@ -589,9 +712,31 @@ impl ViewState {
         self.kind = result.kind.clone();
         self.block = result.block;
         self.empty = result.empty;
+        self.missing_blocks = result.missing_blocks;
+        self.clamp_panel_state();
+        if result.missing_blocks {
+            self.apply_missing_blocks();
+            return;
+        }
         match &result.frame {
             Some(frame) => self.apply_frame(result.number, frame),
             None => self.apply_missing_frame(result),
+        }
+    }
+
+    fn apply_missing_blocks(&mut self) {
+        self.frame_rev = 0;
+        self.text.clear();
+        self.colored_text = Default::default();
+        self.content_w = 0;
+        self.content_h = 0;
+        self.src_w = 0;
+        self.src_h = 0;
+        self.offset_x = 0;
+        self.offset_y = 0;
+        if self.auto_panel {
+            self.panel = Panel::None;
+            self.auto_panel = false;
         }
     }
 

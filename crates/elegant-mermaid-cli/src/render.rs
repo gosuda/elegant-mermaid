@@ -265,7 +265,7 @@ fn text_output(
         scene,
         &cells::render::Options {
             charset,
-            color: options::depth(&o.color, environment),
+            color: options::output_depth(o, environment),
             theme: o.theme.clone(),
         },
         options::default_render_theme(o, environment),

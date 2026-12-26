@@ -283,10 +283,11 @@ func loadRenderInputs(o *commandOptions) error {
 		o.packs = append(o.packs, pack)
 	}
 	if o.svgText == "paths" && o.format == "svg" {
-		var err error
-		if o.outlines, err = interOutlines(); err != nil {
+		outlines, err := interOutlines()
+		if err != nil {
 			return err
 		}
+		o.outlines = outlines
 	}
 	return nil
 }
@@ -317,6 +318,20 @@ func serializeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.
 	return err
 }
 
+func renderOutputColour(o commandOptions, cfg Config) cells.ColorMode {
+	destinationTerminal := o.output == "" && !o.artifactsSet && terminalWriter(cfg.Stdout)
+	if !ColourEnabled(o.color, destinationTerminal, cfg.Terminal) {
+		return cells.ColorNone
+	}
+	if slices.Contains([]string{"truecolor", "24bit"}, cfg.Terminal.ColorTerm) {
+		return cells.ColorTruecolor
+	}
+	if strings.HasSuffix(cfg.Terminal.Term, "256color") {
+		return cells.ColorANSI256
+	}
+	return cells.ColorANSI16
+}
+
 func encodeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.Options) ([]byte, error) {
 	switch o.format {
 	case "svg":
@@ -326,7 +341,7 @@ func encodeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.Opt
 	case "png":
 		return encodePNG(cfg, o, s)
 	default:
-		r, err := cells.Render(s, cells.Options{Charset: renderCharset(o.charset), Color: renderColour(o.color, cfg), Theme: o.theme, DefaultTheme: defaultRenderTheme(o, cfg)})
+		r, err := cells.Render(s, cells.Options{Charset: renderCharset(o.charset), Color: renderOutputColour(o, cfg), Theme: o.theme, DefaultTheme: defaultRenderTheme(o, cfg)})
 		return r.Text, err
 	}
 }

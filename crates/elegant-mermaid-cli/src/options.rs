@@ -260,11 +260,22 @@ pub fn colour(mode: &str, environment: &crate::view::Environment) -> bool {
         mode == "always"
     }
 }
-pub fn depth(
-    mode: &str,
+pub fn output_colour(o: &Options, environment: &crate::view::Environment) -> bool {
+    if o.color == "auto" {
+        if !o.output.is_empty() || o.artefact_dir.is_some() {
+            environment.file_auto_colour
+        } else {
+            environment.auto_colour
+        }
+    } else {
+        o.color == "always"
+    }
+}
+pub fn output_depth(
+    o: &Options,
     environment: &crate::view::Environment,
 ) -> elegant_mermaid::cells::ColorMode {
-    if colour(mode, environment) {
+    if output_colour(o, environment) {
         environment.depth
     } else {
         elegant_mermaid::cells::ColorMode::None
@@ -365,6 +376,7 @@ mod tests {
                 term: String::new(),
                 term_program: String::new(),
                 auto_colour: false,
+                file_auto_colour: false,
                 depth: elegant_mermaid::cells::ColorMode::None,
             };
             let parsed = super::parse("render", &args(&[flag, value]));
