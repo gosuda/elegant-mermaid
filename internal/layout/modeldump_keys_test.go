@@ -178,7 +178,7 @@ func TestModelDumpWritesAnAbsentTargetMarkerAsNone(t *testing.T) {
 	for _, want := range []struct {
 		dump, id, record string
 	}{
-		{er, "e0", `{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_start":"zero_or_more","marker_end":"none"}`},
+		{er, "e0", `{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_end":"zero_or_more"}`},
 		{er, "e1", `{"id":"e1","from":"A","to":"B","orthogonal":true,"marker_start":"only_one","marker_end":"only_one"}`},
 		{flowchart, "e0", `{"id":"e0","from":"A","to":"B","orthogonal":true,"marker_end":"none"}`},
 		{flowchart, "e1", `{"id":"e1","from":"A","to":"C","orthogonal":true}`},

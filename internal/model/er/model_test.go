@@ -82,11 +82,46 @@ func TestRepeatedSelfRelationshipsKeepMarkersAndDeclarationIndex(t *testing.T) {
 		t.Fatal(m.Relationships)
 	}
 	first, second := m.Relationships[0], m.Relationships[1]
-	if first.MarkerStart != "one_or_more" || first.MarkerEnd != "zero_or_one" || first.Identifying || first.Index != 0 {
+	if first.MarkerStart != "zero_or_one" || first.MarkerEnd != "one_or_more" || first.Identifying || first.Index != 0 {
 		t.Fatal(first)
 	}
-	if second.MarkerStart != "only_one" || second.MarkerEnd != "zero_or_more" || !second.Identifying || second.Index != 1 {
+	if second.MarkerStart != "zero_or_more" || second.MarkerEnd != "only_one" || !second.Identifying || second.Index != 1 {
 		t.Fatal(second)
+	}
+}
+
+func relationshipEndpointSummary(text string, relationship Relationship) string {
+	return fmt.Sprintf("%s>%s %s>%s %t %s/%s",
+		relationship.From,
+		relationship.To,
+		relationship.MarkerStart,
+		relationship.MarkerEnd,
+		relationship.Identifying,
+		text[relationship.StartSpan.Start:relationship.StartSpan.End],
+		text[relationship.EndSpan.Start:relationship.EndSpan.End],
+	)
+}
+
+func TestRelationshipCardinalitiesAndSpansBindToAuthoredEndpoints(t *testing.T) {
+	for _, dir := range []string{"TB", "RL"} {
+		text := "erDiagram\ndirection " + dir + "\nCUSTOMER ||--o{ ORDER : places\nORDER }o--|| CUSTOMER : placed_by\nCUSTOMER |o..|{ ORDER : watches\n"
+		m, ds := resolved(t, text)
+		if len(ds) != 0 || len(m.Relationships) != 3 {
+			t.Fatal(ds, m.Relationships)
+		}
+		got := [3]string{
+			relationshipEndpointSummary(text, m.Relationships[0]),
+			relationshipEndpointSummary(text, m.Relationships[1]),
+			relationshipEndpointSummary(text, m.Relationships[2]),
+		}
+		want := [3]string{
+			"CUSTOMER>ORDER only_one>zero_or_more true ||/o{",
+			"ORDER>CUSTOMER zero_or_more>only_one true }o/||",
+			"CUSTOMER>ORDER zero_or_one>one_or_more false |o/|{",
+		}
+		if got != want {
+			t.Fatal(got)
+		}
 	}
 }
 

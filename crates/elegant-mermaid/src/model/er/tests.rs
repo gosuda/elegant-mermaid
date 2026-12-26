@@ -123,10 +123,68 @@ fn repeated_self_relationships_keep_markers_and_declaration_index() {
             ))
             .collect::<Vec<_>>(),
         [
-            ("one_or_more", "zero_or_one", false, 0),
-            ("only_one", "zero_or_more", true, 1)
+            ("zero_or_one", "one_or_more", false, 0),
+            ("zero_or_more", "only_one", true, 1)
         ]
     );
+}
+
+#[test]
+fn relationship_cardinalities_and_spans_bind_to_authored_endpoints() {
+    for direction in ["TB", "RL"] {
+        let source = format!(
+            "erDiagram\ndirection {direction}\nCUSTOMER ||--o{{ ORDER : places\nORDER }}o--|| CUSTOMER : placed_by\nCUSTOMER |o..|{{ ORDER : watches\n"
+        );
+        let (model, diagnostics) = resolved(&source);
+        assert_eq!(diagnostics.len(), 0);
+        let rows = model
+            .relationships
+            .iter()
+            .map(|rel| {
+                (
+                    rel.from.as_str(),
+                    rel.to.as_str(),
+                    rel.marker_start,
+                    rel.marker_end,
+                    source.get(rel.start_span.start..rel.start_span.end),
+                    source.get(rel.end_span.start..rel.end_span.end),
+                    rel.identifying,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "CUSTOMER",
+                    "ORDER",
+                    "only_one",
+                    "zero_or_more",
+                    Some("||"),
+                    Some("o{"),
+                    true,
+                ),
+                (
+                    "ORDER",
+                    "CUSTOMER",
+                    "zero_or_more",
+                    "only_one",
+                    Some("}o"),
+                    Some("||"),
+                    true,
+                ),
+                (
+                    "CUSTOMER",
+                    "ORDER",
+                    "zero_or_one",
+                    "one_or_more",
+                    Some("|o"),
+                    Some("|{"),
+                    false,
+                ),
+            ]
+        );
+    }
 }
 
 #[test]

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { accessibleName, type MergedDiagnostic } from '../diagnostics';
+import { accessibleName, type MergedDiagnostic, safeFixesForItem } from '../diagnostics';
 
 interface Props {
   items: MergedDiagnostic[];
@@ -29,13 +29,17 @@ let {
 
 const errors = $derived(items.filter((item) => item.diagnostic.severity === 'error').length);
 const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'warning').length);
+const settledClean = $derived(!checking && !parityWarning && error === null && items.length === 0);
 </script>
 
-<section class="problems-panel" aria-labelledby="problems-heading">
+<section class="problems-panel" data-clean={settledClean} aria-labelledby="problems-heading">
   <div class="problems-header">
-    <div>
+    <div class="problems-title">
       <h2 id="problems-heading">Problems</h2>
       <p class="summary">{errors} {errors === 1 ? 'error' : 'errors'} · {warnings} {warnings === 1 ? 'warning' : 'warnings'}</p>
+      {#if settledClean}
+        <span class="quiet">No problems found.</span>
+      {/if}
     </div>
     <div class="commands">
       <button type="button" aria-label="Previous problem, Shift F8" disabled={items.length === 0} onclick={() => onnavigate(-1)}>Previous</button>
@@ -58,9 +62,7 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
     <p class="quiet" aria-busy="true">Checking the current source…</p>
   {:else if error !== null && items.length === 0}
     <p class="quiet">Diagnostics unavailable.</p>
-  {:else if items.length === 0}
-    <p class="quiet">No problems found.</p>
-  {:else}
+  {:else if items.length > 0}
     <ul aria-label="Problems">
       {#each items as item, index (`${item.engine}:${item.diagnostic.code}:${item.diagnostic.span.start}:${index}`)}
         <li>
@@ -86,7 +88,7 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
           {:else if item.diagnostic.help !== ''}
             <p class="help">{item.diagnostic.help}</p>
           {/if}
-          {#each item.diagnostic.fixes.filter((fix) => fix.safety === 'safe') as fix, fixIndex (fix.title)}
+          {#each safeFixesForItem(item) as fix, fixIndex (fix.title)}
             <button type="button" class="quick-fix" onclick={() => onquickfix(index, fixIndex)}>
               Quick fix: {fix.title}
             </button>
@@ -115,6 +117,22 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
     border-bottom: var(--stroke) solid var(--emd-border);
   }
 
+  .problems-panel[data-clean='true'] {
+    gap: 0;
+  }
+
+  .problems-panel[data-clean='true'] .problems-header {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .problems-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-2);
+  }
+
   .summary,
   .engine,
   .quiet {
@@ -122,6 +140,7 @@ const warnings = $derived(items.filter((item) => item.diagnostic.severity === 'w
   }
 
   .summary,
+  .quiet,
   .help {
     font-size: 14px;
     line-height: 20px;

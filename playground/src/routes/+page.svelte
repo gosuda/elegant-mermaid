@@ -19,6 +19,7 @@ import {
   diagnosticsMatch,
   editorRanges,
   emptySourceDiagnostic,
+  hasValidSafeFix,
   type MergedDiagnostic,
   mergeDiagnostics,
   selectionLabel,
@@ -33,7 +34,7 @@ import { INITIAL_TEXT } from '../lib/initial-text';
 import { optionsJson, type RenderOptions } from '../lib/options';
 import { ANSWER_OPS, type AnswerOp, DEBOUNCE_MS, ENGINE_IDS, ENGINE_NAME, type EngineId } from '../lib/protocol';
 import { radarLegendFit, radarMarkers } from '../lib/radar';
-import { parseResponse } from '../lib/response';
+import { parseFixResponse, parseResponse } from '../lib/response';
 import { RevisionGuard } from '../lib/revision';
 import samples from '../lib/samples.json';
 import {
@@ -75,6 +76,7 @@ let message = $state('');
 let showSample = $state(true);
 let sharedUrl = $state<string | null>(null);
 let fixing = $state(false);
+let editGeneration = $state(0);
 let bootDone = false;
 let hashRevision = 0;
 let disposed = false;
@@ -99,8 +101,13 @@ const currentInput = $derived(
     issued.maxWidth === maxWidth,
 );
 const sampleKind = $derived(samples.find((entry) => entry.source === source)?.kind ?? '');
-const fixEngine = $derived<EngineId>(selected.includes('go') ? 'go' : 'rust');
-const fixDisabled = $derived(snapshots[fixEngine].state !== 'ready' || fixing);
+const fixEngine = $derived<EngineId>(
+  selected.includes('go') && snapshots.go.state === 'ready' && diagnosticErrors.go === null
+    ? 'go'
+    : selected.includes('rust')
+      ? 'rust'
+      : 'go',
+);
 const failed = $derived(ENGINE_IDS.filter((id) => snapshots[id].state === 'error'));
 
 const merged = $derived.by<MergedDiagnostic[]>(() => {
@@ -114,11 +121,9 @@ const merged = $derived.by<MergedDiagnostic[]>(() => {
 });
 
 const diagnosticsError = $derived.by(() => {
-  for (const id of selected) {
-    const failure = diagnosticErrors[id];
-    if (failure !== null) {
-      return failure;
-    }
+  const failures = selected.map((id) => diagnosticErrors[id]).filter((failure): failure is string => failure !== null);
+  if (failures.length > 0) {
+    return failures.join(' ');
   }
   if (!issuedEmpty && selected.every((id) => failed.includes(id))) {
     return 'No engine is available to check the source.';
@@ -145,6 +150,14 @@ const diagnosticsParityWarning = $derived(
     !diagnosticsChecking &&
     !issuedEmpty &&
     !diagnosticsMatch(views.go.diagnostics, views.rust.diagnostics),
+);
+const fixDisabled = $derived(
+  snapshots[fixEngine].state !== 'ready' ||
+    fixing ||
+    !currentInput ||
+    diagnosticsChecking ||
+    diagnosticErrors[fixEngine] !== null ||
+    !hasValidSafeFix(merged, source),
 );
 
 const comparison = $derived.by<Comparison>(() => {
@@ -315,6 +328,7 @@ function retryEngine(id: EngineId): void {
 }
 
 function onSourceChange(text: string): void {
+  editGeneration += 1;
   showSample = false;
   source = text;
   if (bootDone) {
@@ -324,6 +338,7 @@ function onSourceChange(text: string): void {
 }
 
 function selectEngine(choice: EngineChoice): void {
+  editGeneration += 1;
   engineChoice = choice;
   for (const id of selected) {
     clients[id]?.start();
@@ -334,6 +349,7 @@ function selectEngine(choice: EngineChoice): void {
 }
 
 function changeOption(apply: () => void): void {
+  editGeneration += 1;
   showSample = false;
   apply();
   if (bootDone) {
@@ -357,6 +373,7 @@ function onTabKey(event: KeyboardEvent): void {
 
 /** Puts outside text into the editor and makes `source` the text as the editor holds it, with its line endings. */
 function load(text: string): void {
+  editGeneration += 1;
   source = editor?.setText(text) ?? text;
 }
 
@@ -442,28 +459,54 @@ async function makeLegendRoom(): Promise<void> {
 }
 
 async function applyFix(): Promise<void> {
-  const client = clients[fixEngine];
+  const engine = fixEngine;
+  const client = clients[engine];
   if (client === undefined || fixing) {
     return;
   }
-  fixing = true;
+  const requestGeneration = editGeneration;
+  const requestOptions = optionsJson('fix', currentOptions());
   const text = editor?.getText() ?? source;
+  fixing = true;
   try {
-    const raw = await client.call('fix', text, optionsJson('fix', currentOptions()), guard.latest);
-    const response = parseResponse(raw);
-    if (response === null) {
-      message = `The ${ENGINE_NAME[fixEngine]} engine returned an unreadable answer.`;
+    const raw = await client.call('fix', text, requestOptions, guard.latest);
+    if (
+      editGeneration !== requestGeneration ||
+      fixEngine !== engine ||
+      optionsJson('fix', currentOptions()) !== requestOptions ||
+      (editor?.getText() ?? source) !== text
+    ) {
       return;
     }
-    if (editor?.getText() === text && response.output !== text) {
+    const response = parseFixResponse(raw, text);
+    if (response === null) {
+      message = `The ${ENGINE_NAME[engine]} engine returned an unreadable answer.`;
+      return;
+    }
+    if (response.applied === 0 || response.output === text) {
+      message = 'No safe fixes to apply.';
+      return;
+    }
+    if (editor !== undefined) {
+      load(response.output);
+      if (editor.getText() === text) {
+        message = 'No safe fixes to apply.';
+        return;
+      }
+    } else {
       load(response.output);
     }
-    message =
-      response.applied === 0
-        ? 'No safe fixes to apply.'
-        : `Applied ${response.applied} ${response.applied === 1 ? 'fix' : 'fixes'}.`;
+    issueRevision();
+    message = `Applied ${response.applied} ${response.applied === 1 ? 'fix' : 'fixes'}.`;
   } catch (error) {
-    message = `The ${ENGINE_NAME[fixEngine]} engine could not apply fixes: ${error instanceof Error ? error.message : String(error)}`;
+    if (
+      editGeneration === requestGeneration &&
+      fixEngine === engine &&
+      optionsJson('fix', currentOptions()) === requestOptions &&
+      (editor?.getText() ?? source) === text
+    ) {
+      message = `The ${ENGINE_NAME[engine]} engine could not apply fixes: ${error instanceof Error ? error.message : String(error)}`;
+    }
   } finally {
     fixing = false;
   }

@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -136,7 +138,21 @@ func checkInputs(cfg Config, o commandOptions, inputs []string) error {
 }
 
 func markdownHost(path string) bool {
-	return slices.Contains([]string{".md", ".markdown", ".mdx"}, filepath.Ext(path))
+	base := filepath.Base(path)
+	for _, suffix := range []string{".md", ".markdown", ".mdx"} {
+		if strings.HasSuffix(base, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func checkedSourceFile(path string) bool {
+	if markdownHost(path) {
+		return true
+	}
+	base := filepath.Base(path)
+	return strings.HasSuffix(base, ".mmd") || strings.HasSuffix(base, ".mermaid")
 }
 
 func checkInput(path string, src []byte) diag.FileDiagnostics {
@@ -191,12 +207,89 @@ func writeCheckText(cfg Config, files []diag.FileDiagnostics, color string) erro
 	return nil
 }
 
-func checkPaths(path string) ([]string, error) {
-	if path == "-" {
-		return []string{path}, nil
+func checkedRoot(path string) (string, bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", false, fileerr.Read(path, err)
 	}
-	var paths []string
-	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", false, nil
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false, fileerr.Read(path, err)
+	}
+	return resolved, true, nil
+}
+
+type checkInputPath struct {
+	key     string
+	display string
+}
+
+func absoluteForEval(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Abs(path)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(wd, string(os.PathSeparator)) {
+		return wd + path, nil
+	}
+	return wd + string(os.PathSeparator) + path, nil
+}
+
+func resolvedPathKey(path string) (string, error) {
+	absolute, err := absoluteForEval(path)
+	if err != nil {
+		return "", fileerr.Read(path, err)
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fileerr.Read(path, err)
+	}
+	return filepath.Clean(resolved), nil
+}
+
+func checkPaths(path string) ([]checkInputPath, error) {
+	if path == "-" {
+		return []checkInputPath{{key: path, display: path}}, nil
+	}
+	path, ok, err := checkedRoot(path)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var paths []checkInputPath
+	err = filepath.WalkDir(path, visitCheckPath(path, &paths))
+	return paths, err
+}
+
+func visitCheckDir(root, p string, d fs.DirEntry) error {
+	if p != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "target") {
+		return filepath.SkipDir
+	}
+	return nil
+}
+
+func visitCheckFile(p string, paths *[]checkInputPath) error {
+	if !checkedSourceFile(p) {
+		return nil
+	}
+	key, err := resolvedPathKey(p)
+	if err != nil {
+		return err
+	}
+	*paths = append(*paths, checkInputPath{key: key, display: filepath.Clean(p)})
+	return nil
+}
+
+func visitCheckPath(root string, paths *[]checkInputPath) fs.WalkDirFunc {
+	return func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return fileerr.Read(p, err)
 		}
@@ -204,25 +297,41 @@ func checkPaths(path string) ([]string, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if p != path && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "target") {
-				return filepath.SkipDir
-			}
-			return nil
+			return visitCheckDir(root, p, d)
 		}
-		if slices.Contains([]string{".mmd", ".mermaid", ".md", ".markdown", ".mdx"}, filepath.Ext(p)) {
-			paths = append(paths, p)
+		return visitCheckFile(p, paths)
+	}
+}
+
+func compactCheckInputs(inputs []checkInputPath) []string {
+	seen := make(map[string]struct{}, len(inputs))
+	outputs := make([]string, 0, len(inputs))
+	for _, input := range inputs {
+		if _, duplicate := seen[input.key]; duplicate {
+			continue
 		}
-		return nil
-	})
-	return paths, err
+		seen[input.key] = struct{}{}
+		outputs = append(outputs, input.display)
+	}
+	slices.Sort(outputs)
+	return outputs
 }
 
 func collectCheckPaths(paths []string) ([]string, error) {
+	stdinCount := 0
+	for _, path := range paths {
+		if path == "-" {
+			stdinCount++
+			if stdinCount > 1 {
+				return nil, errors.New("stdin (-) may be given at most once")
+			}
+		}
+	}
 	implicit := len(paths) == 0
 	if implicit {
 		paths = []string{"."}
 	}
-	var inputs []string
+	var inputs []checkInputPath
 	for _, path := range paths {
 		found, err := checkPaths(path)
 		if err != nil {
@@ -233,6 +342,5 @@ func collectCheckPaths(paths []string) ([]string, error) {
 		}
 		inputs = append(inputs, found...)
 	}
-	slices.Sort(inputs)
-	return inputs, nil
+	return compactCheckInputs(inputs), nil
 }
