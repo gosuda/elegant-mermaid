@@ -268,15 +268,15 @@ def packVertRect (p : Plan) (previous : List PlacedLabel) (r : Rect) : Rect :=
       decide (y + r.h + p.c.tickGap ≤ v.rect.y ∨ v.rect.y + v.rect.h + p.c.tickGap ≤ y)).getD r.y
   ⟨rx, max chosen 0, r.w, r.h⟩
 
-def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (spec : LabelSpec) :
-    Except LayoutError PlacedLabel := do
+def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (height : Int)
+    (spec : LabelSpec) : Except LayoutError PlacedLabel := do
   let (r0, align) ← p.labelRect boxes spec
   let r :=
     if isVertLabel p spec then packVertRect p previous r0
     else
       { r0 with
         x := clamp r0.x 0 (max (p.c.width - r0.w) 0)
-        y := clamp r0.y 0 (max (p.height - r0.h) 0) }
+        y := clamp r0.y 0 (max (height - r0.h) 0) }
   let overlap := p.model.profile == .cell && previous.any (fun other =>
     other.shown && r.x < other.rect.x + other.rect.w + p.c.edge &&
     other.rect.x < r.x + r.w + p.c.edge && r.y < other.rect.y + other.rect.h &&
@@ -287,13 +287,22 @@ def placeLabel (p : Plan) (boxes : List Box) (previous : List PlacedLabel) (spec
         (p.tasks[spec.index]?).any (fun task => !task.vert && !task.milestone && hasSeries task)
       pure ⟨spec, r, align, true, chip⟩
 
-def placeLabels (p : Plan) (boxes : List Box) : List ModelLabel → List PlacedLabel →
-    Except LayoutError (List PlacedLabel)
-  | [], previous => pure previous
-  | source :: rest, previous => do
+private def grownHeight (p : Plan) (height : Int) (placed : PlacedLabel) : Int :=
+  if placed.shown && isVertLabel p placed.spec then
+    max height (placed.rect.y + placed.rect.h + p.c.tickGap)
+  else height
+
+private def placeLabelsFrom (p : Plan) (boxes : List Box) : List ModelLabel → List PlacedLabel →
+    Int → Except LayoutError (List PlacedLabel)
+  | [], previous, _ => pure previous
+  | source :: rest, previous, height => do
     let spec ← measureLabel p source
-    let placed ← placeLabel p boxes previous spec
-    placeLabels p boxes rest (previous ++ [placed])
+    let placed ← placeLabel p boxes previous height spec
+    placeLabelsFrom p boxes rest (previous ++ [placed]) (grownHeight p height placed)
+
+def placeLabels (p : Plan) (boxes : List Box) (sources : List ModelLabel)
+    (previous : List PlacedLabel) : Except LayoutError (List PlacedLabel) :=
+  placeLabelsFrom p boxes sources previous p.height
 
 def canvasHeight (p : Plan) (labels : List PlacedLabel) : Int :=
   labels.foldl

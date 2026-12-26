@@ -285,17 +285,21 @@ fn hard_ok(
         if l.rect.w <= 0 || l.rect.h <= 0 {
             continue;
         }
-        let (lx, ly, lw, lh) = (
-            i64::from(l.rect.x),
-            i64::from(l.rect.y),
-            i64::from(l.rect.w),
-            i64::from(l.rect.h),
-        );
-        if !(x + w + pad <= lx || lx + lw + pad <= x || y + h <= ly || ly + lh <= y) {
+        if label_collision(l, x, y, w, h, pad) {
             return false;
         }
     }
     true
+}
+
+fn label_collision(l: &SceneLabel, x: i64, y: i64, w: i64, h: i64, pad: i64) -> bool {
+    let (lx, ly, lw, lh) = (
+        i64::from(l.rect.x),
+        i64::from(l.rect.y),
+        i64::from(l.rect.w),
+        i64::from(l.rect.h),
+    );
+    !(x + w + pad <= lx || lx + lw + pad <= x || y + h <= ly || ly + lh <= y)
 }
 
 fn wire_ok(profile: Profile, routes: &[SceneRoute], x: i64, y: i64, w: i64, h: i64) -> bool {
@@ -359,13 +363,21 @@ fn choose_rect(
         m.max(i64::from(b.rect.x) + i64::from(b.rect.w))
     });
     let fx = max_right + pad;
-    let fy_base = i64::from(tip.y).max(0);
-    let cap = i64::try_from(labels.len() + 1).map_err(|_| LayoutError::Overflow)?;
-    for k in 0..cap {
-        let fy = fy_base + k * (th + pad);
+    let mut fy = i64::from(tip.y).max(0);
+    for _ in 0..=labels.len() {
         if hard_ok(boxes, labels, fx, fy, tw, th, pad) {
             return to_rect(fx, fy);
         }
+        let next = labels
+            .iter()
+            .filter(|l| l.rect.w > 0 && l.rect.h > 0 && label_collision(l, fx, fy, tw, th, pad))
+            .map(|l| i64::from(l.rect.y) + i64::from(l.rect.h))
+            .filter(|&bottom| bottom > fy)
+            .max();
+        let Some(bottom) = next else {
+            break;
+        };
+        fy = bottom;
     }
     Err(LayoutError::Overflow)
 }
@@ -405,6 +417,45 @@ mod tests {
         let second = scene.labels().iter().find(|l| l.id == "e1.start").unwrap();
         assert_eq!(first.rect.x, second.rect.x);
         assert!(second.rect.y >= first.rect.y + first.rect.h);
+    }
+
+    #[test]
+    fn gutter_multiplicities_skip_tall_labels() {
+        let labels = vec![SceneLabel {
+            id: "tall".to_owned(),
+            owner: "e0".to_owned(),
+            text: "tall".to_owned(),
+            rect: Rect {
+                x: 21,
+                y: 10,
+                w: 10,
+                h: 8,
+            },
+            lines: Vec::new(),
+        }];
+        let chosen = choose_rect(
+            Profile::Cell,
+            Size { w: 20, h: 40 },
+            &[],
+            &[],
+            &labels,
+            Point { x: 0, y: 10 },
+            Point { x: -1, y: 10 },
+            "",
+            2,
+            1,
+            1,
+        )
+        .unwrap();
+        assert_eq!(
+            chosen,
+            Rect {
+                x: 21,
+                y: 18,
+                w: 2,
+                h: 1,
+            }
+        );
     }
 
     #[test]

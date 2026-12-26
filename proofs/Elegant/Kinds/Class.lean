@@ -256,6 +256,16 @@ def noteStyle : Primitive → Primitive
   | .rect r paint => .rect r { paint with style := "note" }
   | item => item
 
+private def whitespaceChar (c : Char) : Bool :=
+  match c.val.toNat with
+  | 9 | 10 | 11 | 12 | 13 | 32 | 133 | 160 | 1680
+  | 8192 | 8193 | 8194 | 8195 | 8196 | 8197 | 8198 | 8199 | 8200 | 8201 | 8202
+  | 8232 | 8233 | 8239 | 8287 | 12288 => true
+  | _ => false
+
+private def blankText (text : String) : Bool :=
+  text.toList.all whitespaceChar
+
 /-- Replace the drawing of one class box and restyle note frames. -/
 def decorateGroup (m : Model) (s : Scene) (group : Group) : Except LayoutError Group :=
   match m.boxes.find? (fun b => b.id == group.owner),
@@ -334,6 +344,25 @@ private def multHardOk (boxes : List Box) (labels : List SceneLabel)
       let lx := l.rect.x; let ly := l.rect.y; let lw := l.rect.w; let lh := l.rect.h
       decide (x + w + pad ≤ lx ∨ lx + lw + pad ≤ x ∨ y + h ≤ ly ∨ ly + lh ≤ y))
 
+private def multLabelCollision (l : SceneLabel) (x y w h pad : Int) : Bool :=
+  let lx := l.rect.x; let ly := l.rect.y; let lw := l.rect.w; let lh := l.rect.h
+  decide !(x + w + pad ≤ lx ∨ lx + lw + pad ≤ x ∨ y + h ≤ ly ∨ ly + lh ≤ y)
+
+private def multFallbackY (boxes : List Box) (labels : List SceneLabel)
+    (fx tw th pad : Int) : Nat → Int → Option Int
+  | 0, _ => none
+  | fuel + 1, fy =>
+    if multHardOk boxes labels fx fy tw th pad then some fy
+    else
+      let bottoms := labels.filterMap fun l =>
+        if l.rect.w ≤ 0 ∨ l.rect.h ≤ 0 ∨ !multLabelCollision l fx fy tw th pad then none
+        else
+          let bottom := l.rect.y + l.rect.h
+          if fy < bottom then some bottom else none
+      match bottoms with
+      | [] => none
+      | first :: rest => multFallbackY boxes labels fx tw th pad fuel (rest.foldl max first)
+
 private def multWireOk (profile : Profile) (routes : List Route) (x y w h : Int) : Bool :=
   if decide (w ≤ 0 ∨ h ≤ 0) then true
   else
@@ -358,12 +387,8 @@ private def chooseMultRect (profile : Profile) (canvas : Size) (boxes : List Box
     | none =>
       let maxRight := boxes.foldl (fun m b => max m (b.rect.x + b.rect.w)) canvas.w
       let fx := maxRight + pad
-      let fyBase := max 0 tip.y
-      let fallback := (List.range (labels.length + 1)).findSome? fun k =>
-        let fy := fyBase + (k : Int) * (th + pad)
-        if multHardOk boxes labels fx fy tw th pad then some (Rect.mk fx fy tw th) else none
-      match fallback with
-      | some r => .ok r
+      match multFallbackY boxes labels fx tw th pad (labels.length + 1) (max 0 tip.y) with
+      | some fy => .ok (Rect.mk fx fy tw th)
       | none => .error .overflow
 
 private def appendEdgeText (routeId : String) (textItem : Primitive) (groups : List Group) :
@@ -372,13 +397,13 @@ private def appendEdgeText (routeId : String) (textItem : Primitive) (groups : L
     if g.role == .edge && g.owner == routeId then { g with items := g.items ++ [textItem] }
     else g
 
-def placeOneMult (m : Model) (metric : Measure.Metric) (lineH pad : Int) (s : Scene)
+def placeOneMult (m : Model) (metric : Measure.Metric) (lineH pad : Int) (baseCanvas : Size) (s : Scene)
     (l : ModelLabel) : Except LayoutError Scene :=
   match m.routes.find? (fun r => l.owner == r.id &&
       (l.id == r.id ++ ".start" || l.id == r.id ++ ".end")) with
   | none => .ok s
   | some mr =>
-    if (l.text.trim).isEmpty then .ok s
+    if blankText l.text then .ok s
     else
       match Common.unwrapped metric l.text with
       | .error e => .error e
@@ -397,7 +422,7 @@ def placeOneMult (m : Model) (metric : Measure.Metric) (lineH pad : Int) (s : Sc
               let tip := if isStart then pr.points.getD 0 default else pr.points.getD last default
               let adj := if isStart then pr.points.getD 1 default else pr.points.getD (last - 1) default
               let marker := sceneMarker (if isStart then mr.markerStart else mr.markerEnd)
-              match chooseMultRect m.options.profile s.canvas s.boxes s.routes s.labels
+              match chooseMultRect m.options.profile baseCanvas s.boxes s.routes s.labels
                   tip adj marker tw th pad with
               | .error e => .error e
               | .ok chosen =>
@@ -416,13 +441,13 @@ def placeOneMult (m : Model) (metric : Measure.Metric) (lineH pad : Int) (s : Sc
                     labels := s.labels ++ [newLabel]
                     items := appendEdgeText mr.id newText s.items }
 
-def placeMultList (m : Model) (metric : Measure.Metric) (lineH pad : Int) :
+def placeMultList (m : Model) (metric : Measure.Metric) (lineH pad : Int) (baseCanvas : Size) :
     Scene → List ModelLabel → Except LayoutError Scene
   | s, [] => .ok s
   | s, l :: rest =>
-    match placeOneMult m metric lineH pad s l with
+    match placeOneMult m metric lineH pad baseCanvas s l with
     | .error e => .error e
-    | .ok s1 => placeMultList m metric lineH pad s1 rest
+    | .ok s1 => placeMultList m metric lineH pad baseCanvas s1 rest
 
 def checkedMult (s : Scene) : Except LayoutError Scene :=
   if Validator.check s.layoutDump then .ok s else .error .domain
@@ -434,7 +459,7 @@ def placeMultiplicities (m : Model) (s : Scene) : Except LayoutError Scene :=
     | .ok metric =>
       let lineH := LayoutConst.line_h.get m.options.profile
       let pad : Int := if m.options.profile == .cell then 1 else 256
-      match placeMultList m metric lineH pad s m.labels with
+      match placeMultList m metric lineH pad s.canvas s m.labels with
       | .error e => .error e
       | .ok placed => checkedMult placed
   else .ok s

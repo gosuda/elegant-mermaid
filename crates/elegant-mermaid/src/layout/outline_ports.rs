@@ -386,6 +386,74 @@ impl Outline {
     }
 }
 
+fn vertical_stadium_horizontal_contact(
+    b: Rect,
+    point: Point,
+    adjacent: Point,
+    r: i128,
+    cx: i128,
+    top_cy: i128,
+    bottom_cy: i128,
+) -> Result<Option<Point>, LayoutError> {
+    if point.y != adjacent.y || point.x == adjacent.x {
+        return Ok(None);
+    }
+    let y = i128::from(point.y);
+    let cy = if y < top_cy {
+        top_cy
+    } else if y > bottom_cy {
+        bottom_cy
+    } else {
+        return Ok(None);
+    };
+    let k = (y - cy).abs();
+    if k > r {
+        return Ok(None);
+    }
+    let reach = (r * r - k * k).isqrt();
+    let x = if point.x == b.x && adjacent.x < point.x {
+        cx - reach
+    } else if i128::from(point.x) == i128::from(b.x) + i128::from(b.w) && adjacent.x > point.x {
+        cx + reach
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Point {
+        x: checked_coord(x)?,
+        ..point
+    }))
+}
+
+fn vertical_stadium_vertical_contact(
+    b: Rect,
+    point: Point,
+    adjacent: Point,
+    r: i128,
+    cx: i128,
+    top_cy: i128,
+    bottom_cy: i128,
+) -> Result<Option<Point>, LayoutError> {
+    if point.x != adjacent.x || point.y == adjacent.y {
+        return Ok(None);
+    }
+    let k = (i128::from(point.x) - cx).abs();
+    if k > r {
+        return Ok(None);
+    }
+    let reach = (r * r - k * k).isqrt();
+    let y = if point.y == b.y && adjacent.y < point.y {
+        top_cy - reach
+    } else if i128::from(point.y) == i128::from(b.y) + i128::from(b.h) && adjacent.y > point.y {
+        bottom_cy + reach
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Point {
+        y: checked_coord(y)?,
+        ..point
+    }))
+}
+
 impl Outline {
     fn symmetric_contact(self, point: Point, adjacent: Point) -> Result<Point, LayoutError> {
         let b = self.rect;
@@ -478,6 +546,22 @@ impl Outline {
         let b = self.rect;
         let r = i128::from(b.w.min(b.h) / 2);
         if r <= 0 {
+            return Ok(point);
+        }
+        if b.h > b.w {
+            let cx = i128::from(b.x) + i128::from(b.w / 2);
+            let top_cy = i128::from(b.y) + r;
+            let bottom_cy = i128::from(b.y) + i128::from(b.h) - r;
+            if let Some(contact) =
+                vertical_stadium_horizontal_contact(b, point, adjacent, r, cx, top_cy, bottom_cy)?
+            {
+                return Ok(contact);
+            }
+            if let Some(contact) =
+                vertical_stadium_vertical_contact(b, point, adjacent, r, cx, top_cy, bottom_cy)?
+            {
+                return Ok(contact);
+            }
             return Ok(point);
         }
         let cy = i128::from(b.y) + i128::from(b.h / 2);
@@ -595,5 +679,28 @@ impl Outline {
         } else {
             Ok(point)
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tall_stadium_vertical_contact_uses_lower_cap_center() {
+        let outline = Outline {
+            rect: Rect {
+                x: 100,
+                y: 200,
+                w: 56,
+                h: 104,
+            },
+            kind: PortKind::Stadium,
+        };
+        let contact = outline
+            .stadium_contact(Point { x: 140, y: 304 }, Point { x: 140, y: 305 })
+            .unwrap();
+        assert_eq!(contact, Point { x: 140, y: 301 });
     }
 }
