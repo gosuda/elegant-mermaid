@@ -19,8 +19,7 @@ func (p *ganttPlan) isVertLabel(l ganttLabel) bool {
 	return l.kind == ganttLabelTask && l.index >= 0 && l.index < len(p.g.Tasks) && p.g.Tasks[l.index].Vert
 }
 
-func (p *ganttPlan) packVertLabel(i int, r rect) rect {
-	r.x = Clamp(r.x, 0, max(p.width-r.w, 0))
+func (p *ganttPlan) overlappingVertLabels(i int, r rect) []geom.Rect {
 	var horiz []geom.Rect
 	for j := range i {
 		if !p.shown[j] || !p.isVertLabel(p.labels[j]) {
@@ -32,23 +31,35 @@ func (p *ganttPlan) packVertLabel(i int, r rect) rect {
 			horiz = append(horiz, b)
 		}
 	}
+	return horiz
+}
+
+func vertCandidates(y int64, horiz []geom.Rect, gap int64) []int64 {
 	candidates := make([]int64, 0, len(horiz)+1)
-	candidates = append(candidates, r.y)
+	candidates = append(candidates, y)
 	for _, b := range horiz {
-		candidates = append(candidates, int64(b.Y)+int64(b.H)+p.c.tickGap)
+		candidates = append(candidates, int64(b.Y)+int64(b.H)+gap)
 	}
 	slices.Sort(candidates)
-	chosen := r.y
-	for _, y := range candidates {
-		clear := true
-		for _, b := range horiz {
-			by, bh := int64(b.Y), int64(b.H)
-			if !(y+r.h+p.c.tickGap <= by || by+bh+p.c.tickGap <= y) {
-				clear = false
-				break
-			}
+	return candidates
+}
+
+func vertYClear(y, h, gap int64, horiz []geom.Rect) bool {
+	for _, b := range horiz {
+		by, bh := int64(b.Y), int64(b.H)
+		if y+h+gap > by && by+bh+gap > y {
+			return false
 		}
-		if clear {
+	}
+	return true
+}
+
+func (p *ganttPlan) packVertLabel(i int, r rect) rect {
+	r.x = Clamp(r.x, 0, max(p.width-r.w, 0))
+	horiz := p.overlappingVertLabels(i, r)
+	chosen := r.y
+	for _, y := range vertCandidates(r.y, horiz, p.c.tickGap) {
+		if vertYClear(y, r.h, p.c.tickGap, horiz) {
 			chosen = y
 			break
 		}
@@ -126,35 +137,38 @@ func (p *ganttPlan) placeLabels() error {
 	p.chips = make([]bool, n)
 	boxOf := p.boxIndex()
 	for i, l := range p.labels {
-		p.labelLines[i] = []string{}
-		r, align, ok, err := p.labelRect(i, l, boxOf)
-		if err != nil {
+		if err := p.placeLabel(i, l, boxOf); err != nil {
 			return err
 		}
-		if !ok {
-			continue
-		}
-		vert := p.isVertLabel(l)
-		if vert {
-			r = p.packVertLabel(i, r)
-		} else {
-			r = p.fit(r)
-		}
-		if p.overlapsShown(i, r) {
-			continue
-		}
-		g, err := r.geom()
-		if err != nil {
-			return err
-		}
-		if vert {
-			p.height = max(p.height, r.y+r.h+p.c.tickGap)
-		}
-		p.labelRects[i], p.aligns[i], p.shown[i] = g, align, true
-		p.chips[i] = p.needsChip(l, align)
-		for _, line := range p.texts[i].lines {
-			p.labelLines[i] = append(p.labelLines[i], line.Text)
-		}
+	}
+	return nil
+}
+
+func (p *ganttPlan) placeLabel(i int, l ganttLabel, boxOf map[string]int) error {
+	p.labelLines[i] = []string{}
+	r, align, ok, err := p.labelRect(i, l, boxOf)
+	if err != nil || !ok {
+		return err
+	}
+	if p.isVertLabel(l) {
+		r = p.packVertLabel(i, r)
+	} else {
+		r = p.fit(r)
+	}
+	if p.overlapsShown(i, r) {
+		return nil
+	}
+	g, err := r.geom()
+	if err != nil {
+		return err
+	}
+	if p.isVertLabel(l) {
+		p.height = max(p.height, r.y+r.h+p.c.tickGap)
+	}
+	p.labelRects[i], p.aligns[i], p.shown[i] = g, align, true
+	p.chips[i] = p.needsChip(l, align)
+	for _, line := range p.texts[i].lines {
+		p.labelLines[i] = append(p.labelLines[i], line.Text)
 	}
 	return nil
 }

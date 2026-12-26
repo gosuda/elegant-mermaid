@@ -55,7 +55,34 @@ func TestClassMultiplicitiesStayNearAuthoredEndpoints(t *testing.T) {
 	}
 }
 
-func TestClassMultiplicitiesCoverOneSidedLoopsParallelReversedAndZeroControl(t *testing.T) {
+func requireClassMultiplicityCase(t *testing.T, src string, wants []string, profile scene.Profile) {
+	t.Helper()
+	in, ok := inputSourceProfile(t, []byte(src), profile)
+	require.True(t, ok)
+	s, _, err := Layout(in)
+	require.NoError(t, err)
+	valid, err := s.Check()
+	require.NoError(t, err)
+	require.True(t, valid, "profile=%s dump=%+v", profile, s.Dump)
+	var found []string
+	for _, l := range s.Labels {
+		found = append(found, l.Text)
+	}
+	for _, w := range wants {
+		require.Contains(t, found, w, "profile=%s", profile)
+	}
+	if profile != scene.ProfileCell {
+		return
+	}
+	out, err := cells.Render(s, cells.Options{})
+	require.NoError(t, err)
+	require.Zero(t, out.RefusedClusters, "%s", out.Text)
+	for _, w := range wants {
+		require.True(t, strings.Contains(string(out.Text), w), "cell missing %q:\n%s", w, out.Text)
+	}
+}
+
+func TestClassMultiplicitiesCoverOneSidedLoopsParallelReversed(t *testing.T) {
 	cases := []struct {
 		name  string
 		src   string
@@ -85,33 +112,13 @@ func TestClassMultiplicitiesCoverOneSidedLoopsParallelReversedAndZeroControl(t *
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, profile := range []scene.Profile{scene.ProfileVector, scene.ProfileCell} {
-				in, ok := inputSourceProfile(t, []byte(tc.src), profile)
-				require.True(t, ok)
-				s, _, err := Layout(in)
-				require.NoError(t, err)
-				valid, err := s.Check()
-				require.NoError(t, err)
-				require.True(t, valid, "profile=%s dump=%+v", profile, s.Dump)
-				var found []string
-				for _, l := range s.Labels {
-					found = append(found, l.Text)
-				}
-				for _, w := range tc.wants {
-					require.Contains(t, found, w, "profile=%s", profile)
-				}
-				if profile == scene.ProfileCell {
-					out, err := cells.Render(s, cells.Options{})
-					require.NoError(t, err)
-					require.Zero(t, out.RefusedClusters, "%s", out.Text)
-					for _, w := range tc.wants {
-						require.True(t, strings.Contains(string(out.Text), w), "cell missing %q:\n%s", w, out.Text)
-					}
-				}
+				requireClassMultiplicityCase(t, tc.src, tc.wants, profile)
 			}
 		})
 	}
+}
 
-	// Zero-count-label control keeps no extra labels and passes all checks.
+func TestClassMultiplicityZeroCountControl(t *testing.T) {
 	ctrl := "classDiagram\n  A --> B : plain\n"
 	inCtrl, ok := inputSourceProfile(t, []byte(ctrl), scene.ProfileVector)
 	require.True(t, ok)

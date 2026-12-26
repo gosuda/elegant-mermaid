@@ -252,14 +252,15 @@ impl Theme {
             if contrast(foreground, bg, 30) {
                 (ShapeStyle::InkLine, 0, foreground, false)
             } else {
-                let fallback = if is_dark(bg) {
+                let l = luminance(bg) + 3277;
+                let fallback = if l * l >= 3277 * (65536 + 3277) {
+                    Colour::default()
+                } else {
                     Colour {
                         r: 255,
                         g: 255,
                         b: 255,
                     }
-                } else {
-                    Colour::default()
                 };
                 (ShapeStyle::InkLine, 0, fallback, true)
             }

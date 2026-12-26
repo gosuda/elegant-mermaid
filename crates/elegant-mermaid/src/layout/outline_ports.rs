@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{input::Input, layered::LayoutError};
-use crate::geom::{Point, Rect};
+use crate::geom::{Point, Rect, floor_div, sin_q15};
 use crate::scene::{BoxRole, Group, GroupRole, Item, Profile, Scene, ShapeStyle};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,7 @@ enum PortKind {
     TrapBottom,
     TrapTop,
     Odd,
+    Document,
 }
 
 #[derive(Clone, Copy)]
@@ -29,8 +30,8 @@ fn port_kind_of(raw: &str) -> Option<PortKind> {
     match shape {
         "choice" | "diamond" | "diam" | "bpmn-gateway" => Some(PortKind::Diamond),
         "sm-circ" | "fr-circ" | "usecaseEllipse" | "usecaseBusiness" | "circle" | "f-circ"
-        | "cross-circ" | "iconCircle" | "doublecircle" | "dbl-circ" | "bpmn-start"
-        | "bpmn-end" | "bpmn-intermediate" | "bpmn-boundary" | "ellipse" => Some(PortKind::Ellipse),
+        | "cross-circ" | "iconCircle" | "doublecircle" | "dbl-circ" | "bpmn-start" | "bpmn-end"
+        | "bpmn-intermediate" | "bpmn-boundary" | "ellipse" => Some(PortKind::Ellipse),
         "cylinder" | "cyl" | "h-cyl" | "lin-cyl" | "bpmn-data-store" => Some(PortKind::Cylinder),
         "stadium" => Some(PortKind::Stadium),
         "hexagon" | "hex" => Some(PortKind::Hexagon),
@@ -39,6 +40,7 @@ fn port_kind_of(raw: &str) -> Option<PortKind> {
         "trapezoid" | "trap-b" => Some(PortKind::TrapBottom),
         "inv_trapezoid" | "trap-t" => Some(PortKind::TrapTop),
         "odd" => Some(PortKind::Odd),
+        "doc" | "lin-doc" => Some(PortKind::Document),
         _ => None,
     }
 }
@@ -128,6 +130,259 @@ fn contact(outline: Option<&Outline>, point: Point, adjacent: Point) -> Result<P
         | PortKind::TrapBottom
         | PortKind::TrapTop
         | PortKind::Odd => outline.slanted_contact(point, adjacent),
+        PortKind::Document => outline.document_contact(point, adjacent),
+    }
+}
+
+fn document_wave_point(rect: Rect, index: i64) -> (i64, i64) {
+    let amplitude = i64::from(rect.h / 8);
+    let baseline = i64::from(rect.y) + i64::from(rect.h) - amplitude;
+    let x = i64::from(rect.x) + floor_div(i64::from(rect.w) * index, 32);
+    let y = baseline + floor_div(amplitude * i64::from(sin_q15((index * 2048) as i32)), 32768);
+    (x, y)
+}
+
+fn slanted_polygon(rect: Rect, kind: PortKind) -> Vec<Point> {
+    let inset = (rect.h / 2).min(rect.w / 4);
+    let right = rect.x + rect.w;
+    let bottom = rect.y + rect.h;
+    let cy = rect.y + rect.h / 2;
+    match kind {
+        PortKind::LeanRight => vec![
+            Point {
+                x: rect.x + inset,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: rect.y,
+            },
+            Point {
+                x: right - inset,
+                y: bottom,
+            },
+            Point {
+                x: rect.x,
+                y: bottom,
+            },
+        ],
+        PortKind::LeanLeft => vec![
+            Point {
+                x: rect.x,
+                y: rect.y,
+            },
+            Point {
+                x: right - inset,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: bottom,
+            },
+            Point {
+                x: rect.x + inset,
+                y: bottom,
+            },
+        ],
+        PortKind::TrapBottom => vec![
+            Point {
+                x: rect.x + inset,
+                y: rect.y,
+            },
+            Point {
+                x: right - inset,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: bottom,
+            },
+            Point {
+                x: rect.x,
+                y: bottom,
+            },
+        ],
+        PortKind::TrapTop => vec![
+            Point {
+                x: rect.x,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: rect.y,
+            },
+            Point {
+                x: right - inset,
+                y: bottom,
+            },
+            Point {
+                x: rect.x + inset,
+                y: bottom,
+            },
+        ],
+        PortKind::Odd => vec![
+            Point {
+                x: rect.x,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: rect.y,
+            },
+            Point {
+                x: right,
+                y: bottom,
+            },
+            Point {
+                x: rect.x,
+                y: bottom,
+            },
+            Point {
+                x: rect.x + inset,
+                y: cy,
+            },
+        ],
+        _ => Vec::new(),
+    }
+}
+
+fn vertical_edge_intersection(a: Point, b: Point, x: i64) -> Option<i64> {
+    let (x0, x1) = (i64::from(a.x), i64::from(b.x));
+    if x0 == x1 {
+        return (x == x0).then(|| i64::from(a.y));
+    }
+    if x < x0.min(x1) || x > x0.max(x1) {
+        return None;
+    }
+    let (y0, y1) = (i64::from(a.y), i64::from(b.y));
+    Some(y0 + floor_div((y1 - y0) * (x - x0), x1 - x0))
+}
+
+fn vertical_polygon_contact(
+    points: &[Point],
+    point: Point,
+    top: bool,
+) -> Result<Option<Point>, LayoutError> {
+    if points.len() < 3 {
+        return Ok(None);
+    }
+    let x = i64::from(point.x);
+    let mut best = i64::from(point.y);
+    let mut found = false;
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        let Some(y) = vertical_edge_intersection(a, b, x) else {
+            continue;
+        };
+        if !found || (top && y < best) || (!top && y > best) {
+            best = y;
+            found = true;
+        }
+    }
+    if !found {
+        return Ok(None);
+    }
+    Ok(Some(Point {
+        y: checked_coord(i128::from(best))?,
+        ..point
+    }))
+}
+
+fn stadium_horizontal_contact(
+    b: Rect,
+    point: Point,
+    adjacent: Point,
+    r: i128,
+    cy: i128,
+) -> Result<Option<Point>, LayoutError> {
+    if point.y != adjacent.y || point.x == adjacent.x {
+        return Ok(None);
+    }
+    let k = (i128::from(point.y) - cy).abs();
+    if k > r {
+        return Ok(None);
+    }
+    let reach = (r * r - k * k).isqrt();
+    let x = if point.x == b.x && adjacent.x < point.x {
+        i128::from(b.x) + r - reach
+    } else if i128::from(point.x) == i128::from(b.x) + i128::from(b.w) && adjacent.x > point.x {
+        i128::from(b.x) + i128::from(b.w) - r + reach
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Point {
+        x: checked_coord(x)?,
+        ..point
+    }))
+}
+
+fn stadium_vertical_contact(
+    b: Rect,
+    point: Point,
+    adjacent: Point,
+    r: i128,
+    cy: i128,
+) -> Result<Option<Point>, LayoutError> {
+    if point.x != adjacent.x || point.y == adjacent.y {
+        return Ok(None);
+    }
+    let left_cx = i128::from(b.x) + r;
+    let right_cx = i128::from(b.x) + i128::from(b.w) - r;
+    let x = i128::from(point.x);
+    if x >= left_cx && x <= right_cx {
+        return Ok(None);
+    }
+    let cx = if x > right_cx { right_cx } else { left_cx };
+    let k = (x - cx).abs();
+    if k > r {
+        return Ok(None);
+    }
+    let reach = (r * r - k * k).isqrt();
+    let y = if point.y == b.y && adjacent.y < point.y {
+        cy - reach
+    } else if i128::from(point.y) == i128::from(b.y) + i128::from(b.h) && adjacent.y > point.y {
+        cy + reach
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Point {
+        y: checked_coord(y)?,
+        ..point
+    }))
+}
+
+impl Outline {
+    fn document_contact(self, point: Point, adjacent: Point) -> Result<Point, LayoutError> {
+        if point.x != adjacent.x || point.y == adjacent.y {
+            return Ok(point);
+        }
+        let rect = self.rect;
+        let bottom = i64::from(rect.y) + i64::from(rect.h);
+        if i64::from(point.y) != bottom || adjacent.y <= point.y {
+            return Ok(point);
+        }
+        let x64 = i64::from(point.x);
+        let (mut x0, mut y0) = document_wave_point(rect, 0);
+        let mut chosen = y0;
+        for index in 1..=32_i64 {
+            let (x1, y1) = document_wave_point(rect, index);
+            if x64 > x1 {
+                x0 = x1;
+                y0 = y1;
+                continue;
+            }
+            chosen = if x1 == x0 {
+                y1
+            } else {
+                y0 + floor_div((y1 - y0) * (x64 - x0), x1 - x0)
+            };
+            break;
+        }
+        Ok(Point {
+            y: checked_coord(i128::from(chosen))?,
+            ..point
+        })
     }
 }
 
@@ -209,8 +464,7 @@ impl Outline {
                 y: checked_coord(i128::from(b.y) + ry - reach)?,
                 ..point
             })
-        } else if i128::from(point.y) == i128::from(b.y) + i128::from(b.h) && adjacent.y > point.y
-        {
+        } else if i128::from(point.y) == i128::from(b.y) + i128::from(b.h) && adjacent.y > point.y {
             Ok(Point {
                 y: checked_coord(i128::from(b.y) + i128::from(b.h) - ry + reach)?,
                 ..point
@@ -223,29 +477,17 @@ impl Outline {
     fn stadium_contact(self, point: Point, adjacent: Point) -> Result<Point, LayoutError> {
         let b = self.rect;
         let r = i128::from(b.w.min(b.h) / 2);
-        if r <= 0 || point.y != adjacent.y || point.x == adjacent.x {
+        if r <= 0 {
             return Ok(point);
         }
         let cy = i128::from(b.y) + i128::from(b.h / 2);
-        let k = (i128::from(point.y) - cy).abs();
-        if k > r {
-            return Ok(point);
+        if let Some(contact) = stadium_horizontal_contact(b, point, adjacent, r, cy)? {
+            return Ok(contact);
         }
-        let reach = (r * r - k * k).isqrt();
-        if point.x == b.x && adjacent.x < point.x {
-            Ok(Point {
-                x: checked_coord(i128::from(b.x) + r - reach)?,
-                ..point
-            })
-        } else if i128::from(point.x) == i128::from(b.x) + i128::from(b.w) && adjacent.x > point.x
-        {
-            Ok(Point {
-                x: checked_coord(i128::from(b.x) + i128::from(b.w) - r + reach)?,
-                ..point
-            })
-        } else {
-            Ok(point)
+        if let Some(contact) = stadium_vertical_contact(b, point, adjacent, r, cy)? {
+            return Ok(contact);
         }
+        Ok(point)
     }
 
     fn hexagon_contact(self, point: Point, adjacent: Point) -> Result<Point, LayoutError> {
@@ -299,6 +541,19 @@ impl Outline {
     }
 
     fn slanted_contact(self, point: Point, adjacent: Point) -> Result<Point, LayoutError> {
+        if point.x == adjacent.x && point.y != adjacent.y {
+            let b = self.rect;
+            let top = point.y == b.y && adjacent.y < point.y;
+            let bottom =
+                i128::from(point.y) == i128::from(b.y) + i128::from(b.h) && adjacent.y > point.y;
+            if !top && !bottom {
+                return Ok(point);
+            }
+            return Ok(
+                vertical_polygon_contact(&slanted_polygon(b, self.kind), point, top)?
+                    .unwrap_or(point),
+            );
+        }
         if point.y != adjacent.y || point.x == adjacent.x {
             return Ok(point);
         }
@@ -332,8 +587,7 @@ impl Outline {
                 x: checked_coord(i128::from(b.x) + left_shift)?,
                 ..point
             })
-        } else if i128::from(point.x) == i128::from(b.x) + i128::from(b.w) && adjacent.x > point.x
-        {
+        } else if i128::from(point.x) == i128::from(b.x) + i128::from(b.w) && adjacent.x > point.x {
             Ok(Point {
                 x: checked_coord(i128::from(b.x) + i128::from(b.w) - right_shift)?,
                 ..point

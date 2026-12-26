@@ -10,48 +10,33 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
 
+var flowchartKinds = map[string]string{
+	"rounded": "rounded", "roundedRect": "rounded", "iconRounded": "rounded", "state": "rounded",
+	"bpmn-activity": "rounded", "delay": "rounded", "bow-rect": "rounded", "curv-trap": "rounded",
+	"console": "rounded", "browser": "rounded",
+	"stadium":    "stadium",
+	"subroutine": "subroutine", "fr-rect": "subroutine",
+	"cylinder": "cylinder", "cyl": "cylinder", "h-cyl": "cylinder", "bpmn-data-store": "cylinder",
+	"lin-cyl": "lin-cyl",
+	"diamond": "diamond", "diam": "diamond", "bpmn-gateway": "diamond",
+	"circle": "circle", "sm-circ": "circle", "f-circ": "circle", "cross-circ": "circle", "iconCircle": "circle",
+	"bpmn-start": "circle", "bpmn-end": "circle",
+	"doublecircle": "doublecircle", "dbl-circ": "doublecircle", "fr-circ": "doublecircle",
+	"bpmn-intermediate": "doublecircle", "bpmn-boundary": "doublecircle",
+	"ellipse": "ellipse",
+	"hexagon": "hexagon", "hex": "hexagon",
+	"lean_right": "lean-r", "lean-r": "lean-r",
+	"lean_left": "lean-l", "lean-l": "lean-l",
+	"trapezoid": "trap-b", "trap-b": "trap-b",
+	"inv_trapezoid": "trap-t", "trap-t": "trap-t",
+	"odd":     "odd",
+	"doc":     "doc",
+	"lin-doc": "lin-doc",
+}
+
 func flowchartKind(shape string) string {
 	base, _, _ := strings.Cut(shape, ":")
-	switch base {
-	case "", "rect", "squareRect", "icon", "iconSquare", "imageSquare", "labelRect", "text":
-		return ""
-	case "rounded", "roundedRect", "iconRounded", "state", "bpmn-activity", "delay", "bow-rect", "curv-trap", "console", "browser":
-		return "rounded"
-	case "stadium":
-		return "stadium"
-	case "subroutine", "fr-rect":
-		return "subroutine"
-	case "cylinder", "cyl", "h-cyl", "bpmn-data-store":
-		return "cylinder"
-	case "lin-cyl":
-		return "lin-cyl"
-	case "diamond", "diam", "bpmn-gateway":
-		return "diamond"
-	case "circle", "sm-circ", "f-circ", "cross-circ", "iconCircle", "bpmn-start", "bpmn-end":
-		return "circle"
-	case "doublecircle", "dbl-circ", "fr-circ", "bpmn-intermediate", "bpmn-boundary":
-		return "doublecircle"
-	case "ellipse":
-		return "ellipse"
-	case "hexagon", "hex":
-		return "hexagon"
-	case "lean_right", "lean-r":
-		return "lean-r"
-	case "lean_left", "lean-l":
-		return "lean-l"
-	case "trapezoid", "trap-b":
-		return "trap-b"
-	case "inv_trapezoid", "trap-t":
-		return "trap-t"
-	case "odd":
-		return "odd"
-	case "doc":
-		return "doc"
-	case "lin-doc":
-		return "lin-doc"
-	default:
-		return ""
-	}
+	return flowchartKinds[base]
 }
 
 func flowchartConst(profile scene.Profile, name string) (int32, error) {
@@ -71,10 +56,7 @@ func flowchartCheckedI32(v int64) (int32, error) {
 	return int32(v), nil
 }
 
-func flowchartWithSizes(in Input) (Input, error) {
-	if len(in.Sizes) > 0 {
-		return in, nil
-	}
+func flowchartMeasureInput(in Input) (measure.Metric, int32, int32, error) {
 	options := resolveOptions(in.Options)
 	metric := measure.ForRole(measure.RoleLabel)
 	if in.Profile == scene.ProfileCell {
@@ -85,39 +67,55 @@ func flowchartWithSizes(in Input) (Input, error) {
 	if in.Profile == scene.ProfileCell {
 		maxWidth = options.MaxWidth
 	}
-	target := measure.WrapTarget(metric.Profile, 0, maxWidth)
 	lineH, err := flowchartConst(in.Profile, "line_h")
+	if err != nil {
+		return measure.Metric{}, 0, 0, err
+	}
+	return metric, maxWidth, lineH, nil
+}
+
+func flowchartCustomSize(in Input, b Box, metric measure.Metric, target int32, lineH int32) (geom.Size, bool, error) {
+	if b.Role != scene.RoleNode || !b.Exclusive {
+		return geom.Size{}, false, nil
+	}
+	kind := flowchartKind(b.Shape)
+	if !flowchartNeedsSize(in.Profile, kind) {
+		return geom.Size{}, false, nil
+	}
+	lines, err := measure.StyledLines(boxText(in, b), target, metric)
+	if err != nil {
+		return geom.Size{}, false, err
+	}
+	var tw int64
+	for _, l := range lines {
+		tw = max(tw, int64(l.Width))
+	}
+	sz, err := flowchartSizeForKind(in.Profile, kind, tw, int64(len(lines))*int64(lineH))
+	if err != nil {
+		return geom.Size{}, false, err
+	}
+	return sz, true, nil
+}
+
+func flowchartWithSizes(in Input) (Input, error) {
+	if len(in.Sizes) > 0 {
+		return in, nil
+	}
+	metric, maxWidth, lineH, err := flowchartMeasureInput(in)
 	if err != nil {
 		return in, err
 	}
-	var sizes []geom.Size
+	target := measure.WrapTarget(metric.Profile, 0, maxWidth)
+	sizes := make([]geom.Size, len(in.Boxes))
 	anyCustom := false
 	for i, b := range in.Boxes {
-		var sz geom.Size
-		if b.Role == scene.RoleNode && b.Exclusive {
-			kind := flowchartKind(b.Shape)
-			if flowchartNeedsSize(in.Profile, kind) {
-				lines, err := measure.StyledLines(boxText(in, b), target, metric)
-				if err != nil {
-					return in, err
-				}
-				var tw int64
-				for _, l := range lines {
-					tw = max(tw, int64(l.Width))
-				}
-				th := int64(len(lines)) * int64(lineH)
-				sz, err = flowchartSizeForKind(in.Profile, kind, tw, th)
-				if err != nil {
-					return in, err
-				}
-				anyCustom = true
-			}
+		sz, custom, err := flowchartCustomSize(in, b, metric, target, lineH)
+		if err != nil {
+			return in, err
 		}
-		if sizes == nil && anyCustom {
-			sizes = make([]geom.Size, i, len(in.Boxes))
-		}
-		if sizes != nil {
-			sizes = append(sizes, sz)
+		if custom {
+			sizes[i] = sz
+			anyCustom = true
 		}
 	}
 	if anyCustom {
@@ -137,81 +135,106 @@ func flowchartNeedsSize(profile scene.Profile, kind string) bool {
 	}
 }
 
-func flowchartSizeForKind(profile scene.Profile, kind string, tw, th int64) (geom.Size, error) {
+type flowchartSizeConst struct {
+	padX   int64
+	padY   int64
+	border int64
+	minW   int64
+	minH   int64
+}
+
+func flowchartSizeConsts(profile scene.Profile) (flowchartSizeConst, error) {
 	padX32, err := flowchartConst(profile, "node_pad_x")
 	if err != nil {
-		return geom.Size{}, err
+		return flowchartSizeConst{}, err
 	}
 	padY32, err := flowchartConst(profile, "node_pad_y")
 	if err != nil {
-		return geom.Size{}, err
+		return flowchartSizeConst{}, err
 	}
 	border32, err := flowchartConst(profile, "node_border")
 	if err != nil {
-		return geom.Size{}, err
+		return flowchartSizeConst{}, err
 	}
 	minW32, err := flowchartConst(profile, "node_min_w")
 	if err != nil {
-		return geom.Size{}, err
+		return flowchartSizeConst{}, err
 	}
 	minH32, err := flowchartConst(profile, "node_min_h")
 	if err != nil {
-		return geom.Size{}, err
+		return flowchartSizeConst{}, err
 	}
-	padX, padY, border := int64(padX32), int64(padY32), int64(border32)
-	minW, minH := int64(minW32), int64(minH32)
-	baseW := max(tw+2*padX+2*border, minW)
-	baseH := max(th+2*padY+2*border, minH)
-	var w, h int64
+	return flowchartSizeConst{padX: int64(padX32), padY: int64(padY32), border: int64(border32), minW: int64(minW32), minH: int64(minH32)}, nil
+}
+
+func flowchartCircleSize(profile scene.Profile, kind string, c flowchartSizeConst, baseW, baseH, tw, th int64) (int64, int64, error) {
+	if profile == scene.ProfileCell {
+		return max(baseW+2, 5), max(baseH+2, 4), nil
+	}
+	iw, ih := tw+2*c.padX, th+2*c.padY
+	root, err := geom.Isqrt(iw*iw + ih*ih)
+	if err != nil {
+		return 0, 0, err
+	}
+	ring := int64(2)
+	if kind == "doublecircle" {
+		ring = 514
+	}
+	raw := root + ring
+	d := max(raw+(raw%2), max(c.minW, c.minH))
+	return d, d, nil
+}
+
+func flowchartEllipseSize(profile scene.Profile, c flowchartSizeConst, baseW, baseH, tw, th int64) (int64, int64) {
+	if profile == scene.ProfileCell {
+		return max(baseW+2, 5), max(baseH+2, 4)
+	}
+	iw, ih := tw+2*c.padX, th+2*c.padY
+	rw := geom.FloorDiv(iw*91, 64) + 2*c.border
+	rh := geom.FloorDiv(ih*91, 64) + 2*c.border
+	return max(rw+(rw%2), c.minW), max(rh+(rh%2), c.minH)
+}
+
+func flowchartRawSize(profile scene.Profile, kind string, c flowchartSizeConst, tw, th int64) (int64, int64, error) {
+	baseW := max(tw+2*c.padX+2*c.border, c.minW)
+	baseH := max(th+2*c.padY+2*c.border, c.minH)
 	switch kind {
 	case "stadium":
-		side := max(padX, baseH/2)
-		w, h = max(tw+2*side+2*border, minW), baseH
+		side := max(c.padX, baseH/2)
+		return max(tw+2*side+2*c.border, c.minW), baseH, nil
 	case "subroutine":
-		w, h = max(tw+4*padX+2*border, minW), baseH
+		return max(tw+4*c.padX+2*c.border, c.minW), baseH, nil
 	case "cylinder", "lin-cyl":
-		w, h = baseW, max(th+2*padY+2*border+768, minH)
+		return baseW, max(th+2*c.padY+2*c.border+768, c.minH), nil
 	case "diamond":
-		w = max(2*tw+2*padX+2*border, minW)
-		h = max(2*th+2*padY+2*border, minH)
+		return max(2*tw+2*c.padX+2*c.border, c.minW), max(2*th+2*c.padY+2*c.border, c.minH), nil
 	case "circle", "doublecircle":
-		if profile == scene.ProfileCell {
-			w, h = max(baseW+2, 5), max(baseH+2, 4)
-			break
-		}
-		iw, ih := tw+2*padX, th+2*padY
-		root, err := geom.Isqrt(iw*iw + ih*ih)
-		if err != nil {
-			return geom.Size{}, err
-		}
-		ring := int64(2)
-		if kind == "doublecircle" {
-			ring = 514
-		}
-		raw := root + ring
-		d := max(raw+(raw%2), max(minW, minH))
-		w, h = d, d
+		return flowchartCircleSize(profile, kind, c, baseW, baseH, tw, th)
 	case "ellipse":
-		if profile == scene.ProfileCell {
-			w, h = max(baseW+2, 5), max(baseH+2, 4)
-			break
-		}
-		iw, ih := tw+2*padX, th+2*padY
-		rw := geom.FloorDiv(iw*91, 64) + 2*border
-		rh := geom.FloorDiv(ih*91, 64) + 2*border
-		w = max(rw+(rw%2), minW)
-		h = max(rh+(rh%2), minH)
+		w, h := flowchartEllipseSize(profile, c, baseW, baseH, tw, th)
+		return w, h, nil
 	case "hexagon", "lean-r", "lean-l", "trap-b", "trap-t", "odd":
 		inset := baseH / 2
-		w, h = max(tw+2*padX+2*inset+2*border, minW), baseH
+		return max(tw+2*c.padX+2*inset+2*c.border, c.minW), baseH, nil
 	case "doc", "lin-doc":
 		extraX := int64(0)
 		if kind == "lin-doc" {
-			extraX = padX
+			extraX = c.padX
 		}
-		w, h = max(tw+2*padX+extraX+2*border, minW), baseH+baseH/7
+		return max(tw+2*c.padX+extraX+2*c.border, c.minW), baseH + baseH/7, nil
 	default:
-		w, h = baseW, baseH
+		return baseW, baseH, nil
+	}
+}
+
+func flowchartSizeForKind(profile scene.Profile, kind string, tw, th int64) (geom.Size, error) {
+	c, err := flowchartSizeConsts(profile)
+	if err != nil {
+		return geom.Size{}, err
+	}
+	w, h, err := flowchartRawSize(profile, kind, c, tw, th)
+	if err != nil {
+		return geom.Size{}, err
 	}
 	w32, err := flowchartCheckedI32(w)
 	if err != nil {
@@ -251,60 +274,92 @@ func flowchartShapeScene(in Input, s *scene.Scene) error {
 	return nil
 }
 
-func flowchartOutline(kind string, rect geom.Rect, profile scene.Profile) ([]scene.Primitive, error) {
+func flowchartPolygonOutline(kind string, rect geom.Rect) ([]scene.Primitive, bool) {
 	nodeStyle := scene.Shape{Style: "node"}
-	ruleStyle := scene.Shape{Style: "rule"}
 	right := rect.X + rect.W
 	bottom := rect.Y + rect.H
 	cx := rect.X + rect.W/2
 	cy := rect.Y + rect.H/2
+	inset := min(rect.H/2, rect.W/4)
 	pt := func(x, y int32) geom.Point { return geom.Point{X: x, Y: y} }
 	poly := func(ps ...geom.Point) []scene.Primitive {
 		return []scene.Primitive{&scene.Polygon{Shape: nodeStyle, Points: ps}}
 	}
-	inset := min(rect.H/2, rect.W/4)
+	switch kind {
+	case "diamond":
+		return poly(pt(cx, rect.Y), pt(right, cy), pt(cx, bottom), pt(rect.X, cy)), true
+	case "hexagon":
+		return poly(pt(rect.X+inset, rect.Y), pt(right-inset, rect.Y), pt(right, cy), pt(right-inset, bottom), pt(rect.X+inset, bottom), pt(rect.X, cy)), true
+	case "lean-r":
+		return poly(pt(rect.X+inset, rect.Y), pt(right, rect.Y), pt(right-inset, bottom), pt(rect.X, bottom)), true
+	case "lean-l":
+		return poly(pt(rect.X, rect.Y), pt(right-inset, rect.Y), pt(right, bottom), pt(rect.X+inset, bottom)), true
+	case "trap-b":
+		return poly(pt(rect.X+inset, rect.Y), pt(right-inset, rect.Y), pt(right, bottom), pt(rect.X, bottom)), true
+	case "trap-t":
+		return poly(pt(rect.X, rect.Y), pt(right, rect.Y), pt(right-inset, bottom), pt(rect.X+inset, bottom)), true
+	case "odd":
+		return poly(pt(rect.X, rect.Y), pt(right, rect.Y), pt(right, bottom), pt(rect.X, bottom), pt(rect.X+inset, cy)), true
+	}
+	return nil, false
+}
+
+func flowchartRoundedOutline(kind string, rect geom.Rect, profile scene.Profile) ([]scene.Primitive, bool, error) {
+	nodeStyle := scene.Shape{Style: "node"}
 	switch kind {
 	case "rounded":
 		r, err := flowchartConst(profile, "corner_radius")
 		if err != nil {
-			return nil, err
+			return nil, true, err
 		}
-		return []scene.Primitive{&scene.RoundRect{Shape: nodeStyle, Rect: rect, R: r}}, nil
+		return []scene.Primitive{&scene.RoundRect{Shape: nodeStyle, Rect: rect, R: r}}, true, nil
 	case "stadium":
 		r := int32(0)
 		if profile == scene.ProfileVector {
 			r = min(rect.W, rect.H) / 2
 		}
-		return []scene.Primitive{&scene.RoundRect{Shape: nodeStyle, Rect: rect, R: r}}, nil
-	case "subroutine":
-		return flowchartSubroutine(rect, profile)
-	case "cylinder", "lin-cyl":
-		return flowchartCylinder(rect, profile, kind == "lin-cyl"), nil
-	case "diamond":
-		return poly(pt(cx, rect.Y), pt(right, cy), pt(cx, bottom), pt(rect.X, cy)), nil
+		return []scene.Primitive{&scene.RoundRect{Shape: nodeStyle, Rect: rect, R: r}}, true, nil
+	}
+	return nil, false, nil
+}
+
+func flowchartEllipseOutline(kind string, rect geom.Rect, profile scene.Profile) ([]scene.Primitive, bool) {
+	nodeStyle := scene.Shape{Style: "node"}
+	ruleStyle := scene.Shape{Style: "rule"}
+	cx := rect.X + rect.W/2
+	cy := rect.Y + rect.H/2
+	switch kind {
 	case "circle", "ellipse":
-		return []scene.Primitive{&scene.Ellipse{Shape: nodeStyle, CX: cx, CY: cy, RX: rect.W / 2, RY: rect.H / 2}}, nil
+		return []scene.Primitive{&scene.Ellipse{Shape: nodeStyle, CX: cx, CY: cy, RX: rect.W / 2, RY: rect.H / 2}}, true
 	case "doublecircle":
 		if profile == scene.ProfileCell {
-			return []scene.Primitive{&scene.Rect{Shape: scene.Shape{Style: "node", Line: scene.LineDouble}, Rect: rect}}, nil
+			return []scene.Primitive{&scene.Rect{Shape: scene.Shape{Style: "node", Line: scene.LineDouble}, Rect: rect}}, true
 		}
 		rx, ry := rect.W/2, rect.H/2
 		return []scene.Primitive{
 			&scene.Ellipse{Shape: nodeStyle, CX: cx, CY: cy, RX: rx, RY: ry},
 			&scene.Ellipse{Shape: ruleStyle, CX: cx, CY: cy, RX: max(1, rx-256), RY: max(1, ry-256)},
-		}, nil
-	case "hexagon":
-		return poly(pt(rect.X+inset, rect.Y), pt(right-inset, rect.Y), pt(right, cy), pt(right-inset, bottom), pt(rect.X+inset, bottom), pt(rect.X, cy)), nil
-	case "lean-r":
-		return poly(pt(rect.X+inset, rect.Y), pt(right, rect.Y), pt(right-inset, bottom), pt(rect.X, bottom)), nil
-	case "lean-l":
-		return poly(pt(rect.X, rect.Y), pt(right-inset, rect.Y), pt(right, bottom), pt(rect.X+inset, bottom)), nil
-	case "trap-b":
-		return poly(pt(rect.X+inset, rect.Y), pt(right-inset, rect.Y), pt(right, bottom), pt(rect.X, bottom)), nil
-	case "trap-t":
-		return poly(pt(rect.X, rect.Y), pt(right, rect.Y), pt(right-inset, bottom), pt(rect.X+inset, bottom)), nil
-	case "odd":
-		return poly(pt(rect.X, rect.Y), pt(right, rect.Y), pt(right, bottom), pt(rect.X, bottom), pt(rect.X+inset, cy)), nil
+		}, true
+	}
+	return nil, false
+}
+
+func flowchartOutline(kind string, rect geom.Rect, profile scene.Profile) ([]scene.Primitive, error) {
+	nodeStyle := scene.Shape{Style: "node"}
+	if items, ok := flowchartPolygonOutline(kind, rect); ok {
+		return items, nil
+	}
+	if items, ok, err := flowchartRoundedOutline(kind, rect, profile); ok || err != nil {
+		return items, err
+	}
+	if items, ok := flowchartEllipseOutline(kind, rect, profile); ok {
+		return items, nil
+	}
+	switch kind {
+	case "subroutine":
+		return flowchartSubroutine(rect, profile)
+	case "cylinder", "lin-cyl":
+		return flowchartCylinder(rect, profile, kind == "lin-cyl"), nil
 	case "doc":
 		return flowchartDocument(rect, false)
 	case "lin-doc":

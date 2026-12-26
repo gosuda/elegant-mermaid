@@ -28,8 +28,7 @@ pub(super) fn is_mult_label(routes: &[Route], label: &Label) -> Option<(usize, b
 
 pub(super) fn route_has_mult(labels: &[Label], route_id: &str) -> bool {
     labels.iter().any(|l| {
-        l.owner == route_id
-            && matches!(l.id.strip_prefix(route_id), Some(".start") | Some(".end"))
+        l.owner == route_id && matches!(l.id.strip_prefix(route_id), Some(".start") | Some(".end"))
     })
 }
 
@@ -55,7 +54,7 @@ fn line_h(profile: Profile) -> Result<i64, LayoutError> {
 
 pub(super) fn place_multiplicities(
     input: &Input,
-    mut canvas: Size,
+    canvas: Size,
     boxes: &[SceneBox],
     routes: &[SceneRoute],
     labels: &mut Vec<SceneLabel>,
@@ -72,7 +71,12 @@ pub(super) fn place_multiplicities(
     };
     let metric = crate::scene::configured_metric(base_metric, &input.options.config);
     let lh = line_h(profile)?;
-    let pad = if profile == Profile::Cell { 1_i64 } else { 256_i64 };
+    let pad = if profile == Profile::Cell {
+        1_i64
+    } else {
+        256_i64
+    };
+    let base_canvas = canvas;
     let mut cw = i64::from(canvas.w);
     let mut ch = i64::from(canvas.h);
 
@@ -83,8 +87,8 @@ pub(super) fn place_multiplicities(
         if l.text.trim().is_empty() {
             continue;
         }
-        let measured = measure::styled_lines(&l.text, i32::MAX, metric)
-            .map_err(|_| LayoutError::Overflow)?;
+        let measured =
+            measure::styled_lines(&l.text, i32::MAX, metric).map_err(|_| LayoutError::Overflow)?;
         if measured.is_empty() {
             continue;
         }
@@ -134,13 +138,21 @@ pub(super) fn place_multiplicities(
             (last_pt, prev_pt, scene_marker_name(&model_route.marker_end))
         };
 
-        let chosen = choose_rect(profile, canvas, boxes, routes, labels, tip, adj, marker, tw, th, pad)?;
+        let chosen = choose_rect(
+            profile,
+            base_canvas,
+            boxes,
+            routes,
+            labels,
+            tip,
+            adj,
+            marker,
+            tw,
+            th,
+            pad,
+        )?;
         cw = cw.max(i64::from(chosen.x) + i64::from(chosen.w) + pad);
         ch = ch.max(i64::from(chosen.y) + i64::from(chosen.h) + pad);
-        canvas = Size {
-            w: i32::try_from(cw).map_err(|_| LayoutError::Overflow)?,
-            h: i32::try_from(ch).map_err(|_| LayoutError::Overflow)?,
-        };
         labels.push(SceneLabel {
             id: l.id.clone(),
             owner: l.owner.clone(),
@@ -163,7 +175,10 @@ pub(super) fn place_multiplicities(
             }));
         }
     }
-    Ok(canvas)
+    Ok(Size {
+        w: i32::try_from(cw).map_err(|_| LayoutError::Overflow)?,
+        h: i32::try_from(ch).map_err(|_| LayoutError::Overflow)?,
+    })
 }
 
 fn candidates(
@@ -229,12 +244,7 @@ fn candidates(
         for k in 0..4_i64 {
             let off = base_along + k * step_along;
             let y = if downward { ty + off } else { ty - off - th };
-            out.extend([
-                (tx + 1, y),
-                (tx - 1 - tw, y),
-                (tx + 2, y),
-                (tx - 2 - tw, y),
-            ]);
+            out.extend([(tx + 1, y), (tx - 1 - tw, y), (tx + 2, y), (tx - 2 - tw, y)]);
         }
     }
     out
@@ -361,6 +371,7 @@ fn choose_rect(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::{
@@ -376,6 +387,24 @@ mod tests {
         let bcx = f64::from(b.x) + f64::from(b.w) / 2.0;
         let bcy = f64::from(b.y) + f64::from(b.h) / 2.0;
         (acx - bcx).hypot(acy - bcy)
+    }
+
+    #[test]
+    fn fallback_multiplicities_reuse_the_original_gutter() {
+        let long = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz";
+        let src = format!(
+            "classDiagram\nnamespace N {{\n  class A\n  class B\n  class C\n}}\nA \"{long}\" --> B\nB \"{long}\" --> C\n"
+        );
+        let parsed = crate::syntax::class::parse(&src, &[]);
+        assert!(parsed.diagnostics.is_empty());
+        let (model, diags) = crate::model::class::resolve(&src, &parsed.document);
+        assert!(diags.is_empty());
+        let input = from_class(&model, Profile::Cell, DumpOptions::default()).unwrap();
+        let (scene, _) = layout(&input).unwrap();
+        let first = scene.labels().iter().find(|l| l.id == "e0.start").unwrap();
+        let second = scene.labels().iter().find(|l| l.id == "e1.start").unwrap();
+        assert_eq!(first.rect.x, second.rect.x);
+        assert!(second.rect.y >= first.rect.y + first.rect.h);
     }
 
     #[test]
@@ -405,7 +434,9 @@ mod tests {
             assert!(labels.contains_key("0..*"));
 
             assert!(dist(labels["1"], boxes["Account"]) < dist(labels["1"], boxes["Invoice"]));
-            assert!(dist(labels["0..*"], boxes["Invoice"]) < dist(labels["0..*"], boxes["Account"]));
+            assert!(
+                dist(labels["0..*"], boxes["Invoice"]) < dist(labels["0..*"], boxes["Account"])
+            );
 
             if profile == Profile::Cell {
                 let out = cells::render(&scene, &CellOptions::default()).unwrap();

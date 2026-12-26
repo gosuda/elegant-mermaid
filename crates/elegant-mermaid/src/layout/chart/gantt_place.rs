@@ -16,10 +16,10 @@ use super::xy::TextBox;
 use super::{Area, LayoutError, ZERO_RECT};
 
 impl GanttPlan<'_> {
-    fn fit(&self, r: Area) -> Area {
+    fn fit(&self, r: Area, height: i64) -> Area {
         Area {
             x: clamp(r.x, 0, (self.width - r.w).max(0)),
-            y: clamp(r.y, 0, (self.height - r.h).max(0)),
+            y: clamp(r.y, 0, (height - r.h).max(0)),
             ..r
         }
     }
@@ -145,7 +145,7 @@ impl GanttPlan<'_> {
             let area = if vert {
                 self.pack_vert_label(i, area, &placed)
             } else {
-                self.fit(area)
+                self.fit(area, height)
             };
             if self.overlaps_shown(i, area, &placed) {
                 continue;
@@ -220,11 +220,7 @@ impl GanttPlan<'_> {
             }
             LabelKind::Section => {
                 let idx = lookup(BoxKind::Section)?;
-                let row = self
-                    .boxes
-                    .get(idx)
-                    .and_then(|b| b.row)
-                    .unwrap_or(0);
+                let row = self.boxes.get(idx).and_then(|b| b.row).unwrap_or(0);
                 let y = self.row_top(row) + floor_div(self.c.bar_h - t.h, 2);
                 Ok((Area::new(self.c.section_pad, y, t.w, t.h), Align::Start))
             }

@@ -110,10 +110,11 @@ type Centerline struct {
 }
 
 func highContrastInk(bg theme.Colour) theme.Colour {
-	if theme.IsDark(bg) {
-		return theme.Colour{R: 255, G: 255, B: 255}
+	l := theme.Luminance(bg) + 3277
+	if l*l >= 3277*(65536+3277) {
+		return theme.Colour{}
 	}
-	return theme.Colour{}
+	return theme.Colour{R: 255, G: 255, B: 255}
 }
 
 func flowCenterlineShape(path *scene.Path, t *theme.Theme, bg theme.Colour) (scene.Shape, theme.Colour, bool, bool) {

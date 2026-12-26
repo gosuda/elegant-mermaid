@@ -100,11 +100,7 @@ pub(super) fn with_sizes(input: &Input) -> Result<Cow<'_, Input>, LayoutError> {
             if needs_size(profile, kind) {
                 let lines = measure::styled_lines(box_text(input, b), target, metric)
                     .map_err(|_| LayoutError::Overflow)?;
-                let tw = lines
-                    .iter()
-                    .map(|l| i64::from(l.width))
-                    .max()
-                    .unwrap_or(0);
+                let tw = lines.iter().map(|l| i64::from(l.width)).max().unwrap_or(0);
                 let count = i64::try_from(lines.len()).map_err(|_| LayoutError::Overflow)?;
                 let th = count.checked_mul(line_h).ok_or(LayoutError::Overflow)?;
                 let size = size_for_kind(profile, kind, tw, th)?;
@@ -440,7 +436,13 @@ fn subroutine_outline(
     ])
 }
 
-fn cylinder_outline(rect: Rect, right: i32, bottom: i32, profile: Profile, lined: bool) -> Vec<Item> {
+fn cylinder_outline(
+    rect: Rect,
+    right: i32,
+    bottom: i32,
+    profile: Profile,
+    lined: bool,
+) -> Vec<Item> {
     let node_shape = Shape::plain(ShapeStyle::Node);
     let rule_shape = Shape::plain(ShapeStyle::Rule);
     if profile == Profile::Cell {
@@ -534,7 +536,8 @@ fn document_outline(
         let x = checked_i32(i64::from(rect.x) + floor_div(i64::from(rect.w) * index, 32))?;
         let angle = checked_i32(index * 2048)?;
         let y = checked_i32(
-            i64::from(baseline) + floor_div(i64::from(amplitude) * i64::from(sin_q15(angle)), 32768),
+            i64::from(baseline)
+                + floor_div(i64::from(amplitude) * i64::from(sin_q15(angle)), 32768),
         )?;
         points.push(Point { x, y });
     }
@@ -577,31 +580,207 @@ mod tests {
         syntax,
     };
 
+    fn assert_vector_shape_items(scene: &crate::scene::Scene) {
+        let group = |id: &str| scene.items().iter().find(|g| g.owner == id).unwrap();
+        assert!(matches!(group("A").items[0], Item::RoundRect(_)));
+        assert!(matches!(&group("B").items[0], Item::Polygon(p) if p.points.len() == 4));
+        assert!(matches!(group("C").items[0], Item::Path(_)));
+        assert!(matches!(&group("D").items[0], Item::Ellipse(e) if e.rx == e.ry));
+    }
+
+    fn assert_flowchart_shape_profile(shorthand: &str, explicit: &str, profile: Profile) {
+        let pa = syntax::flowchart::parse(shorthand, &[]);
+        let (ma, _) = model::flowchart::resolve(shorthand, &pa.document);
+        let sa = layout(&from_flowchart(&ma, profile, DumpOptions::default()))
+            .unwrap()
+            .0;
+
+        let pb = syntax::flowchart::parse(explicit, &[]);
+        let (mb, _) = model::flowchart::resolve(explicit, &pb.document);
+        let sb = layout(&from_flowchart(&mb, profile, DumpOptions::default()))
+            .unwrap()
+            .0;
+
+        assert_eq!(sa.dump(), sb.dump());
+        assert_eq!(sa.items(), sb.items());
+        if profile == Profile::Vector {
+            assert_vector_shape_items(&sa);
+        } else {
+            let rendered = cells::render(&sa, &CellOptions::default()).unwrap();
+            assert_eq!(rendered.refused_clusters, 0, "{}", rendered.text);
+        }
+    }
+
     #[test]
     fn selected_flowchart_shapes_and_aliases_match_across_profiles() {
         let shorthand = "flowchart LR\n  A(Start) --> B{Valid?} --> C[(Store)] --> D((End))\n  E([Pill]) --> F[[Sub]] --> G{{Prep}} --> H(((Stop)))\n";
         let explicit = "flowchart LR\n  A@{ shape: rounded, label: \"Start\" } --> B@{ shape: diam, label: \"Valid?\" } --> C@{ shape: cyl, label: \"Store\" } --> D@{ shape: circle, label: \"End\" }\n  E@{ shape: stadium, label: \"Pill\" } --> F@{ shape: fr-rect, label: \"Sub\" } --> G@{ shape: hex, label: \"Prep\" } --> H@{ shape: dbl-circ, label: \"Stop\" }\n";
         for profile in [Profile::Vector, Profile::Cell] {
-            let pa = syntax::flowchart::parse(shorthand, &[]);
-            let (ma, _) = model::flowchart::resolve(shorthand, &pa.document);
-            let sa = layout(&from_flowchart(&ma, profile, DumpOptions::default())).unwrap().0;
+            assert_flowchart_shape_profile(shorthand, explicit, profile);
+        }
+    }
 
-            let pb = syntax::flowchart::parse(explicit, &[]);
-            let (mb, _) = model::flowchart::resolve(explicit, &pb.document);
-            let sb = layout(&from_flowchart(&mb, profile, DumpOptions::default())).unwrap().0;
+    fn on_stadium(rect: crate::geom::Rect, point: crate::geom::Point) -> bool {
+        let radius = f64::from(rect.w.min(rect.h) / 2);
+        if radius <= 0.0 {
+            return false;
+        }
+        let cy = f64::from(rect.y) + f64::from(rect.h) / 2.0;
+        let left_cx = f64::from(rect.x) + radius;
+        let right_cx = f64::from(rect.x + rect.w) - radius;
+        let x = f64::from(point.x);
+        let y = f64::from(point.y);
+        if x >= left_cx && x <= right_cx {
+            return (y - f64::from(rect.y)).abs() <= 1.0
+                || (y - f64::from(rect.y + rect.h)).abs() <= 1.0;
+        }
+        let cx = if x > right_cx { right_cx } else { left_cx };
+        (((x - cx) / radius).hypot((y - cy) / radius) - 1.0).abs() <= 0.03
+    }
 
-            assert_eq!(sa.dump(), sb.dump());
-            assert_eq!(sa.items(), sb.items());
-            if profile == Profile::Vector {
-                let group = |id: &str| sa.items().iter().find(|g| g.owner == id).unwrap();
-                assert!(matches!(group("A").items[0], Item::RoundRect(_)));
-                assert!(matches!(&group("B").items[0], Item::Polygon(p) if p.points.len() == 4));
-                assert!(matches!(group("C").items[0], Item::Path(_)));
-                assert!(matches!(&group("D").items[0], Item::Ellipse(e) if e.rx == e.ry));
-            } else {
-                let rendered = cells::render(&sa, &CellOptions::default()).unwrap();
-                assert_eq!(rendered.refused_clusters, 0, "{}", rendered.text);
-            }
+    #[test]
+    fn stadium_vertical_ports_meet_caps() {
+        let src = "flowchart TB\n  A([A]) --> B\n  A --> C\n  A --> D\n  A --> E\n";
+        let parsed = syntax::flowchart::parse(src, &[]);
+        let (resolved, _) = model::flowchart::resolve(src, &parsed.document);
+        let sc = layout(&from_flowchart(
+            &resolved,
+            Profile::Vector,
+            DumpOptions::default(),
+        ))
+        .unwrap()
+        .0;
+        let box_rect = sc.boxes().iter().find(|b| b.id == "A").unwrap().rect;
+        for edge in sc.items().iter().filter(|g| g.role == GroupRole::Edge) {
+            let wire = edge
+                .items
+                .iter()
+                .find_map(|it| match it {
+                    Item::Polyline(p) if p.shape.style == crate::scene::ShapeStyle::Edge => Some(p),
+                    _ => None,
+                })
+                .unwrap();
+            let start = wire.points[0];
+            assert!(
+                on_stadium(box_rect, start),
+                "contact={start:?} box={box_rect:?}"
+            );
+        }
+    }
+
+    fn on_segment(
+        a: crate::geom::Point,
+        b: crate::geom::Point,
+        p: crate::geom::Point,
+        tolerance: f64,
+    ) -> bool {
+        let (ax, ay) = (f64::from(a.x), f64::from(a.y));
+        let (bx, by) = (f64::from(b.x), f64::from(b.y));
+        let (px, py) = (f64::from(p.x), f64::from(p.y));
+        let (dx, dy) = (bx - ax, by - ay);
+        let length = dx.hypot(dy);
+        if length == 0.0 {
+            return (px - ax).hypot(py - ay) <= tolerance;
+        }
+        let cross = ((px - ax) * dy - (py - ay) * dx).abs() / length;
+        let dot = (px - ax) * dx + (py - ay) * dy;
+        cross <= tolerance && dot >= -tolerance && dot <= length * length + tolerance
+    }
+
+    fn on_trap_bottom(rect: crate::geom::Rect, point: crate::geom::Point) -> bool {
+        let inset = (rect.h / 2).min(rect.w / 4);
+        let right = rect.x + rect.w;
+        let bottom = rect.y + rect.h;
+        let top_left = crate::geom::Point {
+            x: rect.x + inset,
+            y: rect.y,
+        };
+        let top_right = crate::geom::Point {
+            x: right - inset,
+            y: rect.y,
+        };
+        let bottom_right = crate::geom::Point {
+            x: right,
+            y: bottom,
+        };
+        let bottom_left = crate::geom::Point {
+            x: rect.x,
+            y: bottom,
+        };
+        on_segment(top_left, top_right, point, 2.0)
+            || on_segment(top_right, bottom_right, point, 2.0)
+            || on_segment(bottom_right, bottom_left, point, 2.0)
+            || on_segment(bottom_left, top_left, point, 2.0)
+    }
+
+    #[test]
+    fn trapezoid_vertical_ports_meet_clipped_corners() {
+        let mut src = "flowchart TB\n  A@{ shape: trap-b, label: \"Trapezoid\" }\n".to_string();
+        for index in 0..14 {
+            src.push_str(&format!("  N{index} --> A\n"));
+        }
+        let parsed = syntax::flowchart::parse(&src, &[]);
+        let (resolved, _) = model::flowchart::resolve(&src, &parsed.document);
+        let sc = layout(&from_flowchart(
+            &resolved,
+            Profile::Vector,
+            DumpOptions::default(),
+        ))
+        .unwrap()
+        .0;
+        let box_rect = sc.boxes().iter().find(|b| b.id == "A").unwrap().rect;
+        for edge in sc.items().iter().filter(|g| g.role == GroupRole::Edge) {
+            let wire = edge
+                .items
+                .iter()
+                .find_map(|it| match it {
+                    Item::Polyline(p) if p.shape.style == crate::scene::ShapeStyle::Edge => Some(p),
+                    _ => None,
+                })
+                .unwrap();
+            let end = wire.points[wire.points.len() - 1];
+            assert!(
+                on_trap_bottom(box_rect, end),
+                "contact={end:?} box={box_rect:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn document_ports_meet_the_wave() {
+        for shape in ["doc", "lin-doc"] {
+            let src =
+                format!("flowchart TB\n  A@{{ shape: {shape}, label: \"Document\" }}\n  A --> B\n");
+            let parsed = syntax::flowchart::parse(&src, &[]);
+            let (resolved, _) = model::flowchart::resolve(&src, &parsed.document);
+            let sc = layout(&from_flowchart(
+                &resolved,
+                Profile::Vector,
+                DumpOptions::default(),
+            ))
+            .unwrap()
+            .0;
+            let box_rect = sc.boxes().iter().find(|b| b.id == "A").unwrap().rect;
+            let edge = sc
+                .items()
+                .iter()
+                .find(|g| g.role == GroupRole::Edge)
+                .unwrap();
+            let wire = edge
+                .items
+                .iter()
+                .find_map(|it| match it {
+                    Item::Polyline(p) if p.shape.style == crate::scene::ShapeStyle::Edge => Some(p),
+                    _ => None,
+                })
+                .unwrap();
+            let start = wire.points[0];
+            let bottom = box_rect.y + box_rect.h;
+            assert_eq!(box_rect.x + box_rect.w / 2, start.x, "shape={shape}");
+            assert!(
+                start.y < bottom,
+                "shape={shape} contact={start:?} box={box_rect:?}"
+            );
         }
     }
 
@@ -613,9 +792,13 @@ mod tests {
             );
             let parsed = syntax::flowchart::parse(&src, &[]);
             let (resolved, _) = model::flowchart::resolve(&src, &parsed.document);
-            let sc = layout(&from_flowchart(&resolved, Profile::Vector, DumpOptions::default()))
-                .unwrap()
-                .0;
+            let sc = layout(&from_flowchart(
+                &resolved,
+                Profile::Vector,
+                DumpOptions::default(),
+            ))
+            .unwrap()
+            .0;
             assert!(sc.check().unwrap());
             for (group, route) in sc
                 .items()
@@ -639,7 +822,12 @@ mod tests {
                         _ => None,
                     })
                     .unwrap();
-                assert_eq!(wire.points.last().copied(), Some(marker.at), "{dir} {}", route.id);
+                assert_eq!(
+                    wire.points.last().copied(),
+                    Some(marker.at),
+                    "{dir} {}",
+                    route.id
+                );
             }
         }
     }

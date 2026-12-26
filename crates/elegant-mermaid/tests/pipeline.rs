@@ -10,7 +10,13 @@ fn demo_input(profile: scene::Profile) -> layout::input::Input {
 #[test]
 fn pipeline_demo_geometry_equations() -> Result<(), Box<dyn std::error::Error>> {
     for (profile, widths, heights, margin, rank_gap) in [
-        (scene::Profile::Vector, [3622, 7618, 3807], [2304, 3584, 2304], 1024, 3072),
+        (
+            scene::Profile::Vector,
+            [3622, 7618, 3807],
+            [2304, 3584, 2304],
+            1024,
+            3072,
+        ),
         (scene::Profile::Cell, [9, 16, 8], [3, 4, 3], 1, 3),
     ] {
         let input = demo_input(profile);

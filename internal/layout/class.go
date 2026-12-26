@@ -202,24 +202,27 @@ func layoutClass(in Input) (scene.Scene, []diag.Diagnostic, error) {
 	return s, nil, nil
 }
 
-func classFamilyInput(in Input) (layered.Input, [][][]measure.StyledLine, error) {
+func classFilteredInput(in Input) Input {
 	filtered := in
-	if hasAnyClassMult(in) {
-		filtered.Labels = make([]Label, 0, len(in.Labels))
-		for _, l := range in.Labels {
-			if _, _, isMult := isClassMultLabel(in.Routes, l); !isMult {
-				filtered.Labels = append(filtered.Labels, l)
-			}
-		}
-		filtered.Routes = slices.Clone(in.Routes)
-		for i := range filtered.Routes {
-			if routeHasClassMult(in.Labels, filtered.Routes[i].ID) {
-				filtered.Routes[i].MinLength = max(filtered.Routes[i].MinLength, 2)
-			}
+	if !hasAnyClassMult(in) {
+		return filtered
+	}
+	filtered.Labels = make([]Label, 0, len(in.Labels))
+	for _, l := range in.Labels {
+		if _, _, isMult := isClassMultLabel(in.Routes, l); !isMult {
+			filtered.Labels = append(filtered.Labels, l)
 		}
 	}
-	input := familyInput(filtered)
-	input.RegionSets = nil
+	filtered.Routes = slices.Clone(in.Routes)
+	for i := range filtered.Routes {
+		if routeHasClassMult(in.Labels, filtered.Routes[i].ID) {
+			filtered.Routes[i].MinLength = max(filtered.Routes[i].MinLength, 2)
+		}
+	}
+	return filtered
+}
+
+func measureClassInputs(in Input, input *layered.Input) ([][][]measure.StyledLine, error) {
 	input.Sizes = make([]geom.Size, len(in.Boxes))
 	measured := make([][][]measure.StyledLine, len(in.ClassRows))
 	for i, rows := range in.ClassRows {
@@ -228,10 +231,20 @@ func classFamilyInput(in Input) (layered.Input, [][][]measure.StyledLine, error)
 		}
 		lines, size, err := measuredClassRows(rows, in.Profile, in.Options.FontFamily)
 		if err != nil {
-			return layered.Input{}, nil, err
+			return nil, err
 		}
 		measured[i] = lines
 		input.Sizes[i] = size
+	}
+	return measured, nil
+}
+
+func classFamilyInput(in Input) (layered.Input, [][][]measure.StyledLine, error) {
+	input := familyInput(classFilteredInput(in))
+	input.RegionSets = nil
+	measured, err := measureClassInputs(in, &input)
+	if err != nil {
+		return layered.Input{}, nil, err
 	}
 	return input, measured, nil
 }
