@@ -451,7 +451,12 @@ fn u_jog_candidates(
     let suffix = cur.get(k + 6..).unwrap_or_default();
     let mut cands = Vec::new();
     if k >= 1 && k + 5 < cur.len().saturating_sub(1) {
-        if p0.y == p1.y && p1.x == p2.x && p2.y == p3.y && p3.x == p4.x && p4.y == p5.y && p1.y == p4.y
+        if p0.y == p1.y
+            && p1.x == p2.x
+            && p2.y == p3.y
+            && p3.x == p4.x
+            && p4.y == p5.y
+            && p1.y == p4.y
         {
             let mut next = prefix.to_vec();
             next.extend([Point { x: p0.x, y: p2.y }, Point { x: p5.x, y: p2.y }]);
@@ -472,10 +477,18 @@ fn u_jog_candidates(
     }
     let head_ok = k > 0 || is_rect_node_shape(input, &route.from);
     let tail_ok = k + 5 < cur.len().saturating_sub(1) || is_rect_node_shape(input, &route.to);
-    let flat_h =
-        p0.y == p1.y && p1.x == p2.x && p2.y == p3.y && p3.x == p4.x && p4.y == p5.y && p0.y == p5.y;
-    let flat_v =
-        p0.x == p1.x && p1.y == p2.y && p2.x == p3.x && p3.y == p4.y && p4.x == p5.x && p0.x == p5.x;
+    let flat_h = p0.y == p1.y
+        && p1.x == p2.x
+        && p2.y == p3.y
+        && p3.x == p4.x
+        && p4.y == p5.y
+        && p0.y == p5.y;
+    let flat_v = p0.x == p1.x
+        && p1.y == p2.y
+        && p2.x == p3.x
+        && p3.y == p4.y
+        && p4.x == p5.x
+        && p0.x == p5.x;
     if head_ok && tail_ok && (flat_h || flat_v) {
         let mut next = prefix.to_vec();
         next.extend([p0, p5]);
@@ -486,9 +499,10 @@ fn u_jog_candidates(
 }
 
 fn endpoint_free(routes: &[SceneRoute], idx: usize, pt: Point) -> bool {
-    routes.iter().enumerate().all(|(j, r)| {
-        j == idx || (r.points.first() != Some(&pt) && r.points.last() != Some(&pt))
-    })
+    routes
+        .iter()
+        .enumerate()
+        .all(|(j, r)| j == idx || (r.points.first() != Some(&pt) && r.points.last() != Some(&pt)))
 }
 
 fn slide_rect_start_stub(
@@ -557,7 +571,10 @@ fn slide_rect_end_stub(
     let Some(tail) = tail.filter(|&pt| endpoint_free(scene.routes(), idx, pt)) else {
         return cur;
     };
-    let mut raw = cur.get(..cur.len().saturating_sub(2)).unwrap_or_default().to_vec();
+    let mut raw = cur
+        .get(..cur.len().saturating_sub(2))
+        .unwrap_or_default()
+        .to_vec();
     raw.push(tail);
     let cand = simplify_ortho(&raw);
     if jog_candidate_ok(scene, idx, &cur, &cand, gap) {

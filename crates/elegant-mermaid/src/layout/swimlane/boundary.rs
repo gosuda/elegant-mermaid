@@ -69,8 +69,10 @@ pub(super) fn shorten_boundaries(
     }
     let (b_cross, b_bends, b_len) = swimlane_route_totals(&dump.routes);
     let (a_cross, a_bends, a_len) = swimlane_route_totals(trial_scene.routes());
-    let b_score = b_cross * cross_weight + (i64::try_from(b_bends).unwrap_or(0)) * bend_weight + b_len;
-    let a_score = a_cross * cross_weight + (i64::try_from(a_bends).unwrap_or(0)) * bend_weight + a_len;
+    let b_score =
+        b_cross * cross_weight + (i64::try_from(b_bends).unwrap_or(0)) * bend_weight + b_len;
+    let a_score =
+        a_cross * cross_weight + (i64::try_from(a_bends).unwrap_or(0)) * bend_weight + a_len;
     if a_cross <= b_cross && (a_cross < b_cross || a_score < b_score) {
         *dump = trial_scene.dump_part().clone();
         *items = trial_scene.items().to_vec();
@@ -135,7 +137,10 @@ fn reroute_one_boundary(
         return false;
     }
     let (Some(fb), Some(tb)) = (
-        dump.boxes.iter().find(|b| b.id == route.from).map(|b| b.rect),
+        dump.boxes
+            .iter()
+            .find(|b| b.id == route.from)
+            .map(|b| b.rect),
         dump.boxes.iter().find(|b| b.id == route.to).map(|b| b.rect),
     ) else {
         return false;
@@ -143,15 +148,9 @@ fn reroute_one_boundary(
     let (Some(&p), Some(&q)) = (route.points.first(), route.points.last()) else {
         return false;
     };
-    let Some(best_pts) = search_best_boundary_path(
-        axis,
-        weights,
-        base_obstacles,
-        dump,
-        idx,
-        (fb, tb),
-        (p, q),
-    ) else {
+    let Some(best_pts) =
+        search_best_boundary_path(axis, weights, base_obstacles, dump, idx, (fb, tb), (p, q))
+    else {
         return false;
     };
     let Some(r_mut) = dump.routes.get_mut(idx) else {
@@ -207,7 +206,13 @@ fn search_best_boundary_path(
             weights.slot,
             (entry, exit),
         );
-        let search = Search::new(&grid, grid.vertex(exit), end_move, weights.bend, weights.cross);
+        let search = Search::new(
+            &grid,
+            grid.vertex(exit),
+            end_move,
+            weights.bend,
+            weights.cross,
+        );
         let Ok(Some(vertices)) = search.run(grid.vertex(entry), start_move) else {
             continue;
         };
@@ -241,10 +246,8 @@ fn build_reservations(axis: Axis, routes: &[SceneRoute], idx: usize) -> Vec<Rese
         if j == idx {
             continue;
         }
-        let shared = r.from == other.from
-            || r.from == other.to
-            || r.to == other.from
-            || r.to == other.to;
+        let shared =
+            r.from == other.from || r.from == other.to || r.to == other.from || r.to == other.to;
         for w in other.points.windows(2) {
             reserve(&mut reserved, axis.grid(w[0]), axis.grid(w[1]), shared);
         }

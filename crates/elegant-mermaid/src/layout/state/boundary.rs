@@ -78,9 +78,26 @@ pub(super) fn refine_group_boundaries(input: &Input, scene: &mut Scene, spans: &
         && after_m.hard_ok
         && after_m.crossings < before_m.crossings
         && after_m.soft_cost <= before_m.soft_cost
+        && routes_clear_of_captions(&trial)
     {
         *scene = trial;
     }
+}
+
+fn routes_clear_of_captions(scene: &Scene) -> bool {
+    for label in scene.labels() {
+        if label.rect.w <= 0 || label.rect.h <= 0 {
+            continue;
+        }
+        if scene
+            .routes()
+            .iter()
+            .any(|route| polyline_hits_rect_open(&route.points, label.rect))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn max_group_cross(scene: &Scene, rank_is_x: bool) -> Option<i64> {

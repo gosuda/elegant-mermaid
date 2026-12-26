@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -315,6 +316,64 @@ func TestSharedExceptionCrossingExchangeSurfaced(t *testing.T) {
 	}
 }
 
+func writeQualityComparisonRoot(t *testing.T, content string, withDumps bool) string {
+	t.Helper()
+	root := t.TempDir()
+	dirs := []string{"corpus", "tools/upstream-oracle"}
+	if withDumps {
+		dirs = append(dirs, "corpus/.cache/quality/corpus")
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		"corpus/verdicts.json":               `{"corpus/a.mmd":{"accept":true,"kind":"flowchart"}}` + "\n",
+		"corpus/a.mmd":                       content,
+		"tools/upstream-oracle/package.json": `{"dependencies":{"@dagrejs/dagre":"3.1.3","elkjs":"0.12.1"}}` + "\n",
+	}
+	if withDumps {
+		files["corpus/.cache/quality/corpus/a.mmd.dagre.json"] = "{}\n"
+		files["corpus/.cache/quality/corpus/a.mmd.elk.json"] = "{}\n"
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestBaseComparisonReadsBaseCheckoutInputs(t *testing.T) {
+	metric := `{"schema":1,"hard_ok":true,"nodes":1,"mean_node_extent":1,"crossings":0,"bends":0,"against_flow_edges":0,"total_route_length":0,"canvas_area":0,"soft_cost":0}` + "\n"
+	candidate := writeQualityComparisonRoot(t, "flowchart LR\n  A --> B\n", true)
+	base := writeQualityComparisonRoot(t, "flowchart LR\n  A --> C\n", false)
+	emd := filepath.Join(t.TempDir(), "emd-fake")
+	script := "#!/bin/sh\nlast=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\ntest -f \"$last\"\nprintf '%s\\n' '" + metric[:len(metric)-1] + "'\n"
+	if err := os.WriteFile(emd, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(candidate); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Errorf("restore working directory: %v", err)
+		}
+	}()
+
+	var out, errOut strings.Builder
+	code := execute([]string{"-emd", emd, "-base-emd", emd, "-base-root", base, "-write", "-jobs", "1"}, &out, &errOut)
+	if code != 0 || !strings.Contains(errOut.String(), "corpus/a.mmd [input changed]") {
+		t.Fatalf("execute=%d, expected base input edit in stderr:\nstderr:\n%s\nstdout:\n%s", code, errOut.String(), out.String())
+	}
+}
+
 func TestCompareBaseCandidateDistinguishesChangedInputs(t *testing.T) {
 	refs := map[string]string{"@dagrejs/dagre": "3.1.3", "elkjs": "0.12.1"}
 	base := []fixture{
@@ -334,6 +393,7 @@ func TestCompareBaseCandidateDistinguishesChangedInputs(t *testing.T) {
 	}
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "corpus/same.mmd [layout changed]") ||
+		!strings.Contains(joined, "soft_cost 100 -> 120 (+20)") ||
 		!strings.Contains(joined, "reviewer decision required") ||
 		!strings.Contains(joined, "corpus/edited.mmd [input changed]") {
 		t.Fatalf("unexpected comparison output:\n%s", joined)
