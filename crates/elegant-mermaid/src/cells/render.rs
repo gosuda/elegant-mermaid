@@ -42,13 +42,29 @@ pub enum RenderError {
     Theme(#[from] ThemeError),
 }
 pub fn render(scene: &Scene, options: &Options) -> Result<RenderResult, RenderError> {
+    render_with_default(scene, options, "")
+}
+pub fn render_with_default(
+    scene: &Scene,
+    options: &Options,
+    default_theme: &str,
+) -> Result<RenderResult, RenderError> {
     match scene.profile() {
-        Profile::Vector => super::raster::render_braille(scene, options),
-        Profile::Cell => render_cells(scene, options),
+        Profile::Vector => super::raster::render_braille_with_default(scene, options, default_theme),
+        Profile::Cell => render_cells(scene, options, default_theme),
     }
 }
-fn render_cells(scene: &Scene, options: &Options) -> Result<RenderResult, RenderError> {
-    let theme = theme::resolve(&options.theme)?;
+fn render_cells(
+    scene: &Scene,
+    options: &Options,
+    default_theme: &str,
+) -> Result<RenderResult, RenderError> {
+    let theme = theme::resolve_configured(
+        &options.theme,
+        scene.doc_theme(),
+        scene.theme_variables(),
+        default_theme,
+    )?;
     let size = scene.canvas();
     let mut canvas = Canvas::new(size.w, size.h)?;
     let mut labels = Vec::new();
