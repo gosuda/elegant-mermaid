@@ -92,7 +92,7 @@ A later `init` call without options, or with the same options, returns the same 
 
 ## Host it yourself
 
-Download `elegant-mermaid-web-v0.2.0.tar.gz` from [GitHub Releases](https://github.com/gosuda/elegant-mermaid/releases/latest) (see [`docs/releases.md`](../docs/releases.md) for checksum verification), or run `just web-package` to build the package from source into `web/dist`. Serve the extracted `elegant-mermaid-web-v0.2.0` folder (or `web/dist`) as it is:
+Download `elegant-mermaid-web-v0.2.0.tar.gz` from [GitHub Releases](https://github.com/gosuda/elegant-mermaid/releases/tag/v0.2.0) (see [`docs/releases.md`](../docs/releases.md) for checksum verification), or run `just web-package` to build the package from source into `web/dist`. Serve the extracted `elegant-mermaid-web-v0.2.0` folder (or `web/dist`) as it is:
 
 - serve `.wasm` files as `application/wasm`;
 - send `Access-Control-Allow-Origin` when pages on other origins load it.

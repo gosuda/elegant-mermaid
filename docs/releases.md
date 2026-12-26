@@ -7,42 +7,57 @@ Prebuilt binaries for `emd` (native Rust CLI), `emd-go` (static pure-Go CLI, `CG
 ### Linux (`x86_64` or `aarch64`, glibc or static `musl`)
 
 ```sh
-ARCHIVE="emd-v0.2.0-x86_64-unknown-linux-musl.tar.gz"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
-grep "  ${ARCHIVE}$" SHA256SUMS | sha256sum --check --strict
-tar -xzf "${ARCHIVE}"
-install -m 755 "emd-v0.2.0-x86_64-unknown-linux-musl/emd" "${HOME}/.local/bin/emd"
-emd --version
+(
+  set -eu
+  ARCHIVE="emd-v0.2.0-x86_64-unknown-linux-musl.tar.gz"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+  LINE="$(grep -E "^[0-9a-f]{64}  ${ARCHIVE}\$" SHA256SUMS)"
+  printf '%s\n' "${LINE}" | sha256sum --check --strict
+  tar -xzf "${ARCHIVE}"
+  mkdir -p "${HOME}/.local/bin"
+  install -m 755 "emd-v0.2.0-x86_64-unknown-linux-musl/emd" "${HOME}/.local/bin/emd"
+  "${HOME}/.local/bin/emd" --version
+)
 ```
 
-Replace `x86_64-unknown-linux-musl` with `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-musl`, or `aarch64-unknown-linux-gnu` as needed.
+Add `${HOME}/.local/bin` to `PATH` if it is not already included (`export PATH="${HOME}/.local/bin:${PATH}"`). Replace `x86_64-unknown-linux-musl` with `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-musl`, or `aarch64-unknown-linux-gnu` as needed.
 
 ### macOS (`aarch64`, `x86_64`, or `universal-apple-darwin`)
 
 ```sh
-ARCHIVE="emd-v0.2.0-universal-apple-darwin.tar.gz"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
-grep "  ${ARCHIVE}$" SHA256SUMS | shasum -a 256 --check
-tar -xzf "${ARCHIVE}"
-install -m 755 "emd-v0.2.0-universal-apple-darwin/emd" "/usr/local/bin/emd"
-emd --version
+(
+  set -eu
+  ARCHIVE="emd-v0.2.0-universal-apple-darwin.tar.gz"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+  LINE="$(grep -E "^[0-9a-f]{64}  ${ARCHIVE}\$" SHA256SUMS)"
+  printf '%s\n' "${LINE}" | shasum -a 256 --check
+  tar -xzf "${ARCHIVE}"
+  mkdir -p "${HOME}/.local/bin"
+  install -m 755 "emd-v0.2.0-universal-apple-darwin/emd" "${HOME}/.local/bin/emd"
+  "${HOME}/.local/bin/emd" --version
+)
 ```
 
-Single-slice archives (`emd-v0.2.0-aarch64-apple-darwin.tar.gz` for Apple Silicon and `emd-v0.2.0-x86_64-apple-darwin.tar.gz` for Intel) are also published.
+Add `${HOME}/.local/bin` to `PATH` if it is not already included (`export PATH="${HOME}/.local/bin:${PATH}"`). Single-slice archives (`emd-v0.2.0-aarch64-apple-darwin.tar.gz` for Apple Silicon and `emd-v0.2.0-x86_64-apple-darwin.tar.gz` for Intel) are also published.
 
 ### Windows (`x86_64` or `aarch64` MSVC, PowerShell)
 
 ```powershell
-$Archive = "emd-v0.2.0-x86_64-pc-windows-msvc.zip"
-Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/$Archive" -OutFile $Archive
-Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS" -OutFile SHA256SUMS
-$Expected = ((Select-String -Path SHA256SUMS -Pattern "  $([regex]::Escape($Archive))$").Line -split '\s+')[0]
-$Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant()
-if ($Actual -ne $Expected) { throw "SHA-256 mismatch for $Archive" }
-Expand-Archive -Path $Archive -DestinationPath . -Force
-.\emd-v0.2.0-x86_64-pc-windows-msvc\emd.exe --version
+& {
+  $ErrorActionPreference = "Stop"
+  $Archive = "emd-v0.2.0-x86_64-pc-windows-msvc.zip"
+  Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/$Archive" -OutFile $Archive
+  Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS" -OutFile SHA256SUMS
+  $Match = Select-String -Path SHA256SUMS -Pattern "^([0-9a-f]{64})  $([regex]::Escape($Archive))$"
+  if (-not $Match) { throw "Missing SHA256SUMS entry for $Archive" }
+  $Expected = $Match.Matches[0].Groups[1].Value
+  $Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant()
+  if ($Actual -ne $Expected) { throw "SHA-256 mismatch for $Archive" }
+  Expand-Archive -Path $Archive -DestinationPath . -Force
+  .\emd-v0.2.0-x86_64-pc-windows-msvc\emd.exe --version
+}
 ```
 
 For Windows on ARM, replace `x86_64-pc-windows-msvc` with `aarch64-pc-windows-msvc`.
@@ -56,11 +71,15 @@ go get github.com/gosuda/elegant-mermaid@v0.2.0
 ### Browser ESM & WebAssembly Bundle
 
 ```sh
-ARCHIVE="elegant-mermaid-web-v0.2.0.tar.gz"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
-curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
-grep "  ${ARCHIVE}$" SHA256SUMS | sha256sum --check --strict
-tar -xzf "${ARCHIVE}"
+(
+  set -eu
+  ARCHIVE="elegant-mermaid-web-v0.2.0.tar.gz"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+  curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+  LINE="$(grep -E "^[0-9a-f]{64}  ${ARCHIVE}\$" SHA256SUMS)"
+  printf '%s\n' "${LINE}" | sha256sum --check --strict
+  tar -xzf "${ARCHIVE}"
+)
 ```
 
 Serve the extracted `elegant-mermaid-web-v0.2.0/` directory (`auto.js`, `index.js`, `worker.js`, `wasm/elegant_mermaid_wasm_bg.wasm`, `fonts/`, and license notices) with `.wasm` served as `application/wasm`. See [`web/README.md`](../web/README.md) for script-tag attributes and ES module options.
