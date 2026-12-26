@@ -2,7 +2,7 @@
 import DiagramDetail from './DiagramDetail.svelte';
 import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
-import { accessibleDiagramAlt, parseSvgMetadata } from './svg-meta';
+import { accessibleDiagramAlt, exportSpecForTab, formatDisplayedScale, parseSvgMetadata } from './svg-meta';
 import TreemapPreview from './TreemapPreview.svelte';
 import { treemapItems } from './treemap';
 import { type EngineView, failureText, operationFailureText, paneContent, progressText, type TabSpec } from './view';
@@ -17,9 +17,11 @@ interface Props {
   busy?: boolean;
   svgUrl: string | null;
   heading: boolean;
+  fallbackKind?: string;
   emptyMessage: string | null;
   onretry: () => void;
   onstop?: () => void;
+  onexport?: (notice: string) => void;
 }
 
 let {
@@ -32,16 +34,17 @@ let {
   busy = false,
   svgUrl,
   heading,
+  fallbackKind = '',
   emptyMessage,
   onretry,
   onstop,
+  onexport,
 }: Props = $props();
 
 const name = $derived(ENGINE_NAME[engine]);
 const content = $derived(paneContent(view, tab.op, latest, currentInput));
-const detailSlot = $derived(
+const exportSlot = $derived(
   currentInput &&
-    tab.id === 'svg' &&
     snapshot.state === 'ready' &&
     emptyMessage === null &&
     !content.stale &&
@@ -50,8 +53,56 @@ const detailSlot = $derived(
     ? content.slot
     : null,
 );
+const detailSlot = $derived(tab.id === 'svg' ? exportSlot : null);
+const exportSpec = $derived(exportSpecForTab(tab.id, engine, heading));
+const showExport = $derived(emptyMessage === null && content.slot !== null && content.slot.output !== '');
+const svgMeta = $derived(
+  tab.id === 'svg' && content.slot !== null && content.slot.output !== ''
+    ? parseSvgMetadata(content.slot.output, fallbackKind)
+    : null,
+);
+let displayedWidth = $state<number | null>(null);
+const scaleLabel = $derived(
+  svgMeta !== null ? formatDisplayedScale(svgMeta.width, svgMeta.height, displayedWidth) : null,
+);
+const diagramAlt = $derived(
+  svgMeta !== null && content.slot !== null
+    ? accessibleDiagramAlt(engine, svgMeta, content.state, content.slot.revision, heading)
+    : `${name} SVG for revision ${content.slot?.revision ?? latest}`,
+);
 const items = $derived(detailSlot ? treemapItems(view, latest) : []);
 let controls = $state<HTMLDivElement>();
+let scrollContainer = $state<HTMLDivElement>();
+
+$effect(() => {
+  const container = scrollContainer;
+  const currentRevision = content.slot?.revision;
+  const currentUrl = svgUrl;
+  if (!container || tab.id !== 'svg' || currentUrl === null || currentRevision === undefined) {
+    displayedWidth = null;
+    return;
+  }
+  const img = container.querySelector('img');
+  if (!img) {
+    displayedWidth = null;
+    return;
+  }
+  const measure = () => {
+    const width = img.getBoundingClientRect().width;
+    displayedWidth = width > 0 ? width : null;
+  };
+  measure();
+  img.addEventListener('load', measure);
+  let observer: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => measure());
+    observer.observe(img);
+  }
+  return () => {
+    img.removeEventListener('load', measure);
+    observer?.disconnect();
+  };
+});
 
 $effect.pre(() => {
   if (detailSlot || !controls) return;
@@ -61,6 +112,33 @@ $effect.pre(() => {
   reader?.close();
   if (tabId) document.getElementById(tabId)?.focus();
 });
+
+async function exportCurrent(): Promise<void> {
+  const slot = exportSlot;
+  const spec = exportSpec;
+  if (slot === null) {
+    return;
+  }
+  if (spec.action === 'download') {
+    const blob = new Blob([slot.output], { type: spec.mime });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = spec.filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    onexport?.(`Saved ${spec.filename}.`);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(slot.output);
+    onexport?.(heading ? `Copied ${name} text output.` : 'Copied text output.');
+  } catch {
+    onexport?.('Unable to copy text automatically. Select and copy the text output directly.');
+  }
+}
 </script>
 
 <section class="pane" data-engine={engine} data-state={snapshot.state} aria-label="{name} {tab.label}">
@@ -69,20 +147,23 @@ $effect.pre(() => {
       <button type="button" onclick={onstop}>Stop {name} engine</button>
     </div>
   {/if}
-  {#if heading || (detailSlot && svgUrl)}
+  {#if heading || (detailSlot && svgUrl) || showExport || scaleLabel !== null}
     <div class="controls" bind:this={controls}>
       {#if heading}
         <h3>{name}</h3>
       {/if}
+      {#if scaleLabel !== null}
+        <span class="scale" data-testid="diagram-scale">{scaleLabel}</span>
+      {/if}
       {#if detailSlot && svgUrl}
         {#key detailSlot.revision}
-          <DiagramDetail
-            {name}
-            src={svgUrl}
-            revision={detailSlot.revision}
-            alt={accessibleDiagramAlt(engine, parseSvgMetadata(detailSlot.output), content.state, detailSlot.revision, heading)}
-          />
+          <DiagramDetail {name} src={svgUrl} revision={detailSlot.revision} alt={diagramAlt} />
         {/key}
+      {/if}
+      {#if showExport}
+        <button type="button" data-testid="export-output" disabled={exportSlot === null} onclick={exportCurrent}>
+          {exportSpec.label}
+        </button>
       {/if}
     </div>
   {/if}
@@ -132,15 +213,21 @@ $effect.pre(() => {
     {#if content.slot !== null}
       {#if tab.id === 'svg'}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="scroll" class:inspectable={items.length > 0} role="group" tabindex="0" aria-label="{name} SVG output">
+        <div
+          class="scroll"
+          class:inspectable={items.length > 0}
+          role="group"
+          tabindex="0"
+          aria-label="{name} SVG output"
+          bind:this={scrollContainer}
+        >
           {#if svgUrl !== null}
-            {@const alt = accessibleDiagramAlt(engine, parseSvgMetadata(content.slot.output), content.state, content.slot.revision, heading)}
             {#if items.length > 0}
               {#key content.slot.revision}
-                <TreemapPreview src={svgUrl} {alt} {items} />
+                <TreemapPreview src={svgUrl} alt={diagramAlt} {items} />
               {/key}
             {:else}
-              <img src={svgUrl} {alt} />
+              <img src={svgUrl} alt={diagramAlt} />
             {/if}
           {/if}
         </div>
@@ -174,8 +261,15 @@ $effect.pre(() => {
     gap: var(--sp-2);
   }
 
-  .loading {
+  .loading,
+  .scale {
     font-variant-numeric: tabular-nums;
+  }
+
+  .scale {
+    color: var(--emd-muted);
+    font-size: 0.875rem;
+    line-height: 1.42857;
   }
 
   .failure {
@@ -214,7 +308,8 @@ $effect.pre(() => {
     background: var(--emd-surface);
   }
 
-  h3, pre {
+  h3,
+  pre {
     font-size: 0.875rem;
     line-height: 1.42857;
   }
@@ -238,5 +333,6 @@ $effect.pre(() => {
     display: block;
     max-width: 100%;
     height: auto;
+    margin-inline: auto;
   }
 </style>
