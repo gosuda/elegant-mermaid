@@ -26,11 +26,11 @@ fn scene_of(source: &str, profile: Profile) -> Result<Scene, String> {
 fn scene_shows_the_version_in_both_profiles() -> Check {
     let vector = scene_of("info\n", Profile::Vector)?;
     assert_eq!((vector.canvas().w, vector.canvas().h), (400 * 64, 100 * 64));
-    assert_eq!(vector.labels()[0].lines, ["v0.1.0"]);
+    assert_eq!(vector.labels()[0].lines, ["v0.2.0"]);
     let cell = scene_of("info showInfo\n", Profile::Cell)?;
     assert_eq!((cell.canvas().w, cell.canvas().h), (6, 1));
     assert_eq!(cell.boxes()[0].id, "info");
-    assert_eq!(cell.labels()[0].lines, ["v0.1.0"]);
+    assert_eq!(cell.labels()[0].lines, ["v0.2.0"]);
     Ok(())
 }
 
@@ -53,7 +53,7 @@ fn corpus_scenes_are_valid() -> Check {
                 let result =
                     cells::render(&scene, &Options::default()).map_err(|e| e.to_string())?;
                 assert_eq!(result.refused_clusters, 0);
-                assert_eq!(result.text, "v0.1.0\n");
+                assert_eq!(result.text, "v0.2.0\n");
             }
         }
     }

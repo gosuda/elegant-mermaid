@@ -3,7 +3,7 @@
 use crate::diag::Diagnostic;
 use crate::syntax::info::ast::Info;
 
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.2.0";
 
 #[derive(Debug, Clone)]
 pub struct Model {

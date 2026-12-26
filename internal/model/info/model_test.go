@@ -14,5 +14,5 @@ func TestResolveCarriesTheLibraryVersion(t *testing.T) {
 	ast, _ := syn.Parse(src, syntax.Preprocess(src).Removed)
 	m, ds := Resolve(ast)
 	require.Empty(t, ds)
-	require.Equal(t, "0.1.0", m.Version)
+	require.Equal(t, "0.2.0", m.Version)
 }

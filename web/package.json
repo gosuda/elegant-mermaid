@@ -1,6 +1,6 @@
 {
   "name": "elegant-mermaid-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Render, check, lint, and fix Mermaid diagrams in the browser with the elegant-mermaid WebAssembly engine.",
   "license": "Apache-2.0 AND OFL-1.1 AND Unicode-3.0",
