@@ -64,7 +64,7 @@ _sloplint-install:
 
 # Build the Go CLI only: bin/emd-go
 build-go:
-    GOENV=off GOCACHEPROG='' go build -trimpath -o bin/emd-go ./cmd/emd
+    go build -trimpath -o bin/emd-go ./cmd/emd
 
 # Build the Rust CLI only: bin/emd-rs
 build-rs:
@@ -79,13 +79,13 @@ build: build-go build-rs
 playground-wasm: web-package
     rm -rf playground/static/wasm playground/static/web
     mkdir -p playground/static/wasm
-    GOENV=off GOCACHEPROG='' GOOS=js GOARCH=wasm go build -trimpath -o playground/static/wasm/emd-go.wasm ./cmd/emd-wasm
-    cp "$(GOENV=off GOCACHEPROG='' go env GOROOT)/lib/wasm/wasm_exec.js" playground/static/wasm/wasm_exec.js
+    GOOS=js GOARCH=wasm go build -trimpath -o playground/static/wasm/emd-go.wasm ./cmd/emd-wasm
+    cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" playground/static/wasm/wasm_exec.js
     cp -R web/dist playground/static/web
 
 # Render the default playground source as the sample output that the page shows before the engines load
 playground-sample:
-    node --input-type=module -e "process.stdout.write((await import('./playground/src/lib/defaults.ts')).DEFAULT_SOURCE)" | GOENV=off GOCACHEPROG='' go run ./cmd/emd render -e text --charset unicode --color never -t elegant-light > playground/src/lib/initial-text.txt
+    node --input-type=module -e "process.stdout.write((await import('./playground/src/lib/defaults.ts')).DEFAULT_SOURCE)" | go run ./cmd/emd render -e text --charset unicode --color never -t elegant-light > playground/src/lib/initial-text.txt
 
 # Go wasm, Rust wasm, and both native binaries give the same bytes on every tenth corpus file
 wasm-parity: build playground-wasm
@@ -112,7 +112,7 @@ playground-e2e: playground-build
 
 # Verify built Pages WASM bundles exist before upload
 pages-preflight:
-    GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -check-pages-dir playground/build
+    go run ./tools/releasesmoke -check-pages-dir playground/build
 
 # Smoke-test the built Pages artifact directory directly under BASE_PATH after its WASM preflight
 pages-smoke: pages-preflight
@@ -128,9 +128,9 @@ release-smoke VERSION='': build playground-wasm
     set -euo pipefail
     ver={{ quote(trim_start_match(VERSION, 'VERSION=')) }}
     if [ -n "$ver" ]; then
-      GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -require-wasm -version "$ver"
+      go run ./tools/releasesmoke -require-wasm -version "$ver"
     else
-      GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -require-wasm
+      go run ./tools/releasesmoke -require-wasm
     fi
 
 # Build the browser package into web/dist: the TypeScript modules, the Rust WebAssembly engine, the Inter fonts, and the notices
@@ -172,7 +172,7 @@ model:
 # Go, Rust, and Lean kernels agree on the generated cases
 kernel-diff: build proofs
     mkdir -p corpus/.cache/kernel
-    GOENV=off GOCACHEPROG='' go run ./tools/kernelgen > corpus/.cache/kernel/cases.txt
+    go run ./tools/kernelgen > corpus/.cache/kernel/cases.txt
     proofs/.lake/build/bin/geomcheck eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/lean.out
     bin/emd-go kernel-eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/go.out
     bin/emd-rs kernel-eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/rust.out
@@ -298,7 +298,7 @@ parity *ARGS:
 
 # Compare actual Markdown assets, rewritten hosts, diagnostics, and path handling
 markdown-parity: build
-    GOENV=off GOCACHEPROG='' go run ./tools/markdown-parity
+    go run ./tools/markdown-parity
 
 # Exercise platform path rules directly in the actual Markdown URL module
 markdown-paths:
@@ -324,7 +324,7 @@ _accept-one FILE:
     done
 
 layered-random-check JOBS='2': build
-    GOENV=off GOCACHEPROG='' go run ./tools/randgraph
+    go run ./tools/randgraph
     test "$(wc -l < corpus/.cache/random/layered.txt)" -eq 2000
     test "$(LC_ALL=C sort -u corpus/.cache/random/layered.txt | wc -l)" -eq 2000
     just _each _accept-one FILES=corpus/.cache/random/layered.txt JOBS={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
@@ -337,13 +337,13 @@ random-lean-parity JOBS='2' FAMILY='': build proofs
     set -euo pipefail
     jobs={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
     selected={{ quote(trim_start_match(FAMILY, 'FAMILY=')) }}
-    GOENV=off GOCACHEPROG='' go run ./tools/randgraph
+    go run ./tools/randgraph
     if [ -n "$selected" ]; then
       families=("$selected")
-      GOENV=off GOCACHEPROG='' go run ./tools/randmanifest "$selected"
+      go run ./tools/randmanifest "$selected"
     else
       families=(layered sequence grid tree lanes chart railroad)
-      GOENV=off GOCACHEPROG='' go run ./tools/randmanifest
+      go run ./tools/randmanifest
     fi
     total=0
     for family in "${families[@]}"; do
@@ -379,7 +379,7 @@ _validate-one FILE:
 
 # Probe _validate-one shell pipeline exit-status propagation across stand-in stages
 validate-probe:
-    GOENV=off GOCACHEPROG='' go run ./tools/verifygates
+    go run ./tools/verifygates
 
 # Every layout dump of every accepted corpus file passes geomcheck validate
 validate *ARGS:
@@ -422,13 +422,13 @@ quality *ARGS:
     jobs="$(just _jobs {{ ARGS }})"
     fixtures="$(mktemp)"
     trap 'rm -f -- "$fixtures"' EXIT
-    GOENV=off GOCACHEPROG='' go run ./tools/quality -list > "$fixtures"
+    go run ./tools/quality -list > "$fixtures"
     EMD_BIN=bin/emd-go node tools/upstream-oracle/baseline.mjs "$fixtures" "$jobs"
-    GOENV=off GOCACHEPROG='' go run ./tools/quality -emd bin/emd-go -jobs "$jobs"
+    go run ./tools/quality -emd bin/emd-go -jobs "$jobs"
 
 # Sankey and treemap comparison against pinned D3 packages; fails when dependencies are absent
 d3-check: build-go
-    GOENV=off GOCACHEPROG='' EMD_REQUIRE_D3=1 EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -v -count=1 -run '^TestD3Check$' ./internal/layout/chart/
+    EMD_REQUIRE_D3=1 EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -v -count=1 -run '^TestD3Check$' ./internal/layout/chart/
 
 alias quality-d3 := d3-check
 
@@ -454,10 +454,10 @@ check-fast:
 
 # Contrast for built-in themes, no hex colour literal in back-end code, SVG titles, config-key coverage
 theme-check: build
-    GOENV=off GOCACHEPROG='' go test -count=1 -run '^TestBuiltInThemeContrast$' ./internal/theme
+    go test -count=1 -run '^TestBuiltInThemeContrast$' ./internal/theme
     cargo nextest run --locked -p elegant-mermaid --all-features -E 'test(built_in_theme_contrast)'
     ! git grep -nE '#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\b' -- '*.go' '*.rs' ':!*_test.go' ':!*_gen.go' ':!*/gen/*' ':!tools/*' ':!**/tests/**' ':!**/tests.rs' ':!**/*_tests.rs'
-    GOENV=off GOCACHEPROG='' go test -count=1 -run '^TestCorpusSVGTitles$' ./internal/svg
+    go test -count=1 -run '^TestCorpusSVGTitles$' ./internal/svg
     cargo nextest run --locked -p elegant-mermaid --all-features -E 'test(corpus_svg_titles)'
     node tools/upstream-oracle/config-keys.mjs --missing spec/data/config-keys
 

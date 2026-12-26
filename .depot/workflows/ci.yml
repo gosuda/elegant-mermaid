@@ -95,33 +95,48 @@ jobs:
         uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         with:
           node-version: "26.13.1"
-      - name: "Check playground and web packages"
-        id: "checks"
+      - name: "Install playground packages"
+        id: "packages"
         if: "!cancelled() && steps.setup.outcome == 'success'"
-        run: |
-          just playground-check
-          just web-check
+        run: "pnpm --dir playground install --frozen-lockfile"
+      - name: "Check browser types"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground check"
+      - name: "Check browser formatting and lint"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec biome check ."
+      - name: "Run browser unit tests"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec vitest run"
+      - name: "Check the web package"
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: "just web-check"
       - name: "Build the Pages artifact"
         id: "build"
-        if: "!cancelled() && steps.checks.outcome == 'success'"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
         run: |
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
           BASE_PATH=/elegant-mermaid just playground-build
-      - name: "Check WebAssembly parity and staged release candidate"
+      - name: "Check native and WebAssembly parity"
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: "just --no-deps wasm-parity"
+      - name: "Smoke-test the staged release candidate"
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
-          just --no-deps wasm-parity
           just --no-deps release-smoke
-      - name: "Install Chromium and smoke-test the Pages artifact"
-        if: "!cancelled() && steps.build.outcome == 'success'"
+      - name: "Install Chromium"
+        id: "chromium"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec playwright install --with-deps chromium"
+      - name: "Smoke-test the Pages artifact"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
         run: |
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
-          pnpm --dir playground exec playwright install --with-deps chromium
           BASE_PATH=/elegant-mermaid just pages-smoke
