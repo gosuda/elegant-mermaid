@@ -1257,10 +1257,6 @@ onMount(() => {
     min-width: 0;
   }
 
-  .mobile-hidden {
-    display: none;
-  }
-
   .source,
   .output,
   .problems-slot {
@@ -1269,6 +1265,10 @@ onMount(() => {
     gap: var(--sp-2);
     min-width: 0;
     max-width: 100%;
+  }
+
+  .layout > .mobile-hidden {
+    display: none;
   }
 
   .output,
@@ -1387,7 +1387,7 @@ onMount(() => {
       display: none;
     }
 
-    .mobile-hidden {
+    .layout > .mobile-hidden {
       display: flex;
     }
 
