@@ -56,14 +56,24 @@ func classRoutes(in *Input, m *model.Model) {
 	ids := allocateRouteIDs(in.Boxes, len(m.Relations)+len(m.Notes))
 	for i, r := range m.Relations {
 		id := ids[i]
-		in.Routes = append(in.Routes, Route{ID: id, From: r.From, To: r.To, Orthogonal: true, MarkerStart: r.MarkerStart, MarkerEnd: r.MarkerEnd, Line: classStroke(r.Line)})
+		minLen := 1
+		if r.FromMultiplicity != "" || r.Label != "" || r.ToMultiplicity != "" {
+			minLen = 2
+		}
+		in.Routes = append(in.Routes, Route{ID: id, From: r.From, To: r.To, Orthogonal: true, MarkerStart: r.MarkerStart, MarkerEnd: r.MarkerEnd, Line: classStroke(r.Line), MinLength: minLen})
+		if r.FromMultiplicity != "" {
+			in.Labels = append(in.Labels, Label{ID: id + ".start", Owner: id, Role: scene.TextRoleLabel, Text: r.FromMultiplicity})
+		}
 		if r.Label != "" {
-			in.Labels = append(in.Labels, Label{ID: id + ".label", Owner: id, Text: r.Label})
+			in.Labels = append(in.Labels, Label{ID: id + ".label", Owner: id, Role: scene.TextRoleLabel, Text: r.Label})
+		}
+		if r.ToMultiplicity != "" {
+			in.Labels = append(in.Labels, Label{ID: id + ".end", Owner: id, Role: scene.TextRoleLabel, Text: r.ToMultiplicity})
 		}
 	}
 	for i, n := range m.Notes {
 		if classExists(m, n.Target) {
-			in.Routes = append(in.Routes, Route{ID: ids[len(m.Relations)+i], From: n.ID, To: n.Target, Orthogonal: true, MarkerEnd: "none", Line: "dashed"})
+			in.Routes = append(in.Routes, Route{ID: ids[len(m.Relations)+i], From: n.ID, To: n.Target, Orthogonal: true, MarkerEnd: "none", Line: "dashed", MinLength: 1})
 		}
 	}
 }
@@ -186,11 +196,29 @@ func layoutClass(in Input) (scene.Scene, []diag.Diagnostic, error) {
 			noteStyle(&s, b.ID)
 		}
 	}
+	if err := placeClassMultiplicities(in, &s); err != nil {
+		return s, nil, err
+	}
 	return s, nil, nil
 }
 
 func classFamilyInput(in Input) (layered.Input, [][][]measure.StyledLine, error) {
-	input := familyInput(in)
+	filtered := in
+	if hasAnyClassMult(in) {
+		filtered.Labels = make([]Label, 0, len(in.Labels))
+		for _, l := range in.Labels {
+			if _, _, isMult := isClassMultLabel(in.Routes, l); !isMult {
+				filtered.Labels = append(filtered.Labels, l)
+			}
+		}
+		filtered.Routes = slices.Clone(in.Routes)
+		for i := range filtered.Routes {
+			if routeHasClassMult(in.Labels, filtered.Routes[i].ID) {
+				filtered.Routes[i].MinLength = max(filtered.Routes[i].MinLength, 2)
+			}
+		}
+	}
+	input := familyInput(filtered)
 	input.RegionSets = nil
 	input.Sizes = make([]geom.Size, len(in.Boxes))
 	measured := make([][][]measure.StyledLine, len(in.ClassRows))
