@@ -411,3 +411,24 @@ fn weekly_gantt_ticks_all_remain_displayed() -> Check {
     assert_eq!(displayed_tick_rects(&s, "x.t"), shown_tick_rects(&s, "x.t"));
     Ok(())
 }
+
+#[test]
+fn same_date_and_edge_vert_labels_pack_onto_separate_rows() -> Check {
+    let single = "gantt\n  dateFormat YYYY-MM-DD\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n  Review :vert, v1, 2026-01-11, 0d\n";
+    let dual = "gantt\n  dateFormat YYYY-MM-DD\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n  Review :vert, v1, 2026-01-11, 0d\n  Launch :vert, v2, 2026-01-11, 0d\n";
+    for profile in [Profile::Vector, Profile::Cell] {
+        let s_single = scene_of(single, profile)?;
+        let s_dual = scene_of(dual, profile)?;
+        assert_eq!(box_of(&s_single, "t0")?.rect, box_of(&s_dual, "t0")?.rect);
+        assert_eq!(box_of(&s_single, "t1")?.rect, box_of(&s_dual, "t1")?.rect);
+        assert_eq!(box_of(&s_single, "t1")?.rect.x, box_of(&s_dual, "t2")?.rect.x);
+        let review_single = label_of(&s_single, "t1.label")?;
+        let review_dual = label_of(&s_dual, "t1.label")?;
+        let launch_dual = label_of(&s_dual, "t2.label")?;
+        assert_eq!(review_single.rect, review_dual.rect);
+        assert!(!review_dual.lines.is_empty() && !launch_dual.lines.is_empty());
+        assert!(launch_dual.rect.y >= review_dual.rect.y + review_dual.rect.h);
+        assert!(launch_dual.rect.y + launch_dual.rect.h <= s_dual.canvas().h);
+    }
+    Ok(())
+}
