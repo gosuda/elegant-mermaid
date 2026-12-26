@@ -16,6 +16,8 @@ pub struct EffectiveConfig {
     max_edges: u32,
     font_family: String,
     font_span: Span,
+    theme: String,
+    theme_variables: Vec<(String, String)>,
     site_diagnostics: Vec<Diagnostic>,
 }
 
@@ -27,6 +29,8 @@ impl Default for EffectiveConfig {
             max_edges: 500,
             font_family: String::new(),
             font_span: Span { start: 0, end: 0 },
+            theme: String::new(),
+            theme_variables: Vec::new(),
             site_diagnostics: Vec::new(),
         }
     }
@@ -79,6 +83,14 @@ impl EffectiveConfig {
         &self.font_family
     }
 
+    pub fn theme(&self) -> &str {
+        &self.theme
+    }
+
+    pub fn theme_variables(&self) -> &[(String, String)] {
+        &self.theme_variables
+    }
+
     /// Add effective shared layout keys to the canonical dump options.
     pub fn apply_to(&self, options: &mut crate::scene::DumpOptions) {
         if self.font_family.is_empty() {
@@ -111,6 +123,32 @@ impl EffectiveConfig {
                     ConfigValue::String(value) => {
                         self.font_family.clone_from(value);
                         self.font_span = entry.key_span;
+                    }
+                    _ => diagnostics.push(crate::look::malformed(entry)),
+                },
+                "theme" => match &entry.value {
+                    ConfigValue::String(value) if is_known_theme(value) => {
+                        self.theme.clone_from(value);
+                    }
+                    _ => diagnostics.push(crate::look::malformed(entry)),
+                },
+                "themeVariables" => match &entry.value {
+                    ConfigValue::Mapping(vars) => {
+                        for sub in vars {
+                            let scalar = match &sub.value {
+                                ConfigValue::String(text) | ConfigValue::Integer(text) => Some(text.as_str()),
+                                ConfigValue::Bool(flag) => Some(if *flag { "true" } else { "false" }),
+                                _ => None,
+                            };
+                            if let Some(val) = scalar {
+                                if let Some(existing) = self.theme_variables.iter_mut().find(|(k, _)| k == &sub.key) {
+                                    existing.1.clear();
+                                    existing.1.push_str(val);
+                                } else {
+                                    self.theme_variables.push((sub.key.clone(), val.to_owned()));
+                                }
+                            }
+                        }
                     }
                     _ => diagnostics.push(crate::look::malformed(entry)),
                 },
@@ -161,6 +199,10 @@ impl EffectiveConfig {
         }
         diagnostics
     }
+}
+
+fn is_known_theme(name: &str) -> bool {
+    !name.is_empty() && crate::r#gen::themes::THEMES.iter().any(|row| row.name == name)
 }
 
 fn cap(value: &ConfigValue) -> Option<u32> {
