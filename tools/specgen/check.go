@@ -33,8 +33,10 @@ var upstreamDetectorIDs = []string{
 }
 
 var (
-	recipePattern = regexp.MustCompile(`\[just ([a-z0-9-]+)(?::\s*[A-Za-z0-9_]+)?\]\s*$`)
-	idPattern     = regexp.MustCompile(`(?:^|[^A-Za-z0-9-])([a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9]{2,3})(?:$|[^A-Za-z0-9-])`)
+	recipePattern         = regexp.MustCompile(`\[just ([a-z0-9_-]+)(?::\s*[A-Za-z0-9_]+)?\]\s*$`)
+	idPattern             = regexp.MustCompile(`(?:^|[^A-Za-z0-9-])([a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9]{2,3})(?:$|[^A-Za-z0-9-])`)
+	justfileHeaderPattern = regexp.MustCompile(`^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:]*)?:`)
+	justfileAliasPattern  = regexp.MustCompile(`^alias\s+([A-Za-z_][A-Za-z0-9_-]*)\s*:=\s*([A-Za-z_][A-Za-z0-9_-]*)\s*$`)
 )
 
 type discard struct{}
@@ -103,11 +105,90 @@ func checkSources(root string, in *inputs) []string {
 	return problems
 }
 
+func parseJustfileRecipes(text string) map[string]struct{} {
+	public := make(map[string]struct{})
+	aliases := make(map[string]string)
+	privateAttr := false
+	for raw := range strings.SplitSeq(text, "\n") {
+		if strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t") {
+			continue
+		}
+		privateAttr = recordJustfileLine(strings.TrimSpace(raw), privateAttr, public, aliases)
+	}
+	resolveJustfileAliases(public, aliases)
+	return public
+}
+
+func isPrivateAttributeLine(line string) (isAttr bool, marksPrivate bool) {
+	if !strings.HasPrefix(line, "[") || !strings.HasSuffix(line, "]") {
+		return false, false
+	}
+	return true, line == "[private]" || strings.Contains(line, "[private,") || strings.Contains(line, ", private]")
+}
+
+func recordJustfileLine(line string, privateAttr bool, public map[string]struct{}, aliases map[string]string) bool {
+	if line == "" || strings.HasPrefix(line, "#") {
+		return privateAttr
+	}
+	if isAttr, marksPrivate := isPrivateAttributeLine(line); isAttr {
+		return privateAttr || marksPrivate
+	}
+	recordPublicDeclaration(line, privateAttr, public, aliases)
+	return false
+}
+
+func recordPublicDeclaration(line string, privateAttr bool, public map[string]struct{}, aliases map[string]string) {
+	if privateAttr {
+		return
+	}
+	if alias := justfileAliasPattern.FindStringSubmatch(line); alias != nil {
+		if !strings.HasPrefix(alias[1], "_") {
+			aliases[alias[1]] = alias[2]
+		}
+		return
+	}
+	if strings.Contains(line, ":=") || strings.HasPrefix(line, "set ") {
+		return
+	}
+	if header := justfileHeaderPattern.FindStringSubmatch(line); header != nil && !strings.HasPrefix(header[1], "_") {
+		public[header[1]] = struct{}{}
+	}
+}
+
+func resolveJustfileAliases(public map[string]struct{}, aliases map[string]string) {
+	for range len(aliases) {
+		for alias, target := range aliases {
+			if _, ok := public[target]; ok {
+				public[alias] = struct{}{}
+			}
+		}
+	}
+}
+
+func loadRecipeSet(root string) (map[string]struct{}, error) {
+	data, err := os.ReadFile(filepath.Join(root, "Justfile"))
+	if errors.Is(err, os.ErrNotExist) {
+		fallback := make(map[string]struct{}, len(allowedRecipes))
+		for _, name := range allowedRecipes {
+			fallback[name] = struct{}{}
+		}
+		return fallback, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseJustfileRecipes(string(data)), nil
+}
+
 func checkSpecRequirements(root string) ([]string, error) {
+	recipes, err := loadRecipeSet(root)
+	if err != nil {
+		return nil, err
+	}
 	var problems []string
 	seen := make(map[string]string)
 	specDir := filepath.Join(root, "spec")
-	err := filepath.WalkDir(specDir, func(path string, d os.DirEntry, err error) error {
+	err = filepath.WalkDir(specDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				return nil
@@ -125,7 +206,7 @@ func checkSpecRequirements(root string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		problems = append(problems, checkRequirementLines(string(data), rel, seen)...)
+		problems = append(problems, checkRequirementLinesAgainst(string(data), filepath.ToSlash(rel), seen, recipes)...)
 		return nil
 	})
 	if err != nil {
@@ -135,6 +216,14 @@ func checkSpecRequirements(root string) ([]string, error) {
 }
 
 func checkRequirementLines(text, rel string, seen map[string]string) []string {
+	recipes := make(map[string]struct{}, len(allowedRecipes))
+	for _, name := range allowedRecipes {
+		recipes[name] = struct{}{}
+	}
+	return checkRequirementLinesAgainst(text, rel, seen, recipes)
+}
+
+func checkRequirementLinesAgainst(text, rel string, seen map[string]string, recipes map[string]struct{}) []string {
 	var problems []string
 	for lineNo, line := range strings.Split(text, "\n") {
 		match := recipePattern.FindStringSubmatch(line)
@@ -142,7 +231,7 @@ func checkRequirementLines(text, rel string, seen map[string]string) []string {
 			continue
 		}
 		recipe := match[1]
-		if !slices.Contains(allowedRecipes, recipe) {
+		if _, ok := recipes[recipe]; !ok {
 			problems = append(problems, fmt.Sprintf("%s:%d: unknown recipe %q", rel, lineNo+1, recipe))
 		}
 		id := idPattern.FindStringSubmatch(line)
