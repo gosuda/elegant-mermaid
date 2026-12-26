@@ -110,6 +110,25 @@ playground-e2e: playground-build
     pnpm --dir playground exec playwright test
     PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'
 
+# Verify built Pages WASM bundles exist before upload and smoke-test the built artifact
+pages-smoke:
+    test -s playground/build/wasm/emd-go.wasm
+    test -s playground/build/wasm/wasm_exec.js
+    test -s playground/build/web/wasm/elegant_mermaid_wasm.js
+    test -s playground/build/web/wasm/elegant_mermaid_wasm_bg.wasm
+    pnpm --dir playground exec playwright test tests/pages-artifact.spec.ts
+
+# Verify single-version agreement, pnpm pins, WASM version metadata, and staged candidate CLI commands
+release-smoke VERSION='': build playground-wasm
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ver={{ quote(trim_start_match(VERSION, 'VERSION=')) }}
+    if [ -n "$ver" ]; then
+      go run ./tools/releasesmoke -require-wasm -version "$ver"
+    else
+      go run ./tools/releasesmoke -require-wasm
+    fi
+
 # Build the browser package into web/dist: the TypeScript modules, the Rust WebAssembly engine, the Inter fonts, and the notices
 web-package:
     pnpm --dir web install --frozen-lockfile
@@ -300,6 +319,32 @@ layered-random-check JOBS='2': build
     just parity FILES=corpus/.cache/random/layered.txt JOBS={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
     echo "layered-random-check: 2000 accepted and parity-checked cases"
 
+# Generate and verify 2000 random diagrams per layout family (14,000 total) through Go, Rust, and Lean
+random-lean-parity JOBS='2' FAMILY='': build proofs
+    #!/usr/bin/env bash
+    set -euo pipefail
+    jobs={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
+    selected={{ quote(trim_start_match(FAMILY, 'FAMILY=')) }}
+    go run ./tools/randgraph
+    if [ -n "$selected" ]; then
+      families=("$selected")
+      go run ./tools/randmanifest "$selected"
+    else
+      families=(layered sequence grid tree lanes chart railroad)
+      go run ./tools/randmanifest
+    fi
+    total=0
+    for family in "${families[@]}"; do
+      manifest="corpus/.cache/random/${family}.txt"
+      count="$(wc -l < "$manifest")"
+      just _each _accept-one "FILES=$manifest" "JOBS=$jobs"
+      just parity "FILES=$manifest" "JOBS=$jobs"
+      just lean-parity "FILES=$manifest" "JOBS=$jobs"
+      total=$((total + count))
+      echo "random-lean-parity: shard ${family} passed (${count} distinct inputs)"
+    done
+    echo "random-lean-parity: ${total} distinct inputs verified across ${#families[@]} shard(s)"
+
 _validate-one FILE:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -317,6 +362,10 @@ _validate-one FILE:
         exit 1
       done
     done
+
+# Probe _validate-one shell pipeline exit-status propagation across stand-in stages
+validate-probe:
+    go run ./tools/verifygates
 
 # Every layout dump of every accepted corpus file passes geomcheck validate
 validate *ARGS:
@@ -359,9 +408,11 @@ quality *ARGS:
     EMD_BIN=bin/emd-go node tools/upstream-oracle/baseline.mjs "$fixtures" "$jobs"
     go run ./tools/quality -emd bin/emd-go -jobs "$jobs"
 
-# Treemap comparison against D3; runs where the oracle packages are installed
-quality-d3:
-    go test -count=1 -run '^TestTreemapLeavesMatchD3WithinOnePixel$' ./internal/layout/chart/
+# Sankey and treemap comparison against pinned D3 packages; fails when dependencies are absent
+d3-check: build-go
+    EMD_REQUIRE_D3=1 EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -v -count=1 -run '^TestD3Check$' ./internal/layout/chart/
+
+alias quality-d3 := d3-check
 
 # Format check on the staged content of Go and Rust files; the pre-commit hook runs it
 staged-format:
@@ -397,6 +448,7 @@ verify:
     just gen-check
     just _go-gates
     just _rust-gates
+    just validate-probe
     just markdown-paths
     just slop
     just proofs
@@ -406,15 +458,18 @@ verify:
     just --no-deps markdown-parity
     just playground-wasm
     just --no-deps wasm-parity
+    just --no-deps release-smoke
     just playground-check
     just --no-deps playground-build
+    just pages-smoke
     just --no-deps playground-e2e
     just web-check
     just --no-deps web-e2e
     just --no-deps layered-random-check
+    just --no-deps random-lean-parity
     just --no-deps kernel-diff
     just validate
     just lean-parity
     just quality
-    just quality-d3
+    just --no-deps d3-check
     just --no-deps theme-check
