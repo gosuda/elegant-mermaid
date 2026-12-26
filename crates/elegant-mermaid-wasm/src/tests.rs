@@ -13,7 +13,7 @@ fn rejected(key: &str) -> String {
 fn version_matches_the_cli() {
     assert_eq!(
         emd_call("version", "", ""),
-        "{\"ok\":true,\"output\":\"emd 0.1.0\\n\",\"diagnostics\":[],\"applied\":0}"
+        "{\"ok\":true,\"output\":\"emd 0.2.0\\n\",\"diagnostics\":[],\"applied\":0}"
     );
 }
 

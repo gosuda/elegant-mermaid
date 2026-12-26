@@ -73,24 +73,20 @@ theorem measured_line_width_le {fontFamily : Bool} (cell : Bool) (text : String)
     (size : Int) (box : XY.TextBox)
     (h : XY.measureText cell text role size fontFamily = .ok box) :
     ∀ line ∈ box.lines, line.width ≤ box.w := by
-  cases hm : XY.measureText (fontFamily := fontFamily) cell text role size with
-  | error e => simp [hm] at h
-  | ok b =>
-    cases h
-    unfold XY.measureText at hm
-    cases hmet : XY.metricOf cell role size fontFamily with
-    | error e => simp [hmet, Bind.bind, Except.bind] at hm
-    | ok metric =>
-      cases hwrap : StyledMeasure.wrap metric I32_MAX text.toList with
-      | error e => simp [hmet, hwrap, Bind.bind, Except.bind] at hm
-      | ok lines =>
-        have he : (XY.TextBox.mk lines
-            (lines.foldl (fun w l => max w l.width) 0)
-            ((lines.length : Int) * XY.lineHeight cell role size)) = box := by
-          simpa [hmet, hwrap, Bind.bind, Except.bind, Pure.pure, Except.pure] using hm
-        cases he
-        intro line hline
-        exact folded_width_ge_line lines 0 line hline
+  cases hm : XY.metricOf cell role size fontFamily with
+  | error e => simp [XY.measureText, hm, Bind.bind, Except.bind] at h
+  | ok metric =>
+    cases hl : StyledMeasure.wrap metric I32_MAX text.toList with
+    | error e => simp [XY.measureText, hm, hl, Bind.bind, Except.bind] at h
+    | ok lines =>
+      have he : (XY.TextBox.mk lines
+          (lines.foldl (fun w l => max w l.width) 0)
+          ((lines.length : Int) * XY.lineHeight cell role size)) = box := by
+        simpa [XY.measureText, hm, hl, Bind.bind, Except.bind,
+          Pure.pure, Except.pure] using h
+      cases he
+      intro line hline
+      exact folded_width_ge_line lines 0 line hline
 
 theorem layout_measured_line_width_le {fontFamily : Bool} (profile : Profile) (text : String) (r : Result)
     (h : layout profile text fontFamily = .ok r) :

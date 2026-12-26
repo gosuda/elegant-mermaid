@@ -78,7 +78,7 @@ const { source: fixed, applied } = await fix('flowchart LR\n  A -> B\n', { unsaf
 | `check(source)` | `emd check --output-format json -` | `{ ok, diagnostics }` |
 | `lint(source, { select, ignore, severity })` | `emd lint --output-format json -` with that `lint` object in `emd.json` | `{ ok, diagnostics }` |
 | `fix(source, { select, ignore, severity, unsafe })` | `emd lint --fix -`, and `--unsafe-fixes` with `unsafe: true` | `{ source, applied, diagnostics }` |
-| `version()` | `emd --version` | a string such as `emd 0.1.0` |
+| `version()` | `emd --version` | a string such as `emd 0.2.0` |
 
 An absent option takes the CLI default. `ok` is `false` when a diagnostic has severity `error`; `svg` and `text` are then empty. Each diagnostic has the schema v1 shape of `emd check --output-format json`, with spans in UTF-8 byte offsets. A rejected option, such as a negative `maxWidth`, rejects the call with the error `elegant-mermaid: invalid option: max_width`.
 

@@ -62,6 +62,6 @@ func TestInfoInputIsOneBoxAndOneLabel(t *testing.T) {
 	in := cynefinDiagramInput(t, "info\nshowInfo\n", scene.ProfileCell)
 	require.Equal(t, "info", in.Kind)
 	require.Equal(t, []Box{{ID: "info", Role: scene.RoleNode}}, in.Boxes)
-	require.Equal(t, []Label{{ID: "version", Owner: "info", Text: "v0.1.0"}}, in.Labels)
+	require.Equal(t, []Label{{ID: "version", Owner: "info", Text: "v0.2.0"}}, in.Labels)
 	require.Empty(t, in.Routes)
 }

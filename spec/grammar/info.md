@@ -61,7 +61,7 @@ EOL = NEWLINE, { NEWLINE } | EOF ;
 ## Semantic resolution
 
 - info-16: showInfo MUST be accepted without changing the output; an absent showInfo MUST produce the same model as a present showInfo. [just oracle]
-- info-17: The model MUST supply the project's Version constant, `0.1.0`, not the upstream package version, a tiny-build suffix, the clock, or host data; visible version text MUST be `v0.1.0`. [just parity]
+- info-17: The model MUST supply the project's Version constant, `0.2.0`, not the upstream package version, a tiny-build suffix, the clock, or host data; visible version text MUST be `v0.2.0`. [just parity]
 - info-18: The chart adapter MUST own version-text geometry as `spec/layout/charts.md` defines; the parser MUST NOT assign coordinates or measure text. [just validate]
 - info-19: Parsed body title and accessibility fields MUST have no model effect, because infoParser only validates its AST and does not populate commonDb; shared frontmatter handling MUST remain separate. [just oracle]
 - info-20: No per-kind configuration schema exists for info; its configuration registry MUST be empty, and common theme, look, and output settings MUST remain owned by their shared specifications. [just gen-check]

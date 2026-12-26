@@ -223,12 +223,12 @@ func TestInfoSceneShowsTheVersionInBothProfiles(t *testing.T) {
 	vector := cynefinScene(t, "info\n", scene.ProfileVector)
 	require.EqualValues(t, 400*64, vector.Canvas.W)
 	require.EqualValues(t, 100*64, vector.Canvas.H)
-	require.True(t, textContents(vector)["v0.1.0"])
+	require.True(t, textContents(vector)["v0.2.0"])
 	cell := cynefinScene(t, "info showInfo\n", scene.ProfileCell)
 	require.EqualValues(t, 6, cell.Canvas.W)
 	require.EqualValues(t, 1, cell.Canvas.H)
 	require.Equal(t, "info", cell.Boxes[0].ID)
-	require.Equal(t, []string{"v0.1.0"}, cell.Labels[0].Lines)
+	require.Equal(t, []string{"v0.2.0"}, cell.Labels[0].Lines)
 }
 
 const cynefinDense = "cynefin-beta\n  complex\n  \"alpha\"\n  complicated\n  \"beta\"\n  clear\n  \"gamma\"\n  chaotic\n  \"delta\"\n  confusion\n  \"epsilon\"\n" +

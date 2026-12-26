@@ -98,7 +98,7 @@ export async function fix(source: string, options?: FixOptions): Promise<FixResu
   return (await sharedEngine()).fix(source, options);
 }
 
-/** Returns the engine version, such as `emd 0.1.0`. */
+/** Returns the engine version, such as `emd 0.2.0`. */
 export async function version(): Promise<string> {
   return (await sharedEngine()).version();
 }
