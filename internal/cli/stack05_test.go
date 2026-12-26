@@ -95,7 +95,7 @@ func TestRenderFileDestinationAutoColourReproducible(t *testing.T) {
 	})
 	forcedBytes, err := os.ReadFile(forcedOut)
 	if runErr != nil || err != nil || !strings.Contains(string(forcedBytes), "\x1b[") {
-		t.Fatalf("expected CLICOLOR_FORCE=1 to enable colour, err=%v out=%q", err, forcedBytes)
+		t.Fatalf("expected CLICOLOR_FORCE=1 to enable colour, err=%v out=%q", runErr, forcedBytes)
 	}
 
 	// --color always colours file output even with NO_COLOR=1.
