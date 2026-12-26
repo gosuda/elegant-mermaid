@@ -50,7 +50,9 @@ pub fn render_with_default(
     default_theme: &str,
 ) -> Result<RenderResult, RenderError> {
     match scene.profile() {
-        Profile::Vector => super::raster::render_braille_with_default(scene, options, default_theme),
+        Profile::Vector => {
+            super::raster::render_braille_with_default(scene, options, default_theme)
+        }
         Profile::Cell => render_cells(scene, options, default_theme),
     }
 }

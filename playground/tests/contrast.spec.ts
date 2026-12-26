@@ -4,8 +4,9 @@ const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 
 async function openPlayground(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
 }
 
 async function setSource(page: Page, text: string): Promise<void> {
@@ -14,8 +15,11 @@ async function setSource(page: Page, text: string): Promise<void> {
   await page.keyboard.insertText(text);
 }
 
-async function runCompositedAudit(page: Page): Promise<{ problems: string[]; checkedText: number; checkedDisabled: number }> {
-  return page.evaluate(() => {
+async function runCompositedAudit(
+  page: Page,
+  injectProbes = false,
+): Promise<{ problems: string[]; checkedText: number; checkedDisabled: number }> {
+  return page.evaluate((inject) => {
     type Rgba = [number, number, number, number];
 
     const parseColor = (raw: string): Rgba => {
@@ -145,12 +149,31 @@ async function runCompositedAudit(page: Page): Promise<{ problems: string[]; che
     const isDisabledControl = (element: Element): boolean =>
       element.closest('button:disabled, select:disabled, input:disabled, [aria-disabled="true"]') !== null;
 
-    const describe = (element: Element): string =>
+    const describeElement = (element: Element): string =>
       `${element.tagName.toLowerCase()}.${element.className} "${(element.textContent ?? '').trim().slice(0, 30)}"`;
 
     const problems: string[] = [];
     let checkedText = 0;
     let checkedDisabled = 0;
+
+    if (inject) {
+      const probe = document.createElement('p');
+      probe.id = 'translucent-contrast-probe';
+      probe.textContent = 'Translucent probe';
+      probe.style.background = '#ffffff';
+      probe.style.color = 'rgba(0, 0, 0, 0.4)';
+      probe.style.padding = '4px';
+      document.body.append(probe);
+
+      const cmLine = document.querySelector('.cm-line');
+      if (cmLine !== null) {
+        const nested = document.createElement('span');
+        nested.id = 'nested-editor-probe';
+        nested.textContent = 'faint-token';
+        nested.style.color = 'rgba(128, 128, 128, 0.35)';
+        cmLine.append(nested);
+      }
+    }
 
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const seenElements = new Set<Element>();
@@ -172,11 +195,12 @@ async function runCompositedAudit(page: Page): Promise<{ problems: string[]; che
       }
       checkedText += 1;
       if (measured < 4.5) {
-        problems.push(`text ${describe(parent)} ${measured.toFixed(2)}`);
+        problems.push(`text ${describeElement(parent)} ${measured.toFixed(2)}`);
       }
     }
 
-    const edgeSelector = 'button:not(:disabled), select:not(:disabled), input[type=text]:not(:disabled), .cm-editor, .scroll, .pane .failure, .pane .stale';
+    const edgeSelector =
+      'button:not(:disabled), select:not(:disabled), input[type=text]:not(:disabled), .cm-editor, .scroll, .pane .failure, .pane .stale';
     for (const element of document.querySelectorAll(edgeSelector)) {
       if (!isVisible(element)) {
         continue;
@@ -192,7 +216,7 @@ async function runCompositedAudit(page: Page): Promise<{ problems: string[]; che
       const parentBg = background(element.parentElement);
       const measured = ratio(over(rawBorder, parentBg), parentBg);
       if (measured < 3) {
-        problems.push(`edge ${describe(element)} ${measured.toFixed(2)}`);
+        problems.push(`edge ${describeElement(element)} ${measured.toFixed(2)}`);
       }
     }
 
@@ -210,13 +234,13 @@ async function runCompositedAudit(page: Page): Promise<{ problems: string[]; che
         );
         const measured = ratio(outlineColor, outlineBg);
         if (measured < 3) {
-          problems.push(`focus ${describe(focusTarget)} ${measured.toFixed(2)}`);
+          problems.push(`focus ${describeElement(focusTarget)} ${measured.toFixed(2)}`);
         }
       }
     }
 
     return { problems, checkedText, checkedDisabled };
-  });
+  }, injectProbes);
 }
 
 test.describe('composited contrast', () => {
@@ -235,26 +259,7 @@ test.describe('composited contrast', () => {
       expect(clean.checkedText).toBeGreaterThan(10);
       expect(clean.checkedDisabled).toBeGreaterThanOrEqual(1);
 
-      await page.evaluate(() => {
-        const probe = document.createElement('p');
-        probe.id = 'translucent-contrast-probe';
-        probe.textContent = 'Translucent probe';
-        probe.style.background = '#ffffff';
-        probe.style.color = 'rgba(0, 0, 0, 0.4)';
-        probe.style.padding = '4px';
-        document.body.append(probe);
-
-        const cmLine = document.querySelector('.cm-line');
-        if (cmLine !== null) {
-          const nested = document.createElement('span');
-          nested.id = 'nested-editor-probe';
-          nested.textContent = 'faint-token';
-          nested.style.color = 'rgba(128, 128, 128, 0.35)';
-          cmLine.append(nested);
-        }
-      });
-
-      const injected = await runCompositedAudit(page);
+      const injected = await runCompositedAudit(page, true);
       expect(injected.problems.some((item) => item.includes('Translucent probe'))).toBe(true);
       expect(injected.problems.some((item) => item.includes('faint-token'))).toBe(true);
     });

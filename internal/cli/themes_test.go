@@ -102,22 +102,37 @@ func TestRenderHelpListsEverySpecTheme(t *testing.T) {
 
 func TestRenderThemePrecedenceAndBaseVariables(t *testing.T) {
 	darkDoc := "---\nconfig:\n  theme: dark\n---\nflowchart LR\n  A --> B\n"
-	svg, stderr, code := invoke(t, darkDoc, "render", "-e", "svg")
-	if code != 0 || stderr != "" || !strings.Contains(svg, ".emd-bg{fill:#333333}") {
-		t.Fatalf("no-override dark frontmatter failed: code=%d stderr=%q svg=%q", code, stderr, svg)
+	requireRenderContains(t, darkDoc, ".emd-bg{fill:#333333}", "render", "-e", "svg")
+	requireRenderContains(t, darkDoc, ".emd-bg{fill:#fcfcfd}", "render", "-e", "svg", "-t", "elegant-light")
+	requireMalformedTheme(t)
+	requireBaseVariableColours(t)
+}
+
+func requireRenderContains(t *testing.T, src, want string, args ...string) {
+	t.Helper()
+	svg, stderr, code := invoke(t, src, args...)
+	if code != 0 || stderr != "" || !strings.Contains(svg, want) {
+		t.Fatalf("render failed: code=%d stderr=%q want %q svg=%q", code, stderr, want, svg)
 	}
-	lightSvg, stderr, code := invoke(t, darkDoc, "render", "-e", "svg", "-t", "elegant-light")
-	if code != 0 || stderr != "" || !strings.Contains(lightSvg, ".emd-bg{fill:#fcfcfd}") {
-		t.Fatalf("explicit -t elegant-light should override frontmatter: code=%d stderr=%q", code, stderr)
-	}
+}
+
+func requireMalformedTheme(t *testing.T) {
+	t.Helper()
 	badDoc := "---\nconfig:\n  theme: misspelled-theme\n---\nflowchart LR\n  A --> B\n"
-	_, stderr, code = invoke(t, badDoc, "render", "-e", "svg")
+	_, stderr, code := invoke(t, badDoc, "render", "-e", "svg")
 	if code != 1 || !strings.Contains(stderr, "config/malformed") {
 		t.Fatalf("misspelled frontmatter theme should exit 1 with config/malformed: code=%d stderr=%q", code, stderr)
 	}
+}
+
+func requireBaseVariableColours(t *testing.T) {
+	t.Helper()
 	baseVarsDoc := "%%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#cc3311', 'primaryColor': '#ffeecc'}}}%%\nflowchart LR\n  A --> B\n"
 	varSvg, stderr, code := invoke(t, baseVarsDoc, "render", "-e", "svg")
 	if code != 0 || stderr != "" || !strings.Contains(varSvg, ".emd-s-edge{fill:none;stroke:#cc3311") || !strings.Contains(varSvg, ".emd-s-mark{fill:#cc3311;stroke:#cc3311") {
 		t.Fatalf("base lineColor override did not colour stroke and arrowhead: code=%d stderr=%q svg=%q", code, stderr, varSvg)
 	}
+
+	darkVarsDoc := "%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#411d4e', 'darkMode': true}}}%%\nflowchart LR\n  A --> B\n"
+	requireRenderContains(t, darkVarsDoc, ".emd-s-node{fill:#411d4e;stroke:#524b54", "render", "-e", "svg")
 }

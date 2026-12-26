@@ -9,9 +9,15 @@ fn demo_input(profile: scene::Profile) -> layout::input::Input {
 
 #[test]
 fn pipeline_demo_geometry_equations() -> Result<(), Box<dyn std::error::Error>> {
-    for (profile, widths, minimum_height, margin, rank_gap) in [
-        (scene::Profile::Vector, [3622, 4577, 3807], 2304, 1024, 3072),
-        (scene::Profile::Cell, [9, 10, 8], 3, 1, 3),
+    for (profile, widths, heights, margin, rank_gap) in [
+        (
+            scene::Profile::Vector,
+            [3622, 7618, 3807],
+            [2304, 3584, 2304],
+            1024,
+            3072,
+        ),
+        (scene::Profile::Cell, [9, 16, 8], [3, 4, 3], 1, 3),
     ] {
         let input = demo_input(profile);
         let rendered = layout::families::layout(&input)?.0;
@@ -29,9 +35,9 @@ fn pipeline_demo_geometry_equations() -> Result<(), Box<dyn std::error::Error>> 
                 .collect::<Vec<_>>(),
             ["A", "B", "C"]
         );
-        for (node, width) in rendered.boxes().iter().zip(widths) {
+        for ((node, width), height) in rendered.boxes().iter().zip(widths).zip(heights) {
             assert_eq!(node.rect.w, width);
-            assert_eq!(node.rect.h, minimum_height);
+            assert_eq!(node.rect.h, height);
         }
         let boxes = rendered.boxes();
         assert_eq!(boxes[0].rect.x, margin);
@@ -47,18 +53,18 @@ fn pipeline_demo_geometry_equations() -> Result<(), Box<dyn std::error::Error>> 
             .find(|label| label.owner == "e1")
             .ok_or("missing label on the edge from Choice to Done")?;
         let half_gap = (rank_gap + 1) / 2;
-        let clearance = match profile {
-            scene::Profile::Vector => half_gap,
-            scene::Profile::Cell => half_gap + 1,
+        let (before_clearance, after_clearance) = match profile {
+            scene::Profile::Vector => (half_gap, half_gap),
+            scene::Profile::Cell => (half_gap, half_gap + 1),
         };
         assert_eq!(
             yes.rect.x - (boxes[1].rect.x + boxes[1].rect.w),
-            clearance,
+            before_clearance,
             "{profile:?}: clearance before the label"
         );
         assert_eq!(
             boxes[2].rect.x - (yes.rect.x + yes.rect.w),
-            clearance,
+            after_clearance,
             "{profile:?}: clearance after the label"
         );
         assert!(

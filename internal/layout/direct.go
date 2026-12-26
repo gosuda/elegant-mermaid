@@ -193,7 +193,7 @@ func exchangeEnds(boxes []Box, routes []scene.Route) map[string]incident {
 	ends := make(map[string]incident, len(boxes))
 	for _, b := range boxes {
 		switch b.Shape {
-		case "", "rect", "squareRect", "roundedRect":
+		case "", "rect", "squareRect", "roundedRect", "rounded":
 			ends[b.ID] = incident{}
 		}
 	}

@@ -69,6 +69,7 @@ impl Key {
     }
 }
 
+#[derive(Default)]
 pub struct Options {
     pub theme: String,
     pub background: String,
@@ -78,21 +79,6 @@ pub struct Options {
     pub unsafe_fixes: bool,
     pub width: u32,
     pub lint: LintConfig,
-}
-
-impl Default for Options {
-    fn default() -> Options {
-        Options {
-            theme: String::new(),
-            background: String::new(),
-            ascii: false,
-            cell: false,
-            model: false,
-            unsafe_fixes: false,
-            width: 0,
-            lint: LintConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

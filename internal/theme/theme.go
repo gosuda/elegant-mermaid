@@ -3,7 +3,6 @@ package theme
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 )
@@ -146,60 +145,77 @@ func (t *Theme) loadChoices() {
 	}
 }
 
-func (t *Theme) applyVariables(vars [][2]string) {
-	lookup := make(map[string]string, len(vars))
+type themeVariableMap map[string]string
+
+func newThemeVariableMap(vars [][2]string) themeVariableMap {
+	lookup := make(themeVariableMap, len(vars))
 	for _, pair := range vars {
 		lookup[pair[0]] = pair[1]
 	}
-	parseOpt := func(key string) (Colour, bool) {
-		raw, ok := lookup[key]
-		if !ok {
-			return Colour{}, false
-		}
-		c, err := ParseHex(raw)
-		if err != nil {
-			return Colour{}, false
-		}
-		return c, true
-	}
+	return lookup
+}
 
-	hasBg := false
-	if bg, ok := parseOpt("background"); ok {
+func (vars themeVariableMap) colour(key string) (Colour, bool) {
+	raw, ok := vars[key]
+	if !ok {
+		return Colour{}, false
+	}
+	c, err := ParseHex(raw)
+	if err != nil {
+		return Colour{}, false
+	}
+	return c, true
+}
+
+func (vars themeVariableMap) darkMode(fallback bool) (dark, present bool) {
+	switch vars["darkMode"] {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return fallback, false
+	}
+}
+
+func variableBorder(dark bool, c Colour) Colour {
+	if dark {
+		return MkBorderDark(c)
+	}
+	return MkBorderLight(c)
+}
+
+func (t *Theme) applyVariables(vars [][2]string) {
+	lookup := newThemeVariableMap(vars)
+	t.applySchemeVariables(lookup)
+	t.applyTokenVariables(lookup)
+	t.applySeriesVariables(lookup)
+	t.recomputeChoices()
+}
+
+func (t *Theme) applySchemeVariables(vars themeVariableMap) {
+	bg, hasBg := vars.colour("background")
+	if hasBg {
 		t.colours[Background] = bg
-		hasBg = true
 	}
-	dark := IsDark(t.colours[Background])
-	hasDark := false
-	if rawDark, ok := lookup["darkMode"]; ok {
-		switch rawDark {
-		case "true":
-			dark, hasDark = true, true
-		case "false":
-			dark, hasDark = false, true
-		}
-	}
-	mkBorder := func(c Colour) Colour {
-		if dark {
-			return MkBorderDark(c)
-		}
-		return MkBorderLight(c)
-	}
-
-	if primary, ok := parseOpt("primaryColor"); ok {
+	dark, hasDark := vars.darkMode(IsDark(t.colours[Background]))
+	if primary, ok := vars.colour("primaryColor"); ok {
 		t.colours[Surface] = primary
-		t.colours[Border] = mkBorder(primary)
+		t.colours[Border] = variableBorder(dark, primary)
 		t.colours[Foreground] = Invert(primary)
 	}
-	if secondary, ok := parseOpt("secondaryColor"); ok {
-		t.colours[Accent] = mkBorder(secondary)
+	if secondary, ok := vars.colour("secondaryColor"); ok {
+		t.colours[Accent] = variableBorder(dark, secondary)
 	}
-	if tertiary, ok := parseOpt("tertiaryColor"); ok {
+	if tertiary, ok := vars.colour("tertiaryColor"); ok {
 		t.colours[Success] = tertiary
 	}
 	if (hasBg || hasDark) && t.name == "base" {
 		t.colours[Line] = Invert(t.colours[Background])
 	}
+}
 
+func (t *Theme) applyTokenVariables(vars themeVariableMap) {
 	for _, pair := range []struct {
 		key   string
 		token Token
@@ -217,30 +233,33 @@ func (t *Theme) applyVariables(vars [][2]string) {
 		{"errorBkgColor", Error},
 		{"noteBkgColor", Warning},
 	} {
-		if c, ok := parseOpt(pair.key); ok {
+		if c, ok := vars.colour(pair.key); ok {
 			t.colours[pair.token] = c
 		}
 	}
+}
 
+func (t *Theme) applySeriesVariables(vars themeVariableMap) {
 	for i := range 12 {
-		tok := Series0 + Token(i)
-		if c, ok := parseOpt("git" + strconv.Itoa(i)); ok {
-			t.colours[tok] = c
-		}
-		if c, ok := parseOpt("cScale" + strconv.Itoa(i)); ok {
-			t.colours[tok] = c
-		}
-		if c, ok := parseOpt("cScale" + strconv.Itoa(i+1)); ok && i == 11 {
-			if _, hasZeroIndexed := parseOpt("cScale11"); !hasZeroIndexed {
-				t.colours[tok] = c
-			}
-		}
-		if c, ok := parseOpt("pie" + strconv.Itoa(i+1)); ok {
-			t.colours[tok] = c
+		if c, ok := vars.colour("git" + strconv.Itoa(i)); ok {
+			t.colours[Series0+Token(i)] = c
 		}
 	}
-
-	t.recomputeChoices()
+	for i := range 12 {
+		if c, ok := vars.colour("cScale" + strconv.Itoa(i)); ok {
+			t.colours[Series0+Token(i)] = c
+		}
+	}
+	if c, ok := vars.colour("cScale12"); ok {
+		if _, hasZeroIndexed := vars.colour("cScale11"); !hasZeroIndexed {
+			t.colours[Series11] = c
+		}
+	}
+	for i := range 12 {
+		if c, ok := vars.colour("pie" + strconv.Itoa(i+1)); ok {
+			t.colours[Series0+Token(i)] = c
+		}
+	}
 }
 
 func (t *Theme) recomputeChoices() {
@@ -260,25 +279,27 @@ func (t *Theme) recomputeChoices() {
 			t.strokes[token] = Line
 		}
 	}
+	for i := range 12 {
+		t.text[i] = seriesTextChoice(fg, bg, t.colours[Series0+Token(i)])
+	}
+}
+
+func seriesTextChoice(fg, bg, fill Colour) TextChoice {
 	yFg := int64(Luminance(fg)) + 3277
 	yBg := int64(Luminance(bg)) + 3277
-	for i := range 12 {
-		fill := t.colours[Series0+Token(i)]
-		yFill := int64(Luminance(fill)) + 3277
-		fgOK := Contrast(fg, fill, 45)
-		bgOK := Contrast(bg, fill, 45)
-		numFg, denFg := max(yFg, yFill), min(yFg, yFill)
-		numBg, denBg := max(yBg, yFill), min(yBg, yFill)
-		switch {
-		case fgOK && (!bgOK || numFg*denBg > numBg*denFg):
-			t.text[i] = TextForeground
-		case bgOK && (!fgOK || numBg*denFg > numFg*denBg):
-			t.text[i] = TextBackground
-		default:
-			t.text[i] = TextPlate
-		}
+	yFill := int64(Luminance(fill)) + 3277
+	fgOK := Contrast(fg, fill, 45)
+	bgOK := Contrast(bg, fill, 45)
+	numFg, denFg := max(yFg, yFill), min(yFg, yFill)
+	numBg, denBg := max(yBg, yFill), min(yBg, yFill)
+	switch {
+	case fgOK && (!bgOK || numFg*denBg > numBg*denFg):
+		return TextForeground
+	case bgOK && (!fgOK || numBg*denFg > numFg*denBg):
+		return TextBackground
+	default:
+		return TextPlate
 	}
-	_ = strings.TrimSpace
 }
 
 func (t Theme) Name() string { return t.name }

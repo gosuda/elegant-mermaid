@@ -3,10 +3,13 @@ import { expect, type Page, test } from '@playwright/test';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 const SAFE_FIX_SOURCE = 'flowchart LR\n A -> B';
 
-async function openPlayground(page: Page): Promise<void> {
+async function openPlayground(page: Page, compare = true): Promise<void> {
   await page.goto('./');
-  await expect(page.locator('[data-engine="go"]').first()).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('[data-engine="rust"]').first()).toHaveAttribute('data-state', 'ready');
+  if (compare) {
+    await page.getByRole('radio', { name: 'Compare' }).check();
+    await expect(page.locator('[data-engine="go"]').first()).toHaveAttribute('data-state', 'ready');
+  }
 }
 
 async function setSource(page: Page, text: string): Promise<void> {
@@ -15,7 +18,7 @@ async function setSource(page: Page, text: string): Promise<void> {
   await page.keyboard.insertText(text);
 }
 
-async function faultRustLint(page: Page, mode: 'invalid' | 'different'): Promise<void> {
+async function faultRustLint(page: Page, mode: 'invalid' | 'different' | 'severity-disagreement'): Promise<void> {
   await page.route(/elegant_mermaid_wasm\.js(?:\?.*)?$/, async (route) => {
     const response = await route.fetch();
     const script = await response.text();
@@ -27,6 +30,14 @@ export function emdCall(op, source, optionsJson) {
   if (op === 'lint' && ${mode === 'different' ? 'true' : 'false'}) {
     const answer = JSON.parse(nativeEmdCall(op, source, optionsJson));
     for (const diagnostic of answer.diagnostics) diagnostic.message += ' Rust difference';
+    return JSON.stringify(answer);
+  }
+  if (op === 'lint' && ${mode === 'severity-disagreement' ? 'true' : 'false'}) {
+    const answer = JSON.parse(nativeEmdCall(op, source, optionsJson));
+    for (const diagnostic of answer.diagnostics) {
+      diagnostic.severity = 'warning';
+      diagnostic.fixes = [];
+    }
     return JSON.stringify(answer);
   }
   return nativeEmdCall(op, source, optionsJson);
@@ -71,6 +82,17 @@ test('different current lint diagnostics show a parity warning', async ({ page }
 
   await expect(page.getByTestId('diagnostics-parity')).toContainText('Engine diagnostic parity warning');
   await expect(page.locator('.problem[data-code="flowchart/arrow-invalid"]')).toHaveCount(2);
+});
+
+test('exposes both severities and fix ownership when merged diagnostics disagree', async ({ page }) => {
+  await faultRustLint(page, 'severity-disagreement');
+  await openPlayground(page);
+  await setSource(page, SAFE_FIX_SOURCE);
+
+  await expect(page.getByTestId('diagnostics-parity')).toContainText('Engine diagnostic parity warning');
+  await expect(page.locator('.problem[data-code="flowchart/arrow-invalid"]')).toHaveCount(1);
+  await expect(page.locator('.problem .engine')).toContainText('Go: error (fix) · Rust: warning');
+  await expect(page.locator('.quick-fix')).toContainText('Quick fix (Go):');
 });
 
 test('ControlOrMeta+. applies only the selected diagnostic safe fix', async ({ page }) => {
@@ -133,5 +155,8 @@ test('ControlOrMeta+Enter renders immediately and the status bar reports both en
   await expect(status.locator('[data-engine="rust"]')).toContainText('Rust ready');
   await expect(status.locator('[data-engine="go"]')).toContainText(/[0-9.]+ ms/);
   await expect(status.locator('[data-engine="rust"]')).toContainText(/[0-9.]+ ms/);
-  await expect(page.locator('#panel-svg [data-engine="go"] img')).toHaveAttribute('alt', /Go SVG for revision/);
+  await expect(page.locator('#panel-svg [data-engine="go"] img')).toHaveAttribute(
+    'alt',
+    /^Go: Mermaid flowchart diagram/,
+  );
 });

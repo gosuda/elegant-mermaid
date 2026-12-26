@@ -54,7 +54,17 @@ pub fn rgba(
     options: &PngOptions,
     theme_name: &str,
 ) -> Result<RgbaImage, RasterError> {
-    let pixmap = render_themed(scene, options, theme_name)?;
+    rgba_with_default(scene, options, theme_name, "")
+}
+
+/// Rasterise with the host default beneath document config.
+pub fn rgba_with_default(
+    scene: &Scene,
+    options: &PngOptions,
+    theme_name: &str,
+    default_theme: &str,
+) -> Result<RgbaImage, RasterError> {
+    let pixmap = render_themed(scene, options, theme_name, default_theme)?;
     let width = pixmap.width();
     let height = pixmap.height();
     Ok(RgbaImage {
@@ -84,13 +94,14 @@ pub fn encode_rgba(width: u32, height: u32, mut pixels: Vec<u8>) -> Result<Vec<u
         .map_err(encode)
 }
 fn render(scene: &Scene, options: &PngOptions) -> Result<Pixmap, RasterError> {
-    render_themed(scene, options, "")
+    render_themed(scene, options, "", "")
 }
 
 fn render_themed(
     scene: &Scene,
     options: &PngOptions,
     theme_name: &str,
+    default_theme: &str,
 ) -> Result<Pixmap, RasterError> {
     if !(1..=8).contains(&options.scale) || scene.profile() != Profile::Vector {
         return Err(invalid());
@@ -103,7 +114,13 @@ fn render_themed(
     if width > 16384 || height > 16384 || u64::from(width) * u64::from(height) > 67108864 {
         return Err(RasterError::PixelsTooLarge { width, height });
     }
-    let theme = theme::resolve(theme_name).map_err(|_| invalid())?;
+    let theme = theme::resolve_configured(
+        theme_name,
+        scene.doc_theme(),
+        scene.theme_variables(),
+        default_theme,
+    )
+    .map_err(|_| invalid())?;
     let bg = if options.background.is_empty() {
         theme.colour(Token::Background)
     } else {
@@ -222,18 +239,18 @@ fn draw_path(
 fn draw_flow_centerline(
     pix: &mut Pixmap,
     ribbon_path: &Path,
-    center: &PathItem,
+    center: &crate::theme::FlowCenterline,
     theme: &Theme,
     tr: Transform,
 ) -> Result<(), RasterError> {
     let row = crate::r#gen::styles::STYLES
         .iter()
-        .find(|r| r.name == center.shape.style.name())
+        .find(|r| r.name == center.path.shape.style.name())
         .ok_or_else(invalid)?;
     if row.stroke == "none" {
         return Ok(());
     }
-    let width = match center.shape.width {
+    let width = match center.path.shape.width {
         Width::Normal => 64,
         Width::Emphasis => 128,
         Width::Units(v) => v,
@@ -242,7 +259,7 @@ fn draw_flow_centerline(
         return Ok(());
     }
     let mut center_pb = PathBuilder::new();
-    commands(&mut center_pb, &center.commands)?;
+    commands(&mut center_pb, &center.path.commands)?;
     let Some(center_path) = center_pb.finish() else {
         return Ok(());
     };
@@ -254,7 +271,11 @@ fn draw_flow_centerline(
         line_join: LineJoin::Round,
         ..Stroke::default()
     };
-    let ink = colour(theme, row.stroke, center.shape.series, true)?;
+    let ink = if center.explicit {
+        center.stroke
+    } else {
+        colour(theme, row.stroke, center.path.shape.series, true)?
+    };
     pix.stroke_path(&center_path, &paint(ink, 255), &stroke, tr, Some(&mask));
     Ok(())
 }

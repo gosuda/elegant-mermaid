@@ -28,6 +28,28 @@ func assertEffectiveConfigValues(t *testing.T, config EffectiveConfig, maxEdges,
 	}
 }
 
+func TestThemeVariablesReplaceAcrossConfigLayers(t *testing.T) {
+	base := configMapping(t, "themeVariables: {lineColor: '#cc3311', textColor: '#111111'}\n")
+	partial := configMapping(t, "themeVariables: {lineColor: '#123456'}\n")
+	empty := configMapping(t, "themeVariables: {}\n")
+
+	config, diagnostics := ReadEffectiveConfig(base, partial)
+	if len(diagnostics) != 0 {
+		t.Fatalf("partial replacement diagnostics: %+v", diagnostics)
+	}
+	if len(config.ThemeVariables) != 1 || config.ThemeVariables[0] != [2]string{"lineColor", "#123456"} {
+		t.Fatalf("partial replacement variables: %+v", config.ThemeVariables)
+	}
+
+	config, diagnostics = ReadEffectiveConfig(base, empty)
+	if len(diagnostics) != 0 {
+		t.Fatalf("empty replacement diagnostics: %+v", diagnostics)
+	}
+	if len(config.ThemeVariables) != 0 {
+		t.Fatalf("empty replacement variables: %+v", config.ThemeVariables)
+	}
+}
+
 func TestEffectiveConfigRejectsInvalidValues(t *testing.T) {
 	for _, key := range []string{"maxEdges", "maxTextSize"} {
 		for _, value := range []string{"-1", "2147483648", "99999999999999999999", "1.0", "1e2", "'2'", "true", "null", "[]", "{}"} {

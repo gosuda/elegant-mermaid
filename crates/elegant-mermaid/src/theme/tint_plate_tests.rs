@@ -1,10 +1,12 @@
-use crate::geom::{Align, Point, Rect};
+#![expect(clippy::expect_used, reason = "fixed contrast fixtures must render")]
+
+use crate::geom::{Point, Rect};
 use crate::scene::{
-    Group, GroupRole, Item, PathCommand, PathItem, PolylineItem, RectItem, RoundRectItem, Run,
-    Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
+    Align, Group, GroupRole, Item, PathCommand, PathItem, PolylineItem, RectItem, RoundRectItem,
+    Run, Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
 };
 
-use super::{Token, contrast, resolve};
+use super::{Colour, Token, contrast, resolve};
 
 fn label_item(rect: Rect, text: &str) -> Item {
     Item::Text(TextItem {
@@ -20,6 +22,54 @@ fn label_item(rect: Rect, text: &str) -> Item {
             italic: false,
         }]],
     })
+}
+
+fn centerline_ribbon(series: u8, width: i32) -> Item {
+    let mut shape = Shape::plain(ShapeStyle::SeriesFlow).with_series(series);
+    shape.width = Width::Units(width);
+    Item::Path(PathItem {
+        shape,
+        commands: vec![
+            PathCommand::Move(Point { x: 640, y: 1000 }),
+            PathCommand::Curve {
+                c1: Point { x: 3200, y: 1000 },
+                c2: Point { x: 3200, y: 2000 },
+                to: Point { x: 5760, y: 2000 },
+            },
+            PathCommand::Line(Point {
+                x: 5760,
+                y: 2000 + width,
+            }),
+            PathCommand::Curve {
+                c1: Point {
+                    x: 3200,
+                    y: 2000 + width,
+                },
+                c2: Point {
+                    x: 3200,
+                    y: 1000 + width,
+                },
+                to: Point {
+                    x: 640,
+                    y: 1000 + width,
+                },
+            },
+            PathCommand::Close,
+        ],
+    })
+}
+
+#[test]
+fn flow_centerline_fallback_uses_actual_canvas_contrast() {
+    let dark = resolve("elegant-dark").expect("dark");
+    let canvas = Colour::parse_hex("#a0a0a0").expect("canvas");
+    let center = dark
+        .flow_centerline(&centerline_ribbon(0, 65), canvas)
+        .expect("fallback centerline");
+    assert!(
+        contrast(center.stroke, canvas, 30),
+        "fallback stroke failed 3:1 against canvas"
+    );
 }
 
 #[test]
@@ -55,8 +105,8 @@ fn tint_plate_finds_branch_card_after_leading_line() {
         },
         "commit",
     );
-    let group = Group::new(GroupRole::Group, "branch-0")
-        .with_items(vec![lane, card, label, outside]);
+    let group =
+        Group::new(GroupRole::Group, "branch-0").with_items(vec![lane, card, label, outside]);
 
     let nord = resolve("nord").expect("nord resolves");
     let nord_bg = nord.colour(Token::Background);
@@ -82,7 +132,10 @@ fn tint_plate_renders_for_gitgraph_release_history_in_nord_without_changing_ligh
     let light_svg = crate::render_svg(
         &doc,
         &crate::SvgOptions {
-            theme: "elegant-light".into(),
+            layout: crate::LayoutOptions {
+                theme: "elegant-light".into(),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -95,7 +148,10 @@ fn tint_plate_renders_for_gitgraph_release_history_in_nord_without_changing_ligh
     let nord_svg = crate::render_svg(
         &doc,
         &crate::SvgOptions {
-            theme: "nord".into(),
+            layout: crate::LayoutOptions {
+                theme: "nord".into(),
+                ..Default::default()
+            },
             ..Default::default()
         },
     )
@@ -146,7 +202,11 @@ fn flow_centerline_covers_faint_ribbons_in_light_and_dark_themes() {
     let light = resolve("elegant-light").expect("light");
     let light_bg = light.colour(Token::Background);
     for s in 0..12u8 {
-        assert!(light.flow_centerline(&ribbon_for(s, 65), light_bg).is_some());
+        assert!(
+            light
+                .flow_centerline(&ribbon_for(s, 65), light_bg)
+                .is_some()
+        );
         let ink = light.colour(light.stroke(Token::ALL[Token::Series0 as usize + usize::from(s)]));
         assert!(contrast(ink, light_bg, 30));
     }

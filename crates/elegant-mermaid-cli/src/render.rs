@@ -248,7 +248,7 @@ fn png_output(scene: &scene::Scene, o: &options::Options) -> Result<Vec<u8>, Ras
         scale: u32::try_from(o.scale).map_err(|_| RasterError::InvalidConfig { errors: 1 })?,
         background: o.background.clone(),
     };
-    let image = raster::rgba(scene, &options, &o.theme)?;
+    let image = raster::rgba_with_default(scene, &options, &o.theme, "elegant-light")?;
     raster::encode_rgba(image.width, image.height, image.pixels)
 }
 fn text_output(

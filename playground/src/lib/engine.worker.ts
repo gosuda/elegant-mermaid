@@ -135,6 +135,7 @@ async function handleCall(
     post({ type: 'call-failed', id, revision, message: 'the engine is not ready' });
     return;
   }
+  post({ type: 'call-started', id, revision });
   try {
     const response = await call(op, source, optionsJson);
     post({ type: 'result', id, revision, response });

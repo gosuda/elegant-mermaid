@@ -61,27 +61,40 @@ func (config *EffectiveConfig) apply(entry ConfigEntry) bool {
 		}
 		config.Theme = entry.Value.Text
 	case "themeVariables":
-		if entry.Value.Kind != ValueMapping {
-			return false
-		}
-		for _, sub := range entry.Value.Entries {
-			switch sub.Value.Kind {
-			case ValueString, ValueBool, ValueInteger:
-				config.setThemeVariable(sub.Key, sub.Value.Text)
-			}
-		}
+		return config.applyThemeVariables(entry.Value)
 	}
 	return true
 }
 
-func (config *EffectiveConfig) setThemeVariable(key, value string) {
-	for i := range config.ThemeVariables {
-		if config.ThemeVariables[i][0] == key {
-			config.ThemeVariables[i][1] = value
+func (config *EffectiveConfig) applyThemeVariables(value ConfigValue) bool {
+	if value.Kind != ValueMapping {
+		return false
+	}
+	replacement := make([][2]string, 0, len(value.Entries))
+	for _, sub := range value.Entries {
+		switch sub.Value.Kind {
+		case ValueString, ValueInteger:
+			setThemeVariable(&replacement, sub.Key, sub.Value.Text)
+		case ValueBool:
+			text := "false"
+			if sub.Value.Bool {
+				text = "true"
+			}
+			setThemeVariable(&replacement, sub.Key, text)
+		}
+	}
+	config.ThemeVariables = replacement
+	return true
+}
+
+func setThemeVariable(vars *[][2]string, key, value string) {
+	for i := range *vars {
+		if (*vars)[i][0] == key {
+			(*vars)[i][1] = value
 			return
 		}
 	}
-	config.ThemeVariables = append(config.ThemeVariables, [2]string{key, value})
+	*vars = append(*vars, [2]string{key, value})
 }
 
 func isKnownTheme(name string) bool {

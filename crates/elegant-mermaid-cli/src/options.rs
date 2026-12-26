@@ -271,6 +271,14 @@ pub fn depth(
     }
 }
 
+pub fn default_render_theme(o: &Options, environment: &crate::view::Environment) -> &'static str {
+    if o.format == "text" && dark_background(&environment.colorfgbg) {
+        "elegant-dark"
+    } else {
+        "elegant-light"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -365,13 +373,5 @@ mod tests {
             });
             assert_eq!(resolved.is_ok(), accepted, "{flag} {value}");
         }
-    }
-}
-
-pub fn default_render_theme(o: &Options, environment: &crate::view::Environment) -> &'static str {
-    if o.format == "text" && dark_background(&environment.colorfgbg) {
-        "elegant-dark"
-    } else {
-        "elegant-light"
     }
 }
