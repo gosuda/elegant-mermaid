@@ -57,7 +57,7 @@ fn command_contract() -> TestResult {
         (
             vec!["render", "-t", "bad"],
             2,
-            "invalid value bad for -t; expected one of: base, catppuccin-latte, catppuccin-mocha, dark, default, elegant-dark, elegant-light, forest, github-dark, github-light, neo, neo-dark, neutral, nord, redux, redux-color, redux-dark, redux-dark-color, solarized-dark, solarized-light",
+            "invalid value bad for -t; expected one of: base, catppuccin-latte, catppuccin-mocha, dark, default, elegant-dark, elegant-light, forest, github-dark, github-light, glimmer, neo, neo-dark, neutral, neutral-dark, neutral-light, nord, redux, redux-color, redux-dark, redux-dark-color, solarized-dark, solarized-light",
         ),
         (
             vec!["render", "-b", "red"],
