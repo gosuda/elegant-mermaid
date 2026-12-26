@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"math"
 	"os"
@@ -202,5 +203,144 @@ func TestMetricValidation(t *testing.T) {
 		if _, err := decodeMetric([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+func TestCostTermsSumAndLargestExcess(t *testing.T) {
+	parallelBundle := fixture{
+		Path: "corpus/flowchart/mermaid-rs-renderer/benches~fixtures~flowchart_parallel_edges_bundle.mmd",
+		Ours: metric{
+			Schema: 1, HardOK: true, Nodes: 5, Mean: 5020,
+			Crossings: 0, Bends: 74, Against: 3, Length: 522838, Area: 2220190016, Cost: 284,
+		},
+		Dagre: metric{
+			Schema: 1, HardOK: true, Nodes: 5, Mean: 5020,
+			Crossings: 0, Bends: 18, Against: 3, Length: 316260, Area: 882034800, Cost: 121,
+		},
+		ELK: metric{
+			Schema: 1, HardOK: true, Nodes: 5, Mean: 5020,
+			Crossings: 0, Bends: 52, Against: 3, Length: 496980, Area: 1400000000, Cost: 229,
+		},
+	}
+	parallelStack := fixture{
+		Path: "corpus/flowchart/mermaid-rs-renderer/benches~fixtures~flowchart_parallel_label_stack.mmd",
+		Ours: metric{
+			Schema: 1, HardOK: true, Nodes: 6, Mean: 3839,
+			Crossings: 0, Bends: 62, Against: 2, Length: 391698, Area: 1803553664, Cost: 256,
+		},
+		Dagre: metric{
+			Schema: 1, HardOK: true, Nodes: 6, Mean: 3839,
+			Crossings: 3, Bends: 16, Against: 2, Length: 299442, Area: 796000000, Cost: 159,
+		},
+		ELK: metric{
+			Schema: 1, HardOK: true, Nodes: 6, Mean: 3839,
+			Crossings: 6, Bends: 50, Against: 2, Length: 368544, Area: 1200000000, Cost: 279,
+		},
+	}
+
+	for _, f := range []fixture{parallelBundle, parallelStack} {
+		for _, m := range []metric{f.Ours, f.Dagre, f.ELK} {
+			terms := decomposeCost(m)
+			if terms.Total != m.Cost {
+				t.Fatalf("%s: decomposed sum %d != soft_cost %d (%+v)", f.Path, terms.Total, m.Cost, terms)
+			}
+		}
+		_, best := bestBaseline(f)
+		diff, largestName, largestVal := diffCostTerms(f.Ours, best)
+		if diff.Total != f.Ours.Cost-best.Cost {
+			t.Fatalf("%s: diff total %d != %d", f.Path, diff.Total, f.Ours.Cost-best.Cost)
+		}
+		if largestName != "bends" || largestVal <= 0 {
+			t.Fatalf("%s: expected bends as largest excess, got %s (%d)", f.Path, largestName, largestVal)
+		}
+	}
+
+	var report bytes.Buffer
+	checks := evaluate([]fixture{parallelBundle, parallelStack})
+	if err := printReport(&report, []fixture{parallelBundle, parallelStack}, checks, true); err != nil {
+		t.Fatal(err)
+	}
+	text := report.String()
+	if !strings.Contains(text, "largest_excess=bends(+112)") || !strings.Contains(text, "largest_excess=bends(+92)") {
+		t.Fatalf("expected per-term summary with bends excess for both fixtures:\n%s", text)
+	}
+}
+
+func TestSharedExceptionCrossingExchangeSurfaced(t *testing.T) {
+	writeFixtureVerdicts(t, map[string]fixtureVerdict{})
+	base := record{
+		Schema:    2,
+		Fixtures:  2,
+		Crossings: 6,
+		Cost:      300,
+		Exceptions: []exception{
+			{Path: "corpus/a.mmd", Best: "dagre", BestCost: 100, Ours: score{2, 150}, Dagre: score{0, 100}, ELK: score{1, 110}},
+			{Path: "corpus/b.mmd", Best: "dagre", BestCost: 100, Ours: score{4, 150}, Dagre: score{0, 100}, ELK: score{1, 110}},
+		},
+	}
+	baseBytes, err := encodeRecord(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recordPath, baseBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Add 2 crossings to corpus/a.mmd and remove 2 crossings from corpus/b.mmd; aggregate stays 6 / 300.
+	cand := record{
+		Schema:    2,
+		Fixtures:  2,
+		Crossings: 6,
+		Cost:      300,
+		Exceptions: []exception{
+			{Path: "corpus/a.mmd", Best: "dagre", BestCost: 100, Ours: score{4, 170}, Dagre: score{0, 100}, ELK: score{1, 110}},
+			{Path: "corpus/b.mmd", Best: "dagre", BestCost: 100, Ours: score{2, 130}, Dagre: score{0, 100}, ELK: score{1, 110}},
+		},
+	}
+	candBytes, err := encodeRecord(cand)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr strings.Builder
+	ok, err := checkRecord(false, cand, candBytes, &stderr)
+	if err != nil || !ok {
+		t.Fatalf("expected aggregate gate to pass: ok=%t err=%v", ok, err)
+	}
+	out := stderr.String()
+	if !strings.Contains(out, "corpus/a.mmd: crossings 2 -> 4 (+2)") ||
+		!strings.Contains(out, "corpus/b.mmd: crossings 4 -> 2 (-2)") ||
+		!strings.Contains(out, "reviewer decision required") {
+		t.Fatalf("expected both paths and reviewer-decision warning in stderr:\n%s", out)
+	}
+}
+
+func TestCompareBaseCandidateDistinguishesChangedInputs(t *testing.T) {
+	refs := map[string]string{"@dagrejs/dagre": "3.1.3", "elkjs": "0.12.1"}
+	base := []fixture{
+		{Path: "corpus/same.mmd", Ours: metric{Crossings: 1, Cost: 100}},
+		{Path: "corpus/edited.mmd", Ours: metric{Crossings: 1, Cost: 100}},
+	}
+	cand := []fixture{
+		{Path: "corpus/same.mmd", Ours: metric{Crossings: 3, Cost: 120}},
+		{Path: "corpus/edited.mmd", Ours: metric{Crossings: 0, Cost: 80}},
+	}
+	baseHashes := map[string]string{"corpus/same.mmd": "h1", "corpus/edited.mmd": "h2"}
+	candHashes := map[string]string{"corpus/same.mmd": "h1", "corpus/edited.mmd": "h2-modified"}
+
+	lines, err := compareBaseCandidate(base, cand, baseHashes, candHashes, refs, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(lines, "\n")
+	if !strings.Contains(joined, "corpus/same.mmd [layout changed]") ||
+		!strings.Contains(joined, "reviewer decision required") ||
+		!strings.Contains(joined, "corpus/edited.mmd [input changed]") {
+		t.Fatalf("unexpected comparison output:\n%s", joined)
+	}
+
+	badRefs := map[string]string{"@dagrejs/dagre": "3.1.3", "elkjs": "0.13.0"}
+	if _, err := compareBaseCandidate(base, cand, baseHashes, candHashes, refs, badRefs); err == nil {
+		t.Fatal("expected error on mismatched reference engine version")
 	}
 }

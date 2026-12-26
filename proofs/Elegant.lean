@@ -60,7 +60,9 @@ import Elegant.Layered.PipelineFacts
 import Elegant.Layered.SceneBounds
 import Elegant.Layered.StraightenFacts
 import Elegant.Layered.LaneBands
+import Elegant.DirectStraighten
 import Elegant.Kinds.FlowchartFeedback
+import Elegant.Kinds.FlowchartHub
 import Elegant.Kinds.Flowchart
 import Elegant.Kinds.Class
 import Elegant.Kinds.ClassFacts
@@ -71,6 +73,7 @@ import Elegant.Kinds.C4
 import Elegant.Kinds.Usecase
 import Elegant.Kinds.Agentflow
 import Elegant.Kinds.SwimlaneProximity
+import Elegant.Kinds.SwimlaneBoundary
 import Elegant.Kinds.Swimlane
 import Elegant.Sequence
 import Elegant.SequenceFacts
@@ -87,6 +90,7 @@ import Elegant.Layered.RegionPlacement
 import Elegant.Layered.RegionPipeline
 import Elegant.Layered.StatePipeline
 import Elegant.Kinds.StateRegions
+import Elegant.Kinds.StateBoundary
 import Elegant.Kinds.State
 import Elegant.Text.BrailleRender
 import Elegant.Chart.Scale
