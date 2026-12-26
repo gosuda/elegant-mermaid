@@ -5,6 +5,8 @@ use super::{
 use crate::scene::Scene;
 #[path = "flowchart_feedback.rs"]
 mod flowchart_feedback;
+#[path = "flowchart_shapes.rs"]
+mod flowchart_shapes;
 
 pub struct Family {
     pub kind: &'static str,
@@ -249,8 +251,14 @@ fn check_limits(input: &Input) -> Result<(), crate::error::RenderError> {
 }
 
 fn flowchart(input: &Input) -> Result<(Scene, bool), LayoutError> {
-    let (scene, budget) = flowchart_family(input)?;
-    Ok(flowchart_feedback::improve(input, scene, budget))
+    let sized = flowchart_shapes::with_sizes(input)?;
+    let (scene, budget) = flowchart_family(&sized)?;
+    let (mut scene, budget) = flowchart_feedback::improve(&sized, scene, budget);
+    flowchart_shapes::paint_scene(&sized, &mut scene)?;
+    let mut groups = scene.items().to_vec();
+    super::outline_ports::apply(&sized, &scene, &mut groups)?;
+    scene.items_mut().clone_from_slice(&groups);
+    Ok((scene, budget))
 }
 
 fn flowchart_family(input: &Input) -> Result<(Scene, bool), LayoutError> {

@@ -91,8 +91,8 @@ test('exposes both severities and fix ownership when merged diagnostics disagree
 
   await expect(page.getByTestId('diagnostics-parity')).toContainText('Engine diagnostic parity warning');
   await expect(page.locator('.problem[data-code="flowchart/arrow-invalid"]')).toHaveCount(1);
-  await expect(page.getByTestId('diagnostic-disagreement')).toContainText('Go: error (fix) · Rust: warning');
-  await expect(page.getByTestId('fix-owner')).toContainText('Fix from Go');
+  await expect(page.locator('.problem .engine')).toContainText('Go: error (fix) · Rust: warning');
+  await expect(page.locator('.quick-fix')).toContainText('Quick fix (Go):');
 });
 
 test('ControlOrMeta+. applies only the selected diagnostic safe fix', async ({ page }) => {

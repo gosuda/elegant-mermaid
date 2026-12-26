@@ -45,6 +45,25 @@ test.describe('example gallery', () => {
     }
   });
 
+  test('keeps independently selected card views when another card changes', async ({ page }) => {
+    await page.goto('./gallery');
+    const pipeline = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'CI pipeline' }) });
+    const release = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'Korean release timeline' }) });
+
+    await pipeline.getByRole('button', { name: 'Text', exact: true }).click();
+    await expect(pipeline.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await release.getByRole('button', { name: 'Versus', exact: true }).click();
+
+    await expect(pipeline.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(pipeline.locator('.text-output')).toBeVisible();
+    await expect(release.getByRole('button', { name: 'Versus', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(release.locator('.stage-scroll.compare')).toBeVisible();
+  });
+
   test('expands the Mermaid source and toggles the SVG fit', async ({ page }) => {
     await page.goto('./gallery');
     const card = page.locator('article.example').first();

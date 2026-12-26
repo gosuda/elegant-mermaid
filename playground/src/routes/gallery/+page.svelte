@@ -6,8 +6,7 @@ import { formatGalleryLocation, type GalleryMode, parseGalleryLocation } from '.
 import type { PageData } from './$types';
 
 let { data }: { data: PageData } = $props();
-let restoredSlug = $state<string | null>(null);
-let restoredMode = $state<GalleryMode>('svg');
+let cardModes = $state<Record<string, GalleryMode>>({});
 let focusSlug = $state<string | null>(null);
 
 const slugSet = $derived(new Set(data.examples.map((item) => item.slug)));
@@ -19,8 +18,9 @@ function supportsVersus(slug: string): boolean {
 
 async function restoreFromLocation(): Promise<void> {
   const parsed = parseGalleryLocation(window.location.search, window.location.hash, slugSet, supportsVersus);
-  restoredSlug = parsed.slug;
-  restoredMode = parsed.mode;
+  if (parsed.slug !== null) {
+    cardModes[parsed.slug] = parsed.mode;
+  }
   const stateRecord = (window.history.state ?? {}) as Record<string, unknown>;
   const focusOpen = stateRecord.emdGalleryFocus === 'open' && stateRecord.emdGallerySlug === parsed.slug;
   focusSlug = focusOpen ? parsed.slug : null;
@@ -38,8 +38,7 @@ async function restoreFromLocation(): Promise<void> {
 }
 
 function recordCardState(slug: string, mode: GalleryMode, openedPlayground: boolean): void {
-  restoredSlug = slug;
-  restoredMode = mode;
+  cardModes[slug] = mode;
   const nextUrl = formatGalleryLocation(window.location.pathname, slug, mode);
   const currentState = (window.history.state ?? {}) as Record<string, unknown>;
   window.history.replaceState(
@@ -94,7 +93,7 @@ onMount(() => {
       <ExampleCard
         {example}
         mermaidVersion={data.comparison.version}
-        initialMode={restoredSlug === example.slug ? restoredMode : 'svg'}
+        initialMode={cardModes[example.slug] ?? 'svg'}
         focusOpenLink={focusSlug === example.slug}
         onstatechange={recordCardState}
       />

@@ -75,10 +75,10 @@ const CONTRACT_FIXTURES = [
   },
   {
     file: 'contract/fix-safe-once',
-    text: 'graph LR\nA --> B\n',
+    text: 'flowchart LR\n  A -> B\n',
     accepted: true,
     expectedApplied: 1,
-    expectedOutput: 'flowchart LR\nA --> B\n',
+    expectedOutput: 'flowchart LR\n  A --> B\n',
     ops: [
       {
         name: 'fix',
@@ -89,10 +89,10 @@ const CONTRACT_FIXTURES = [
   },
   {
     file: 'contract/fix-noop-second',
-    text: 'flowchart LR\nA --> B\n',
+    text: 'flowchart LR\n  A --> B\n',
     accepted: true,
     expectedApplied: 0,
-    expectedOutput: 'flowchart LR\nA --> B\n',
+    expectedOutput: 'flowchart LR\n  A --> B\n',
     ops: [
       {
         name: 'fix',

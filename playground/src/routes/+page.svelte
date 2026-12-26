@@ -75,7 +75,7 @@ let theme = $state<string>(DEFAULT_SHARE.opt.theme);
 let charset = $state<Charset>(DEFAULT_SHARE.opt.charset);
 let background = $state<string | null>(DEFAULT_SHARE.opt.background);
 let maxWidth = $state<number | null>(DEFAULT_SHARE.opt.max_width);
-let engineChoice = $state<EngineChoice>('both');
+let engineChoice = $state<EngineChoice>('rust');
 let tab = $state<TabId>('svg');
 let latest = $state(0);
 let issued = $state<Job | null>(null);
@@ -181,6 +181,7 @@ const comparison = $derived.by<Comparison>(() => {
       failed: failed.includes(id) || opTrouble,
       layout: current ? (view.answers.layout ?? null) : null,
       text: current ? (view.answers.render_text ?? null) : null,
+      svg: current ? (view.answers.render_svg ?? null) : null,
     };
   };
   return compare(answers('go'), answers('rust'), pendingRevision, empty);
@@ -858,7 +859,7 @@ onMount(() => {
         </label>
         <label>
           <input type="radio" name="engine" value="both" checked={engineChoice === 'both'} disabled={failed.length > 0} onchange={() => selectEngine('both')} />
-          Both
+          Compare
         </label>
       </fieldset>
 

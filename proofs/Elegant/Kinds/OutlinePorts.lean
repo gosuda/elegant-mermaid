@@ -7,15 +7,27 @@ namespace Kinds
 namespace OutlinePorts
 
 inductive PortGeometry where
-  | diamond | ellipse
+  | diamond | ellipse | cylinder | stadium | hexagon
+  | leanRight | leanLeft | trapBottom | trapTop | odd
 deriving DecidableEq
 
 private def baseShape (shape : String) : String := (shape.splitOn ":").headD ""
 
 private def portGeometry (shape : String) : Option PortGeometry :=
   match baseShape shape with
-  | "choice" => some .diamond
-  | "sm-circ" | "fr-circ" | "usecaseEllipse" | "usecaseBusiness" => some .ellipse
+  | "choice" | "diamond" | "diam" | "bpmn-gateway" => some .diamond
+  | "sm-circ" | "fr-circ" | "usecaseEllipse" | "usecaseBusiness"
+  | "circle" | "f-circ" | "cross-circ" | "iconCircle"
+  | "doublecircle" | "dbl-circ" | "bpmn-start" | "bpmn-end"
+  | "bpmn-intermediate" | "bpmn-boundary" | "ellipse" => some .ellipse
+  | "cylinder" | "cyl" | "h-cyl" | "lin-cyl" | "bpmn-data-store" => some .cylinder
+  | "stadium" => some .stadium
+  | "hexagon" | "hex" => some .hexagon
+  | "lean_right" | "lean-r" => some .leanRight
+  | "lean_left" | "lean-l" => some .leanLeft
+  | "trapezoid" | "trap-b" => some .trapBottom
+  | "inv_trapezoid" | "trap-t" => some .trapTop
+  | "odd" => some .odd
   | _ => none
 
 def diamondReach (R Q k : Nat) : Nat := R * (Q - k) / Q
@@ -72,33 +84,119 @@ theorem ellipseReach_le {R Q k : Nat} : ellipseReach R Q k ≤ R := by
       omega
     omega
 
-private def reachOf (g : PortGeometry) (R Q k : Nat) : Nat :=
-  match g with
-  | .diamond => diamondReach R Q k
-  | .ellipse => ellipseReach R Q k
-
-private def projectPoint (g : PortGeometry) (r : Rect) (p adj : Point) : Point :=
+private def symmetricPoint (diamond : Bool) (r : Rect) (p adj : Point) : Point :=
+  let reachFn := if diamond then diamondReach else ellipseReach
   if adj.y = p.y ∧ adj.x ≠ p.x then
-    let R := Int.fdiv r.w 2
-    let Q := Int.fdiv r.h 2
+    let R := Int.tdiv r.w 2
+    let Q := Int.tdiv r.h 2
     let k := (p.y - (r.y + Q)).natAbs
     if 0 < R ∧ 0 < Q ∧ k ≤ Q.toNat then
-      let reach := (reachOf g R.toNat Q.toNat k : Int)
+      let reach := (reachFn R.toNat Q.toNat k : Int)
       if p.x = r.x ∧ adj.x < p.x then ⟨r.x + R - reach, p.y⟩
       else if p.x = r.x + r.w ∧ adj.x > p.x then ⟨r.x + R + reach, p.y⟩
       else p
     else p
   else if adj.x = p.x ∧ adj.y ≠ p.y then
-    let R := Int.fdiv r.h 2
-    let Q := Int.fdiv r.w 2
+    let R := Int.tdiv r.h 2
+    let Q := Int.tdiv r.w 2
     let k := (p.x - (r.x + Q)).natAbs
     if 0 < R ∧ 0 < Q ∧ k ≤ Q.toNat then
-      let reach := (reachOf g R.toNat Q.toNat k : Int)
+      let reach := (reachFn R.toNat Q.toNat k : Int)
       if p.y = r.y ∧ adj.y < p.y then ⟨p.x, r.y + R - reach⟩
       else if p.y = r.y + r.h ∧ adj.y > p.y then ⟨p.x, r.y + R + reach⟩
       else p
     else p
   else p
+
+private def cylinderPoint (r : Rect) (p adj : Point) : Point :=
+  if adj.x = p.x ∧ adj.y ≠ p.y then
+    let ry := min 384 (Int.tdiv r.h 4)
+    let Q := Int.tdiv r.w 2
+    let k := (p.x - (r.x + Q)).natAbs
+    if 0 < ry ∧ 0 < Q ∧ k ≤ Q.toNat then
+      let reach := (ellipseReach ry.toNat Q.toNat k : Int)
+      if p.y = r.y ∧ adj.y < p.y then ⟨p.x, r.y + ry - reach⟩
+      else if p.y = r.y + r.h ∧ adj.y > p.y then ⟨p.x, r.y + r.h - ry + reach⟩
+      else p
+    else p
+  else p
+
+private def stadiumPoint (r : Rect) (p adj : Point) : Point :=
+  let rad := Int.tdiv (min r.w r.h) 2
+  if 0 < rad ∧ adj.y = p.y ∧ adj.x ≠ p.x then
+    let cy := r.y + Int.tdiv r.h 2
+    let k := (p.y - cy).natAbs
+    if k ≤ rad.toNat then
+      let reach := (Nat.sqrt (rad.toNat * rad.toNat - k * k) : Int)
+      if p.x = r.x ∧ adj.x < p.x then ⟨r.x + rad - reach, p.y⟩
+      else if p.x = r.x + r.w ∧ adj.x > p.x then ⟨r.x + r.w - rad + reach, p.y⟩
+      else p
+    else p
+  else p
+
+private def hexagonPoint (r : Rect) (p adj : Point) : Point :=
+  let inset := min (Int.tdiv r.h 2) (Int.tdiv r.w 4)
+  let Q := Int.tdiv r.h 2
+  let W2 := Int.tdiv r.w 2
+  if 0 < Q ∧ 0 < W2 then
+    if adj.y = p.y ∧ adj.x ≠ p.x then
+      let k := (p.y - (r.y + Q)).natAbs
+      if k ≤ Q.toNat then
+        let shift := Int.tdiv (inset * (k : Int)) Q
+        if p.x = r.x ∧ adj.x < p.x then ⟨r.x + shift, p.y⟩
+        else if p.x = r.x + r.w ∧ adj.x > p.x then ⟨r.x + r.w - shift, p.y⟩
+        else p
+      else p
+    else if adj.x = p.x ∧ adj.y ≠ p.y ∧ 0 < inset then
+      let kx : Int := (p.x - (r.x + W2)).natAbs
+      if W2 - inset < kx ∧ kx ≤ W2 then
+        let shift := Int.tdiv (Q * (kx - (W2 - inset))) inset
+        if p.y = r.y ∧ adj.y < p.y then ⟨p.x, r.y + shift⟩
+        else if p.y = r.y + r.h ∧ adj.y > p.y then ⟨p.x, r.y + r.h - shift⟩
+        else p
+      else p
+    else p
+  else p
+
+private def slantedPoint (g : PortGeometry) (r : Rect) (p adj : Point) : Point :=
+  if adj.y = p.y ∧ adj.x ≠ p.x ∧ 0 < r.h then
+    let t := p.y - r.y
+    if 0 ≤ t ∧ t ≤ r.h then
+      let inset := min (Int.tdiv r.h 2) (Int.tdiv r.w 4)
+      let shifts : Option (Int × Int) :=
+        match g with
+        | .leanRight => some (Int.tdiv (inset * (r.h - t)) r.h, Int.tdiv (inset * t) r.h)
+        | .leanLeft => some (Int.tdiv (inset * t) r.h, Int.tdiv (inset * (r.h - t)) r.h)
+        | .trapBottom =>
+          let s := Int.tdiv (inset * (r.h - t)) r.h
+          some (s, s)
+        | .trapTop =>
+          let s := Int.tdiv (inset * t) r.h
+          some (s, s)
+        | .odd =>
+          let Q := Int.tdiv r.h 2
+          let k : Int := (p.y - (r.y + Q)).natAbs
+          if 0 < Q ∧ k ≤ Q then some (Int.tdiv (inset * (Q - k)) Q, 0) else none
+        | _ => none
+      match shifts with
+      | none => p
+      | some (leftS, rightS) =>
+        if p.x = r.x ∧ adj.x < p.x then ⟨r.x + leftS, p.y⟩
+        else if p.x = r.x + r.w ∧ adj.x > p.x then ⟨r.x + r.w - rightS, p.y⟩
+        else p
+    else p
+  else p
+
+private def projectPoint (g : PortGeometry) (r : Rect) (p adj : Point) : Point :=
+  if r.w < 2 ∨ r.h < 2 then p
+  else
+    match g with
+    | .diamond => symmetricPoint true r p adj
+    | .ellipse => symmetricPoint false r p adj
+    | .cylinder => cylinderPoint r p adj
+    | .stadium => stadiumPoint r p adj
+    | .hexagon => hexagonPoint r p adj
+    | .leanRight | .leanLeft | .trapBottom | .trapTop | .odd => slantedPoint g r p adj
 
 private def eligibleTarget (m : Model) (s : Scene) (id : String) :
     Option (Rect × PortGeometry) :=

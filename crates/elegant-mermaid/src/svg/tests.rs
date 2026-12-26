@@ -379,7 +379,9 @@ fn corpus_svg_titles() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn prefixed_svgs_scope_styles_and_escape_css_selectors() {
-    let doc = crate::parse("flowchart LR\n  accTitle: Pipeline\n  accDescr: Scoped\n  A[Build] --> B[Deploy]\n");
+    let doc = crate::parse(
+        "flowchart LR\n  accTitle: Pipeline\n  accDescr: Scoped\n  A[Build] --> B[Deploy]\n",
+    );
     let unprefixed = crate::render_svg(&doc, &crate::SvgOptions::default()).unwrap();
     assert!(!unprefixed.starts_with("<svg id="));
     assert!(unprefixed.contains("\n.emd-bg{"));

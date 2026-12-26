@@ -1,12 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const IDENTICAL = 'Layout: identical · Text: identical';
+const IDENTICAL = 'Layout: identical · Text: identical · SVG: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 
 async function openPlayground(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.getByTestId('comparison')).toHaveText(IDENTICAL);
 }
 
@@ -59,9 +60,9 @@ export function emdCall(op, source, optionsJson) {
   });
 
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
-
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.getByTestId('comparison')).toHaveText('Comparison unavailable: Rust engine failed');
   await expect(page.getByTestId('comparison')).not.toContainText('current source has errors');
 

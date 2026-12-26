@@ -28,7 +28,8 @@ fn sankey_svg_clips_contrasting_centerline_and_prefixes_clip_ids() {
         let bg = palette.colour(Token::Background);
         let mut checked = 0;
         for line in svg.lines() {
-            if let Some(rest) = line.strip_prefix(".emd-s-series-line-")
+            let selector = line.split_whitespace().last().unwrap_or(line);
+            if let Some(rest) = selector.strip_prefix(".emd-s-series-line-")
                 && let Some((_, stroke_part)) = rest.split_once(";stroke:")
             {
                 let hex = &stroke_part[..7];
@@ -76,7 +77,11 @@ fn sankey_svg_fallback_centerline_reaches_three_to_one_on_custom_canvas() {
             .expect("centerline class");
         let prefix = format!(".emd-s-{class}");
         svg.lines()
-            .find(|line| line.starts_with(&prefix))
+            .find(|line| {
+                line.split_whitespace()
+                    .last()
+                    .is_some_and(|selector| selector.starts_with(&prefix))
+            })
             .and_then(|line| line.split(";stroke:").nth(1))
             .and_then(|rest| rest.get(..7))
             .expect("centerline stylesheet stroke")

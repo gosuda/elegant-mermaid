@@ -8,7 +8,7 @@ const basePath = process.env.BASE_PATH ?? '';
 const DEFAULT_FIRST_LINE = 'flowchart LR';
 const SAMPLE_OUTPUT = 'Sample output while the engines load';
 const EMPTY_MESSAGE = 'Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes';
-const IDENTICAL = 'Layout: identical · Text: identical';
+const IDENTICAL = 'Layout: identical · Text: identical · SVG: identical';
 const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 const TREEMAP_SOURCE = [
   'treemap-beta',
@@ -46,8 +46,9 @@ function comparison(page: Page): Locator {
 
 async function openPlayground(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
   await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
   await expect(comparison(page)).toHaveText(IDENTICAL);
 }
 
@@ -174,21 +175,42 @@ async function radarLegendOverlaps(page: Page, engine: Engine): Promise<boolean>
 
 test.describe('engines and output', () => {
   test('both engines render the default source from built URLs', async ({ page }) => {
+    await page.setViewportSize({ width: 1363, height: 936 });
     const urls: string[] = [];
     page.on('request', (request) => urls.push(request.url()));
-    await openPlayground(page);
+    const engineUrls = () =>
+      urls
+        .map((url) => new URL(url))
+        .filter((url) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(url.pathname));
+
+    await page.goto('./');
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+    await expect(pane(page, 'go')).toHaveCount(0);
+    await expect(comparison(page)).toHaveCount(0);
+    const firstImage = pane(page, 'rust').locator('img');
+    await expect(firstImage).toBeVisible();
+    await expect(firstImage).toHaveAttribute('alt', /^Mermaid flowchart diagram/);
+    const naturalWidth = await firstImage.evaluate((img: HTMLImageElement) => img.naturalWidth);
+    const displayedWidth = (await firstImage.boundingBox())?.width ?? 0;
+    expect(Math.abs(displayedWidth - naturalWidth)).toBeLessThan(1);
+    const initialPaths = new Set(engineUrls().map((url) => url.pathname));
+    expect(initialPaths).toEqual(
+      new Set([`${basePath}/web/wasm/elegant_mermaid_wasm.js`, `${basePath}/web/wasm/elegant_mermaid_wasm_bg.wasm`]),
+    );
+
+    await page.getByRole('radio', { name: 'Compare' }).check();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+    await expect(comparison(page)).toHaveText(IDENTICAL);
     for (const engine of ['go', 'rust'] as const) {
       const image = pane(page, engine).locator('img');
       await expect(image).toBeVisible();
       const label = engine === 'go' ? 'Go' : 'Rust';
-      await expect(image).toHaveAttribute('alt', new RegExp(`^${label} SVG for revision \\d+$`));
+      await expect(image).toHaveAttribute('alt', new RegExp(`^${label}: Mermaid flowchart diagram`));
       expect(await image.getAttribute('src')).toMatch(/^blob:/);
       await expect(page.getByLabel(`${label} engine download`)).toHaveCount(0);
     }
-    const engineUrls = urls
-      .map((url) => new URL(url))
-      .filter((url) => /wasm_exec\.js$|\.wasm$|elegant_mermaid_wasm\.js$/.test(url.pathname));
-    expect(new Set(engineUrls.map((url) => url.pathname))).toEqual(
+    const allUrls = engineUrls();
+    expect(new Set(allUrls.map((url) => url.pathname))).toEqual(
       new Set([
         `${basePath}/wasm/wasm_exec.js`,
         `${basePath}/wasm/emd-go.wasm`,
@@ -196,7 +218,7 @@ test.describe('engines and output', () => {
         `${basePath}/web/wasm/elegant_mermaid_wasm_bg.wasm`,
       ]),
     );
-    for (const url of engineUrls) {
+    for (const url of allUrls) {
       expect(url.searchParams.get('v') ?? '', `build version of ${url.pathname}`).not.toBe('');
     }
   });
@@ -289,29 +311,37 @@ export function emdCall(op, source, optionsJson) {
   test('a failing engine does not block the other and can be retried', async ({ page }) => {
     await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
-    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
     await expect(pane(page, 'rust')).toContainText('The Rust engine could not load:');
     await expect(pane(page, 'rust')).toContainText('Check your connection, then select Retry Rust engine.');
-    await expect(pane(page, 'go').locator('img')).toBeVisible();
-    await expect(comparison(page)).toHaveText('Comparison unavailable: Rust engine failed');
+    await expect(pane(page, 'go')).toHaveCount(0);
+    await expect(comparison(page)).toHaveCount(0);
     await expect(page.getByRole('radio', { name: 'Rust' })).toBeDisabled();
-    await expect(page.getByRole('radio', { name: 'Both' })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Compare' })).toBeDisabled();
     await expect(page.getByRole('radio', { name: 'Go', exact: true })).toBeEnabled();
+
+    await page.getByRole('radio', { name: 'Go', exact: true }).check();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
+    await expect(pane(page, 'rust')).toHaveCount(0);
     const tab = page.getByRole('tab', { name: 'SVG', selected: true });
     await retryRustWithKeyboard(page, tab);
+    await expect(tab).toBeFocused();
+    const status = page.getByRole('contentinfo', { name: 'Playground status' });
+    await expect(status.getByText(/^Rust\s+ready$/i)).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Compare' })).toBeEnabled();
+
+    await page.getByRole('radio', { name: 'Compare' }).check();
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
     await expect(comparison(page)).toHaveText(IDENTICAL);
-    await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
-    await expect(tab).toBeFocused();
   });
 
   test('a failed engine remains recoverable after selecting the healthy engine', async ({ page }) => {
     await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
-    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
+    await expect(pane(page, 'go')).toHaveCount(0);
     await page.getByRole('radio', { name: 'Go', exact: true }).check();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Text' }).press('Enter');
     const tab = page.getByRole('tab', { name: 'Text', selected: true });
@@ -319,8 +349,8 @@ export function emdCall(op, source, optionsJson) {
     const status = page.getByRole('contentinfo', { name: 'Playground status' });
     await expect(status.getByText(/^Rust\s+ready$/i)).toBeVisible();
     await expect(tab).toBeFocused();
-    await expect(page.getByRole('radio', { name: 'Both' })).toBeEnabled();
-    await page.getByRole('radio', { name: 'Both' }).check();
+    await expect(page.getByRole('radio', { name: 'Compare' })).toBeEnabled();
+    await page.getByRole('radio', { name: 'Compare' }).check();
     await expect(comparison(page)).toHaveText(IDENTICAL);
   });
 
@@ -355,6 +385,8 @@ export function emdCall(op, source, optionsJson) {
       await route.continue();
     });
     await page.goto('./');
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+    await page.getByRole('radio', { name: 'Compare' }).check();
     await expect(page.getByRole('progressbar', { name: 'Go engine download' })).toBeVisible();
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
   });
@@ -367,7 +399,7 @@ test.describe('preview recovery', () => {
       opt: { theme: 'elegant-light', background: null, charset: 'unicode', max_width: null },
     });
     await page.goto(`./#s=${encoded}`);
-    await expect(page.getByRole('button', { name: /^Go and Rust error / })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Rust error / })).toBeVisible();
     await expect(page.getByLabel(SAMPLE_OUTPUT)).toBeHidden();
     await expect(page.getByRole('tabpanel').getByRole('img')).toHaveCount(0);
   });
@@ -376,6 +408,9 @@ test.describe('preview recovery', () => {
     await page.route(GO_WASM, (route) => route.abort());
     await page.route(RUST_WASM, (route) => route.abort());
     await page.goto('./');
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
+    await page.getByRole('radio', { name: 'Go', exact: true }).check();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'error');
     for (const name of ['Go', 'Rust']) {
       await expect(page.getByRole('button', { name: `Retry ${name} engine` })).toBeVisible();
     }
@@ -389,7 +424,11 @@ test.describe('preview recovery', () => {
   ] as const) {
     test(`the live status keeps Rust retry guidance when Go ${outcome} later`, async ({ page }) => {
       await page.route(RUST_WASM, (route) => route.abort());
-      const go = await interceptWasm(page, GO_WASM, () => page.goto('./', { waitUntil: 'domcontentloaded' }));
+      const go = await interceptWasm(page, GO_WASM, async () => {
+        await page.goto('./', { waitUntil: 'domcontentloaded' });
+        await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'error');
+        await page.getByRole('radio', { name: 'Go', exact: true }).check();
+      });
       const status = page.getByRole('status');
       try {
         await expect(page.getByRole('button', { name: 'Retry Rust engine' })).toBeVisible();
@@ -1068,7 +1107,8 @@ test.describe('layout', () => {
 
 test.describe('keyboard and focus', () => {
   test('starts at the skip link and reaches the editor', async ({ page }) => {
-    await openPlayground(page);
+    await page.goto('./');
+    await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to editor' })).toBeFocused();
     await page.keyboard.press('Enter');
@@ -1101,8 +1141,8 @@ test.describe('keyboard and focus', () => {
   test('the engine radios switch panes with the arrow keys', async ({ page }) => {
     await openPlayground(page);
     const fieldset = page.getByRole('group', { name: 'Engine' });
-    await expect(fieldset.getByRole('radio', { name: 'Both' })).toBeChecked();
-    await fieldset.getByRole('radio', { name: 'Both' }).focus();
+    await expect(fieldset.getByRole('radio', { name: 'Compare' })).toBeChecked();
+    await fieldset.getByRole('radio', { name: 'Compare' }).focus();
     await page.keyboard.press('ArrowLeft');
     await expect(fieldset.getByRole('radio', { name: 'Rust' })).toBeChecked();
     await expect(pane(page, 'go')).toHaveCount(0);
@@ -1117,6 +1157,7 @@ test.describe('keyboard and focus', () => {
     await openPlayground(page);
     await setSource(page, BROKEN_SOURCE);
     await expect(page.getByRole('button', { name: /^Go and Rust error / })).toBeVisible();
+    await page.keyboard.press('Tab');
     await page.locator('a.skip').focus();
     const failures: string[] = [];
     for (let stop = 0; stop < 30; stop += 1) {
@@ -1341,7 +1382,7 @@ test.describe('first paint without scripts', () => {
     );
     expect(firstFocusable).toBe('Skip to editor');
     await expect(page.getByLabel('Mermaid source')).toContainText(DEFAULT_FIRST_LINE);
-    await expect(page.getByRole('radio', { name: 'Both' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Rust' })).toBeChecked();
     await expect(page.getByRole('tab', { name: 'SVG' })).toHaveAttribute('aria-selected', 'true');
     const sample = page.getByLabel(SAMPLE_OUTPUT);
     await expect(sample).toBeVisible();

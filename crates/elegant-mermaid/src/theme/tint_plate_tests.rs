@@ -6,7 +6,7 @@ use crate::scene::{
     Run, Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
 };
 
-use super::{Token, contrast, resolve};
+use super::{Colour, Token, contrast, resolve};
 
 fn label_item(rect: Rect, text: &str) -> Item {
     Item::Text(TextItem {
@@ -22,6 +22,54 @@ fn label_item(rect: Rect, text: &str) -> Item {
             italic: false,
         }]],
     })
+}
+
+fn centerline_ribbon(series: u8, width: i32) -> Item {
+    let mut shape = Shape::plain(ShapeStyle::SeriesFlow).with_series(series);
+    shape.width = Width::Units(width);
+    Item::Path(PathItem {
+        shape,
+        commands: vec![
+            PathCommand::Move(Point { x: 640, y: 1000 }),
+            PathCommand::Curve {
+                c1: Point { x: 3200, y: 1000 },
+                c2: Point { x: 3200, y: 2000 },
+                to: Point { x: 5760, y: 2000 },
+            },
+            PathCommand::Line(Point {
+                x: 5760,
+                y: 2000 + width,
+            }),
+            PathCommand::Curve {
+                c1: Point {
+                    x: 3200,
+                    y: 2000 + width,
+                },
+                c2: Point {
+                    x: 3200,
+                    y: 1000 + width,
+                },
+                to: Point {
+                    x: 640,
+                    y: 1000 + width,
+                },
+            },
+            PathCommand::Close,
+        ],
+    })
+}
+
+#[test]
+fn flow_centerline_fallback_uses_actual_canvas_contrast() {
+    let dark = resolve("elegant-dark").expect("dark");
+    let canvas = Colour::parse_hex("#a0a0a0").expect("canvas");
+    let center = dark
+        .flow_centerline(&centerline_ribbon(0, 65), canvas)
+        .expect("fallback centerline");
+    assert!(
+        contrast(center.stroke, canvas, 30),
+        "fallback stroke failed 3:1 against canvas"
+    );
 }
 
 #[test]

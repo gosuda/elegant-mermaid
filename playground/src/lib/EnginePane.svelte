@@ -2,6 +2,7 @@
 import DiagramDetail from './DiagramDetail.svelte';
 import type { EngineSnapshot } from './engine-client';
 import { ENGINE_NAME, type EngineId } from './protocol';
+import { accessibleDiagramAlt, parseSvgMetadata } from './svg-meta';
 import TreemapPreview from './TreemapPreview.svelte';
 import { treemapItems } from './treemap';
 import { type EngineView, failureText, operationFailureText, paneContent, progressText, type TabSpec } from './view';
@@ -75,7 +76,12 @@ $effect.pre(() => {
       {/if}
       {#if detailSlot && svgUrl}
         {#key detailSlot.revision}
-          <DiagramDetail {name} src={svgUrl} revision={detailSlot.revision} />
+          <DiagramDetail
+            {name}
+            src={svgUrl}
+            revision={detailSlot.revision}
+            alt={accessibleDiagramAlt(engine, parseSvgMetadata(detailSlot.output), content.state, detailSlot.revision, heading)}
+          />
         {/key}
       {/if}
     </div>
@@ -128,7 +134,7 @@ $effect.pre(() => {
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="scroll" class:inspectable={items.length > 0} role="group" tabindex="0" aria-label="{name} SVG output">
           {#if svgUrl !== null}
-            {@const alt = `${name} SVG for revision ${content.slot.revision}`}
+            {@const alt = accessibleDiagramAlt(engine, parseSvgMetadata(content.slot.output), content.state, content.slot.revision, heading)}
             {#if items.length > 0}
               {#key content.slot.revision}
                 <TreemapPreview src={svgUrl} {alt} {items} />
