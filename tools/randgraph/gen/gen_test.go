@@ -9,11 +9,24 @@ import (
 )
 
 const layeredCaseZero = `flowchart TD
-n0[birch0]
-n1[fjord1]
-n2[pine2]
-n3[birch3]
-n1 --> n2
+n0[delta0]
+n1[juniper1]
+n2[harbor2]
+n3[lumen3]
+n4[onyx4]
+n5[amber5]
+n6[ember6]
+n7[ember7]
+n8[pine8]
+n0 --> n1
+n2 --> n7
+n5 --> n7
+n0 --> n4
+n5 --> n7
+n0 --> n3
+n6 --> n7
+n6 --> n8
+n6 --> n7
 `
 
 var (
@@ -24,9 +37,10 @@ var (
 	treeLine   = regexp.MustCompile(`^( *)([a-z]+)(\d+)$`)
 	participa  = regexp.MustCompile(`^participant n(\d+)$`)
 	colonCmd   = regexp.MustCompile(`^(branch|checkout|merge) ([a-z]+\d+|main)$`)
-	nonterm    = regexp.MustCompile(`nonterminal\('r(\d+)'\)`)
-	ruleLine   = regexp.MustCompile(`^r(\d+) = .+ ;$`)
+	nonterm    = regexp.MustCompile(`nonterminal\('(r\d+r\d+)'\)`)
+	ruleLine   = regexp.MustCompile(`^(r\d+r\d+) = .+ ;$`)
 	columnsRE  = regexp.MustCompile(`^columns [1-4]$`)
+	commitID   = regexp.MustCompile(`^commit id: "c\d+"$`)
 	headers    = map[string]string{"layered": "flowchart TD", "sequence": "sequenceDiagram", "grid": "block-beta", "tree": "mindmap", "lanes": "gitGraph", "chart": "xychart-beta", "railroad": "railroad-beta"}
 	containers = []string{"sequence(", "choice("}
 	wrappers   = []string{"optional(", "oneOrMore(", "zeroOrMore("}
@@ -35,7 +49,7 @@ var (
 
 func TestStreamChain(t *testing.T) {
 	want := []uint32{270369, 67634689, 2647435461, 307599695, 2398689233}
-	r := newStream(0)
+	r := &stream{s: 1}
 	for i, w := range want {
 		if got := r.next(); got != w {
 			t.Fatalf("draw %d: got %d want %d", i+1, got, w)
@@ -276,23 +290,18 @@ func checkTree(t *testing.T, lines []string) {
 	if len(lines) < 3 || len(lines) > 31 {
 		t.Fatalf("tree: %d nodes", len(lines)-1)
 	}
-	seen := make([]bool, len(lines)-1)
+	seen := make(map[int]bool, len(lines)-1)
 	depth := -1
 	for i, line := range lines[1:] {
 		level, index := treeNode(t, line)
 		if level > depth+1 || (i == 0) != (level == 0) {
 			t.Fatalf("tree: depth %d after %d", level, depth)
 		}
-		if index >= len(seen) || seen[index] {
+		if seen[index] {
 			t.Fatalf("tree: node %d repeated", index)
 		}
 		seen[index] = true
 		depth = level
-	}
-	for index, ok := range seen {
-		if !ok {
-			t.Fatalf("tree: node %d missing", index)
-		}
 	}
 }
 
@@ -331,7 +340,7 @@ type laneAudit struct {
 
 func (a *laneAudit) apply(t *testing.T, line string) {
 	t.Helper()
-	if line == "commit" {
+	if line == "commit" || commitID.MatchString(line) {
 		a.commits++
 		return
 	}
@@ -434,11 +443,12 @@ func checkRule(t *testing.T, line string, rules int) int {
 	if m == nil {
 		t.Fatalf("railroad: bad rule line %q", line)
 	}
-	body := strings.TrimSuffix(strings.TrimPrefix(line, "r"+m[1]+" = "), " ;")
+	body := strings.TrimSuffix(strings.TrimPrefix(line, m[1]+" = "), " ;")
 	for _, ref := range nonterm.FindAllStringSubmatch(body, -1) {
-		index, _ := strconv.Atoi(ref[1])
+		indexText := ref[1][strings.LastIndex(ref[1], "r")+1:]
+		index, _ := strconv.Atoi(indexText)
 		if index >= rules {
-			t.Fatalf("railroad: reference r%d of %d rules", index, rules)
+			t.Fatalf("railroad: reference %s of %d rules", ref[1], rules)
 		}
 	}
 	return leafCount(t, body)

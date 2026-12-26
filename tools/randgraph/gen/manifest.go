@@ -125,6 +125,7 @@ func verifyFamilyCaseEntries(repoRoot, family, wantHeader string, lines []string
 func ValidateAllManifests(repoRoot string) (int, error) {
 	distinct := make(map[string]struct{}, TotalRandomCases)
 	total := 0
+	contents := make(map[string]string, TotalRandomCases)
 	for _, family := range Families() {
 		count, err := ValidateFamilyManifest(repoRoot, family)
 		if err != nil {
@@ -138,6 +139,15 @@ func ValidateAllManifests(repoRoot string) (int, error) {
 		}
 		for _, entry := range nonEmptyLines(string(raw)) {
 			distinct[entry] = struct{}{}
+			body, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(entry)))
+			if err != nil {
+				return 0, fmt.Errorf("read random input %s: %w", entry, err)
+			}
+			key := string(body)
+			if prior, dup := contents[key]; dup {
+				return 0, fmt.Errorf("duplicate random input content: %s and %s", prior, entry)
+			}
+			contents[key] = entry
 		}
 	}
 	if total != TotalRandomCases || len(distinct) != TotalRandomCases {

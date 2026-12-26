@@ -46,6 +46,21 @@ func TestAllSevenFamiliesAccountFor14000AcceptedDistinctInputs(t *testing.T) {
 	}
 }
 
+func TestValidateAllManifestsRejectsDuplicateSourceContent(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, gen.WriteAllFamilies(root))
+	first := filepath.Join(root, "corpus", ".cache", "random", "lanes", "0037.mmd")
+	second := filepath.Join(root, "corpus", ".cache", "random", "lanes", "0058.mmd")
+	body, err := os.ReadFile(first)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(second, body, 0o644))
+
+	_, err = gen.ValidateAllManifests(root)
+	require.ErrorContains(t, err, "duplicate random input content")
+	require.ErrorContains(t, err, "lanes/0037.mmd")
+	require.ErrorContains(t, err, "lanes/0058.mmd")
+}
+
 func TestValidateFamilyManifestRejectsMissingOrRepeatedCaseIDs(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, gen.WriteFamilyAt(root, "tree"))
