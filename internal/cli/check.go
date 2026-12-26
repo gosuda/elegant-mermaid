@@ -137,10 +137,27 @@ func checkInputs(cfg Config, o commandOptions, inputs []string) error {
 	return nil
 }
 
+func suffixFoldASCII(name, suffix string) bool {
+	if len(name) < len(suffix) {
+		return false
+	}
+	off := len(name) - len(suffix)
+	for i := range len(suffix) {
+		c := name[off+i]
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != suffix[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func markdownHost(path string) bool {
 	base := filepath.Base(path)
 	for _, suffix := range []string{".md", ".markdown", ".mdx"} {
-		if strings.HasSuffix(base, suffix) {
+		if suffixFoldASCII(base, suffix) {
 			return true
 		}
 	}
@@ -152,7 +169,7 @@ func checkedSourceFile(path string) bool {
 		return true
 	}
 	base := filepath.Base(path)
-	return strings.HasSuffix(base, ".mmd") || strings.HasSuffix(base, ".mermaid")
+	return suffixFoldASCII(base, ".mmd") || suffixFoldASCII(base, ".mermaid")
 }
 
 func checkInput(path string, src []byte) diag.FileDiagnostics {
