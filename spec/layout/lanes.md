@@ -101,7 +101,7 @@ This file defines the lanes layout family: its entry points and inputs, the gitg
     `task_width` is upstream `width` default 150 (`config.schema.yaml` journey `$defs`). Upstream config `height` 50 and `diagramMarginX` 50 (`config.schema.yaml` lines 1846 to 1868). Upstream: `user-journey/svgDraw.js` lines 171 to 227.
 - lanes-23: Task `k` MUST have column left `k * (task_width + column_gap)`. [just lean-parity]
 - lanes-24: A section band MUST span its tasks, with width `n * task_width + (n - 1) * column_gap` and height `band_height`, placed at the top. [just lean-parity]
-- lanes-25: A face MUST be centred at `y = band_bottom + (score_max - score) * score_step + score_step`. [just lean-parity]
+- lanes-25: A face MUST be centred at `y = band_bottom + (score_max - score) * score_step + score_step`, and under the `cell` profile MUST draw the score digit `1` through `5` as middle-aligned `text` in its cell instead of a ring symbol. [just lean-parity]
     This matches upstream's `cy = 300 + (5 - score) * 30` (`svgDraw.js` line 218) with the origin moved to the band bottom. The task box top is `band_bottom + (score_max - score_min + 2) * score_step` (180 px), below all faces.
 - lanes-26: A score outside `score_min` to `score_max` MUST raise the error `journey/score-out-of-range`. [just go-check]
     Upstream does not check.
