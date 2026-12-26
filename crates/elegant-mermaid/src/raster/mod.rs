@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod sankey_centerline_tests;
+#[cfg(test)]
 mod tests;
 mod text;
 pub use crate::error::RasterError;
@@ -11,7 +13,8 @@ use crate::{
 };
 pub use text::inter_outlines;
 use tiny_skia::{
-    FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, StrokeDash, Transform,
+    FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Stroke, StrokeDash,
+    Transform,
 };
 
 #[derive(Debug, Clone)]
@@ -113,9 +116,9 @@ fn render_themed(
     for group in scene.items() {
         for item in &group.items {
             if let Some(rect) = theme.tint_plate(group, item, bg) {
-                draw(&mut pixmap, &rect, &theme, &outlines, transform)?;
+                draw(&mut pixmap, &rect, &theme, bg, &outlines, transform)?;
             }
-            draw(&mut pixmap, item, &theme, &outlines, transform)?;
+            draw(&mut pixmap, item, &theme, bg, &outlines, transform)?;
         }
     }
     Ok(pixmap)
@@ -214,6 +217,49 @@ fn draw_path(
         tr,
         None,
     );
+    Ok(())
+}
+fn draw_flow_centerline(
+    pix: &mut Pixmap,
+    ribbon_path: &Path,
+    center: &crate::theme::FlowCenterline,
+    theme: &Theme,
+    tr: Transform,
+) -> Result<(), RasterError> {
+    let row = crate::r#gen::styles::STYLES
+        .iter()
+        .find(|r| r.name == center.path.shape.style.name())
+        .ok_or_else(invalid)?;
+    if row.stroke == "none" {
+        return Ok(());
+    }
+    let width = match center.path.shape.width {
+        Width::Normal => 64,
+        Width::Emphasis => 128,
+        Width::Units(v) => v,
+    };
+    if width <= 0 {
+        return Ok(());
+    }
+    let mut center_pb = PathBuilder::new();
+    commands(&mut center_pb, &center.path.commands)?;
+    let Some(center_path) = center_pb.finish() else {
+        return Ok(());
+    };
+    let mut mask = Mask::new(pix.width(), pix.height()).ok_or_else(|| encode("empty mask"))?;
+    mask.fill_path(ribbon_path, FillRule::Winding, true, tr);
+    let stroke = Stroke {
+        width: width as f32,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Stroke::default()
+    };
+    let ink = if center.explicit {
+        center.stroke
+    } else {
+        colour(theme, row.stroke, center.path.shape.series, true)?
+    };
+    pix.stroke_path(&center_path, &paint(ink, 255), &stroke, tr, Some(&mask));
     Ok(())
 }
 fn points(pb: &mut PathBuilder, ps: &[Point], close: bool) {
@@ -353,6 +399,7 @@ fn draw(
     pix: &mut Pixmap,
     item: &Item,
     theme: &Theme,
+    bg: Colour,
     outlines: &GlyphOutlines,
     tr: Transform,
 ) -> Result<(), RasterError> {
@@ -393,6 +440,9 @@ fn draw(
     };
     if let Some(path) = pb.finish() {
         draw_path(pix, &path, shape, theme, tr)?;
+        if let Some(center) = theme.flow_centerline(item, bg) {
+            draw_flow_centerline(pix, &path, &center, theme, tr)?;
+        }
     }
     Ok(())
 }

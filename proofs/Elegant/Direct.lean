@@ -107,7 +107,9 @@ private def exchangeKind (m : Model) : Bool :=
 
 private def supportedShape (m : Model) (id : String) : Bool :=
   match m.boxes.find? (fun b => b.id == id) with
-  | some b => b.shape == "" || b.shape == "rect" || b.shape == "squareRect" || b.shape == "roundedRect"
+  | some b =>
+    b.shape == "" || b.shape == "rect" || b.shape == "squareRect" ||
+      b.shape == "roundedRect" || b.shape == "rounded"
   | none => false
 
 private def endpointCount (s : Scene) (id : String) : Nat :=

@@ -1,6 +1,8 @@
 import { version } from '$app/env';
 import { asset } from '$app/paths';
 
+export const BUILD_VERSION = version;
+
 export function staticUrl(file: string): string {
   return asset(file as Parameters<typeof asset>[0]);
 }

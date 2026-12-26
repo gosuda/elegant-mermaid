@@ -101,15 +101,41 @@ func (r *renderer) group(body *strings.Builder, g *scene.Group, i, index int, id
 			}
 			body.WriteString(out)
 		}
-		out, err := r.primitive(p, index)
+		itemIndex := index
+		out, err := r.primitive(p, itemIndex)
 		index++
 		if err != nil {
 			return index, err
 		}
 		body.WriteString(out)
+		if center := scenelink.FlowCenterline(p, &r.theme, r.bg); center != nil {
+			extra, err := r.flowCenterline(p, center, itemIndex, idPrefix)
+			if err != nil {
+				return index, err
+			}
+			body.WriteString(extra)
+		}
 	}
 	body.WriteString("</g>\n")
 	return index, nil
+}
+
+func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scenelink.Centerline, itemIndex int, idPrefix string) (string, error) {
+	ribbon, ok := ribbonItem.(*scene.Path)
+	if !ok {
+		return "", nil
+	}
+	key, row, err := r.shapeKey(center.Path.Shape)
+	if err != nil {
+		return "", err
+	}
+	explicit := ""
+	if center.Explicit {
+		explicit = " style='stroke:" + center.Stroke.Hex() + "'"
+	}
+	clipID := escape(idPrefix) + "fc" + strconv.Itoa(itemIndex)
+	return "<clipPath id='" + clipID + "'><path d='" + pathData(ribbon.Commands) + "'/></clipPath>\n" +
+		"<path class='emd-s-" + key + "' d='" + pathData(center.Path.Commands) + "'" + r.strokeAttributes(center.Path.Shape, row) + explicit + " clip-path='url(#" + clipID + ")'/>\n", nil
 }
 
 func (r *renderer) document(s scene.Scene, opts Options, bg, body string) error {

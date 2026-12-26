@@ -192,7 +192,89 @@ func (r *renderer) group(g *scene.Group) error {
 		if err := r.primitive(p); err != nil {
 			return err
 		}
+		if center := scenelink.FlowCenterline(p, &r.theme, r.bg); center != nil {
+			if err := r.flowCenterline(p, center); err != nil {
+				return err
+			}
+		}
 	}
+	return nil
+}
+
+func (r *renderer) maskAlpha() *image.Alpha {
+	b := r.mask.Bounds()
+	alpha := image.NewAlpha(b)
+	r.mask.DrawOp = draw.Src
+	r.mask.Draw(alpha, b, image.Opaque, image.Point{})
+	r.mask.DrawOp = draw.Over
+	return alpha
+}
+
+func (r *renderer) rasterizedAlpha(contours []contour, rows image.Rectangle) *image.Alpha {
+	r.rasterize(contours, rows)
+	return r.maskAlpha()
+}
+
+func (r *renderer) rasterizeRibbon(contours []contour) (image.Rectangle, bool) {
+	rows := r.coverageRows(contours)
+	if rows.Empty() {
+		return rows, false
+	}
+	r.rasterize(contours, rows)
+	if rows.Max.Y < r.image.Bounds().Max.Y && r.hasCoverageTail() {
+		rows = r.image.Bounds()
+		r.rasterize(contours, rows)
+	}
+	return rows, true
+}
+
+func multiplyAlpha(alpha, mask *image.Alpha) {
+	for i, a := range alpha.Pix {
+		if a != 0 {
+			alpha.Pix[i] = uint8((uint16(a)*uint16(mask.Pix[i]) + 127) / 255)
+		}
+	}
+}
+
+func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scenelink.Centerline) error {
+	ribbon, ok := ribbonItem.(*scene.Path)
+	if !ok {
+		return nil
+	}
+	ribbonContours, err := pathContours(ribbon.Commands)
+	if err != nil {
+		return err
+	}
+	centerContours, err := pathContours(center.Path.Commands)
+	if err != nil {
+		return err
+	}
+	strokePaths := strokeContours(centerContours, width(center.Path.Width), center.Path.Line)
+	if len(ribbonContours) == 0 || len(strokePaths) == 0 {
+		return nil
+	}
+	rows, covered := r.rasterizeRibbon(ribbonContours)
+	if !covered {
+		return nil
+	}
+	clipAlpha := r.maskAlpha()
+	strokeAlpha := r.rasterizedAlpha(strokePaths, rows)
+	multiplyAlpha(strokeAlpha, clipAlpha)
+	row, err := style(center.Path.Style)
+	if err != nil {
+		return err
+	}
+	var ink color.NRGBA
+	if center.Explicit {
+		ink = color.NRGBA{R: center.Stroke.R, G: center.Stroke.G, B: center.Stroke.B, A: 255}
+	} else {
+		var err error
+		ink, err = r.strokePaint(row.Stroke, center.Path.Series, 255)
+		if err != nil {
+			return err
+		}
+	}
+	draw.DrawMask(r.image, rows, image.NewUniform(ink), image.Point{}, strokeAlpha, image.Point{}, draw.Over)
 	return nil
 }
 

@@ -23,6 +23,25 @@ func pointOf(x, y int64) (geom.Point, error) {
 	return geom.Point{X: px, Y: py}, nil
 }
 
+func polygonPoints(coords [][2]int64) ([]geom.Point, error) {
+	pts := make([]geom.Point, len(coords))
+	for i, c := range coords {
+		pt, err := pointOf(c[0], c[1])
+		if err != nil {
+			return nil, err
+		}
+		pts[i] = pt
+	}
+	return pts, nil
+}
+
+func xyAbs(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 func barShape(plot int) scene.Shape {
 	return scene.Shape{Style: "series", Series: uint8(plot % seriesCount)}
 }
@@ -30,6 +49,70 @@ func barShape(plot int) scene.Shape {
 func lineShape(plot int) scene.Shape {
 	lines := [...]scene.LineStyle{scene.LineSolid, scene.LineDashed, scene.LineDotted}
 	return scene.Shape{Style: "series-line", Series: uint8(plot % seriesCount), Width: scene.Width{Kind: scene.WidthEmphasis}, Line: lines[plot%len(lines)]}
+}
+
+func pointMarkerShape(plot int) scene.Shape {
+	return scene.Shape{Style: "series-line", Series: uint8(plot % seriesCount), Width: scene.Width{Kind: scene.WidthEmphasis}, Line: scene.LineSolid}
+}
+
+func ellipsePointMarker(plate, stroke scene.Shape, cx, cy, r int64) ([]scene.Primitive, error) {
+	center, err := pointOf(cx, cy)
+	if err != nil {
+		return nil, err
+	}
+	rx, err := i32(r)
+	if err != nil {
+		return nil, err
+	}
+	return []scene.Primitive{
+		&scene.Ellipse{Shape: plate, CX: center.X, CY: center.Y, RX: rx, RY: rx},
+		&scene.Ellipse{Shape: stroke, CX: center.X, CY: center.Y, RX: rx, RY: rx},
+	}, nil
+}
+
+func polygonPointMarker(plate, stroke scene.Shape, coords [][2]int64) ([]scene.Primitive, error) {
+	pts, err := polygonPoints(coords)
+	if err != nil {
+		return nil, err
+	}
+	return []scene.Primitive{
+		&scene.Polygon{Shape: plate, Points: pts},
+		&scene.Polygon{Shape: stroke, Points: pts},
+	}, nil
+}
+
+func (p *xyPlan) pointMarker(plot int, cx, cy int64) ([]scene.Primitive, error) {
+	r := geom.FloorDiv(2*p.c.legendMarker, 7)
+	d := geom.FloorDiv(p.c.legendMarker, 3)
+	if r <= 0 || d <= 0 {
+		return nil, nil
+	}
+	plate := scene.Shape{Style: "plate"}
+	stroke := pointMarkerShape(plot)
+	switch (plot / 3) % 4 {
+	case 0:
+		return ellipsePointMarker(plate, stroke, cx, cy, r)
+	case 1:
+		return polygonPointMarker(plate, stroke, [][2]int64{
+			{cx - r, cy - r},
+			{cx + r, cy - r},
+			{cx + r, cy + r},
+			{cx - r, cy + r},
+		})
+	case 2:
+		return polygonPointMarker(plate, stroke, [][2]int64{
+			{cx, cy - d},
+			{cx + d, cy},
+			{cx, cy + d},
+			{cx - d, cy},
+		})
+	default:
+		return polygonPointMarker(plate, stroke, [][2]int64{
+			{cx, cy - d},
+			{cx + d, cy + r},
+			{cx - d, cy + r},
+		})
+	}
 }
 
 func (p *xyPlan) axisSegments(a *axis) []segment {
@@ -146,7 +229,11 @@ func (p *xyPlan) boxItems(i int, b boxSpec) ([]scene.Primitive, error) {
 	case b.isLine:
 		var path *scene.Path
 		path, err = p.linePath(b.plot)
-		items = []scene.Primitive{path}
+		if err == nil {
+			var markers []scene.Primitive
+			markers, err = p.lineMarkers(b.plot)
+			items = append([]scene.Primitive{path}, markers...)
+		}
 	default:
 		items = []scene.Primitive{&scene.Rect{Shape: barShape(b.plot), Rect: p.boxRects[i]}}
 	}
@@ -192,6 +279,79 @@ func (p *xyPlan) linePath(index int) (*scene.Path, error) {
 	return path, nil
 }
 
+func drawLineMarker(j, runLength int, distance, spacing int64) bool {
+	if j == 0 {
+		return true
+	}
+	if j+1 == runLength {
+		return distance >= spacing
+	}
+	return distance >= 2*spacing
+}
+
+func (p *xyPlan) lineRunMarkers(index int, run []chartmodel.Point) ([]scene.Primitive, error) {
+	var out []scene.Primitive
+	var lastX, lastY int64
+	for j, point := range run {
+		x, y := p.pointXY(point)
+		if !drawLineMarker(j, len(run), max(xyAbs(x-lastX), xyAbs(y-lastY)), p.c.legendMarker) {
+			continue
+		}
+		marker, err := p.pointMarker(index, x, y)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, marker...)
+		lastX, lastY = x, y
+	}
+	return out, nil
+}
+
+func (p *xyPlan) lineMarkers(index int) ([]scene.Primitive, error) {
+	if p.cell || p.c.legendMarker < 192 || len(p.boxRects) == 0 || int64(min(p.boxRects[0].W, p.boxRects[0].H)) < p.c.legendMarker {
+		return nil, nil
+	}
+	var out []scene.Primitive
+	for _, run := range p.lineRuns(p.xy.Plots[index]) {
+		markers, err := p.lineRunMarkers(index, run)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, markers...)
+	}
+	return out, nil
+}
+
+func legendBarItem(index int, x, y int64, c consts) (scene.Primitive, error) {
+	g, err := rect{x, y, c.legendMarker, c.legendMarker}.geom()
+	if err != nil {
+		return nil, err
+	}
+	return &scene.Rect{Shape: barShape(index), Rect: g}, nil
+}
+
+func (p *xyPlan) legendLineItems(index int, x, y int64) ([]scene.Primitive, error) {
+	c := p.c
+	middle := y + geom.FloorDiv(c.legendMarker, 2)
+	from, err := pointOf(x, middle)
+	if err != nil {
+		return nil, err
+	}
+	to, err := pointOf(x+c.legendMarker-c.edge, middle)
+	if err != nil {
+		return nil, err
+	}
+	items := []scene.Primitive{&scene.Path{Shape: lineShape(index), Commands: []scene.Command{&scene.MoveTo{P: from}, &scene.LineTo{P: to}}}}
+	if p.cell || c.legendMarker < 192 {
+		return items, nil
+	}
+	marker, err := p.pointMarker(index, x+geom.FloorDiv(c.legendMarker-c.edge, 2), middle)
+	if err != nil {
+		return nil, err
+	}
+	return append(items, marker...), nil
+}
+
 func (p *xyPlan) legendMarkers() ([]scene.Primitive, error) {
 	if !p.legendOn {
 		return nil, nil
@@ -202,22 +362,18 @@ func (p *xyPlan) legendMarkers() ([]scene.Primitive, error) {
 		row := p.legend.y + c.legendPad + int64(i)*(p.legendLH+c.itemGap)
 		x, y := p.legend.x+c.legendPad, row+geom.FloorDiv(p.legendLH-c.legendMarker, 2)
 		if plot.Kind == chartmodel.PlotBar {
-			g, err := rect{x, y, c.legendMarker, c.legendMarker}.geom()
+			item, err := legendBarItem(i, x, y, c)
 			if err != nil {
 				return nil, err
 			}
-			items = append(items, &scene.Rect{Shape: barShape(i), Rect: g})
+			items = append(items, item)
 			continue
 		}
-		from, err := pointOf(x, y+geom.FloorDiv(c.legendMarker, 2))
+		lineItems, err := p.legendLineItems(i, x, y)
 		if err != nil {
 			return nil, err
 		}
-		to, err := pointOf(x+c.legendMarker-c.edge, y+geom.FloorDiv(c.legendMarker, 2))
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, &scene.Path{Shape: lineShape(i), Commands: []scene.Command{&scene.MoveTo{P: from}, &scene.LineTo{P: to}}})
+		items = append(items, lineItems...)
 	}
 	return items, nil
 }

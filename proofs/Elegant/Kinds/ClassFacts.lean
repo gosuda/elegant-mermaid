@@ -562,13 +562,96 @@ theorem decorate_layoutDump {m : Model} {s s' : Scene} (h : decorate m s = .ok s
     subst h
     rfl
 
-/-- The adapter's scene has the family's dump and budget flag; only the display list differs.
-A successful run also records that the built input passed the admission guard. -/
+private theorem checkedMult_spec {s s' : Scene} (h : checkedMult s = .ok s') :
+    Validator.check s'.layoutDump = true ∧ s' = s := by
+  unfold checkedMult at h
+  split at h
+  · rename_i hc
+    simp only [Except.ok.injEq] at h
+    subst h
+    exact ⟨hc, rfl⟩
+  · cases h
+
+private theorem placeOneMult_boxes_routes {m : Model} {metric : Measure.Metric} {lineH pad : Int}
+    {s s' : Scene} {l : ModelLabel} {baseCanvas : Size}
+    (h : placeOneMult m metric lineH pad baseCanvas s l = .ok s') :
+    s'.boxes = s.boxes ∧ s'.routes = s.routes := by
+  unfold placeOneMult at h
+  split at h
+  · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+  · split at h
+    · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+    · split at h
+      · cases h
+      · split at h
+        · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+        · dsimp only at h
+          split at h
+          · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+          · split at h
+            · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+            · split at h
+              · cases h
+              · split at h
+                · cases h
+                · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
+
+private theorem placeMultList_boxes_routes {m : Model} {metric : Measure.Metric} {lineH pad : Int} :
+    ∀ (baseCanvas : Size) (ls : List ModelLabel) (s s' : Scene),
+      placeMultList m metric lineH pad baseCanvas s ls = .ok s' →
+      s'.boxes = s.boxes ∧ s'.routes = s.routes
+  | baseCanvas, [], s, s', h => by
+    simp only [placeMultList, Except.ok.injEq] at h
+    subst h
+    exact ⟨rfl, rfl⟩
+  | baseCanvas, l :: rest, s, s', h => by
+    unfold placeMultList at h
+    cases h1 : placeOneMult m metric lineH pad baseCanvas s l with
+    | error e => simp [h1] at h
+    | ok s1 =>
+      simp only [h1] at h
+      obtain ⟨hb1, hr1⟩ := placeOneMult_boxes_routes h1
+      obtain ⟨hb2, hr2⟩ := placeMultList_boxes_routes baseCanvas rest s1 s' h
+      exact ⟨hb2.trans hb1, hr2.trans hr1⟩
+
+theorem placeMultiplicities_spec {m : Model} {s s' : Scene}
+    (h : placeMultiplicities m s = .ok s') :
+    (Validator.check s.layoutDump = true → Validator.check s'.layoutDump = true) ∧
+      s'.boxes = s.boxes ∧ s'.routes = s.routes := by
+  unfold placeMultiplicities at h
+  cases hb : hasAnyMult m with
+  | false =>
+    simp [hb] at h
+    subst h
+    exact ⟨id, rfl, rfl⟩
+  | true =>
+    simp only [hb, ite_true] at h
+    cases hm : Common.labelMetric m.options.profile m.options.fontFamily with
+    | error e => simp [hm] at h
+    | ok metric =>
+      rw [hm] at h
+      cases hp : placeMultList m metric (LayoutConst.line_h.get m.options.profile)
+          (if m.options.profile == .cell then 1 else 256) s.canvas s m.labels with
+      | error e =>
+        simp at hp
+        simp [hp] at h
+      | ok placed =>
+        simp only [hp] at h
+        obtain ⟨hchk, rfl⟩ := checkedMult_spec h
+        obtain ⟨hbox, hroute⟩ := placeMultList_boxes_routes s.canvas m.labels s s' hp
+        exact ⟨fun _ => hchk, hbox, hroute⟩
+
+/-- The adapter's scene preserves the family's boxes, routes, and budget flag while decorating
+compartments and placing any endpoint multiplicities. -/
 theorem layout_spec {m : Model} {r : Layered.FamilyResult} (h : layout m = .ok r) :
-    ∃ sizes res, classSizes m = .ok sizes ∧
+    ∃ sizes res decorated, classSizes m = .ok sizes ∧
       Layered.layeredAdmissibleB (input m sizes) = true ∧
       Layered.layoutFamily (input m sizes) m.options = .ok res ∧
-      r.scene.layoutDump = res.scene.layoutDump ∧ r.budgetExhausted = res.budgetExhausted := by
+      decorate m (res.scene.projectCellAttachments (routeMarkers m)) = .ok decorated ∧
+      decorated.layoutDump = res.scene.layoutDump ∧
+      placeMultiplicities m decorated = .ok r.scene ∧
+      r.scene.boxes = res.scene.boxes ∧ r.scene.routes = res.scene.routes ∧
+      r.budgetExhausted = res.budgetExhausted := by
   unfold layout at h
   cases hs : classSizes m with
   | error e => rw [hs] at h; simp at h
@@ -583,34 +666,41 @@ theorem layout_spec {m : Model} {r : Layered.FamilyResult} (h : layout m = .ok r
       dsimp only at h
       cases hd : decorate m (res.scene.projectCellAttachments (routeMarkers m)) with
       | error e => rw [hd] at h; simp at h
-      | ok scene =>
+      | ok decorated =>
         rw [hd] at h
-        simp only [Except.ok.injEq] at h
-        subst h
-        obtain ⟨hadm, hfam⟩ := Layered.admit_ok hr
-        exact ⟨sizes, res, rfl, hadm, hfam,
-          (decorate_layoutDump hd).trans (Scene.projectCellAttachments_layoutDump _ _), rfl⟩
+        dsimp only at h
+        cases hp : placeMultiplicities m decorated with
+        | error e => rw [hp] at h; simp at h
+        | ok scene =>
+          rw [hp] at h
+          simp only [Except.ok.injEq] at h
+          subst h
+          obtain ⟨hadm, hfam⟩ := Layered.admit_ok hr
+          have hdump := (decorate_layoutDump hd).trans (Scene.projectCellAttachments_layoutDump _ _)
+          obtain ⟨_, hbox, hroute⟩ := placeMultiplicities_spec hp
+          exact ⟨sizes, res, decorated, rfl, hadm, hfam, hd, hdump, hp,
+            hbox.trans (congrArg LayoutDump.boxes hdump),
+            hroute.trans (congrArg LayoutDump.routes hdump), rfl⟩
 
 /-- Box and route ids keep the model's declaration order. -/
 theorem layout_ids {m : Model} {r : Layered.FamilyResult} (h : layout m = .ok r) :
     r.scene.boxes.map (·.id) = m.boxes.map (·.id) ∧
       r.scene.routes.map (·.id) = m.routes.map (·.id) := by
-  obtain ⟨sizes, res, _, _, hf, hd, _⟩ := layout_spec h
-  have hid := Layered.layoutFamily_ids hf
-  have hb : r.scene.boxes = res.scene.boxes := congrArg LayoutDump.boxes hd
-  have hr : r.scene.routes = res.scene.routes := congrArg LayoutDump.routes hd
+  obtain ⟨_, res, _, _, _, hf, _, _, _, hb, hr, _⟩ := layout_spec h
   rw [hb, hr]
-  exact hid
+  exact Layered.layoutFamily_ids hf
 
-/-- Class validity reduces to the family's: the adapter changes sizes and the display list only. -/
+/-- Class validity reduces to the family's and multiplicity placement guard. -/
 theorem layout_valid_of_family
     (hfam : ∀ (inp : Layered.Input) (o : Options) (res : Layered.FamilyResult),
       Layered.layoutFamily inp o = .ok res → Validator.check res.scene.layoutDump = true)
     {m : Model} {r : Layered.FamilyResult} (h : layout m = .ok r) :
     Validator.check r.scene.layoutDump = true := by
-  obtain ⟨sizes, res, _, _, hf, hd, _⟩ := layout_spec h
-  rw [hd]
-  exact hfam _ _ _ hf
+  obtain ⟨_, res, decorated, _, _, hf, _, hd, hp, _, _, _⟩ := layout_spec h
+  have hdec : Validator.check decorated.layoutDump = true := by
+    rw [hd]
+    exact hfam _ _ _ hf
+  exact (placeMultiplicities_spec hp).1 hdec
 
 end Class
 end Kinds

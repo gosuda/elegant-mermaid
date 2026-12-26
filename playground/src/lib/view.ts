@@ -3,6 +3,7 @@ import type { AnswerOp } from './protocol';
 
 export type TabId = 'svg' | 'text' | 'layout' | 'diagnostics';
 export type RenderTime = 'idle' | 'pending' | number;
+export type PreviewState = 'current' | 'updating' | 'last-valid';
 
 export interface TabSpec {
   id: TabId;
@@ -30,25 +31,57 @@ export interface ValidSlot {
 export interface EngineView {
   revision: number;
   answers: Partial<Record<AnswerOp, Answer>>;
+  failures?: Partial<Record<AnswerOp, string>>;
   valid: Partial<Record<AnswerOp, ValidSlot>>;
   diagnostics: EngineDiagnostics | null;
 }
 
 export interface PaneContent {
   slot: ValidSlot | null;
+  state: PreviewState;
   stale: boolean;
+  updating: boolean;
   invalid: boolean;
+  trouble: string | null;
 }
 
 export function emptyView(): EngineView {
-  return { revision: 0, answers: {}, valid: {}, diagnostics: null };
+  return { revision: 0, answers: {}, failures: {}, valid: {}, diagnostics: null };
 }
 
-export function paneContent(view: EngineView, op: AnswerOp, latest: number): PaneContent {
+export function paneContent(view: EngineView, op: AnswerOp, latest: number, currentInput = true): PaneContent {
   const slot = view.valid[op] ?? null;
-  const answer = view.revision === latest ? view.answers[op] : undefined;
-  const failed = op !== 'check' && answer !== undefined && !answer.ok;
-  return { slot, stale: failed && slot !== null, invalid: failed && slot === null };
+  const isCurrentRevision = currentInput && view.revision === latest;
+  const answer = isCurrentRevision ? view.answers[op] : undefined;
+  const trouble = isCurrentRevision ? (view.failures?.[op] ?? null) : null;
+  const sourceFailed = op !== 'check' && trouble === null && answer !== undefined && !answer.ok;
+  const failed = trouble !== null || sourceFailed;
+  const settledCurrent =
+    isCurrentRevision &&
+    trouble === null &&
+    answer !== undefined &&
+    (op === 'check' || answer.ok) &&
+    slot !== null &&
+    slot.revision === latest;
+
+  if (slot !== null) {
+    if (settledCurrent) {
+      return { slot, state: 'current', stale: false, updating: false, invalid: false, trouble: null };
+    }
+    if (failed) {
+      return { slot, state: 'last-valid', stale: true, updating: false, invalid: false, trouble };
+    }
+    return { slot, state: 'updating', stale: true, updating: true, invalid: false, trouble: null };
+  }
+
+  return {
+    slot: null,
+    state: 'current',
+    stale: false,
+    updating: false,
+    invalid: sourceFailed,
+    trouble,
+  };
 }
 
 export function nextTab(current: TabId, key: string): TabId | null {
@@ -76,6 +109,10 @@ export function nextTab(current: TabId, key: string): TabId | null {
 
 export function failureText(name: string, message: string): string {
   return `The ${name} engine could not load: ${message.replace(/\.+$/, '')}. Check your connection, then select Retry ${name} engine.`;
+}
+
+export function operationFailureText(name: string, label: string, message: string): string {
+  return `The ${name} engine could not render ${label}: ${message.replace(/\.+$/, '')}. Select Retry ${name} engine.`;
 }
 
 const MIB = 1024 * 1024;

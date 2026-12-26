@@ -1,7 +1,7 @@
 <script lang="ts">
 import { onMount } from 'svelte';
 import { resolve } from '$app/paths';
-import { ENGINE_URLS, engineUrl } from '../lib/assets';
+import { BUILD_VERSION, ENGINE_URLS, engineUrl } from '../lib/assets';
 import { type Comparison, compare, type EngineAnswers, excerpt } from '../lib/compare';
 import { debounce } from '../lib/debounce';
 import {
@@ -26,8 +26,15 @@ import {
 } from '../lib/diagnostics';
 import Editor from '../lib/Editor.svelte';
 import EnginePane from '../lib/EnginePane.svelte';
-import { EngineClient, type EngineSnapshot, IDLE_SNAPSHOT } from '../lib/engine-client';
+import {
+  EngineClient,
+  type EngineSnapshot,
+  IDLE_SNAPSHOT,
+  isCancelledError,
+  isSupersededError,
+} from '../lib/engine-client';
 import { createEngineWorker } from '../lib/engine-worker-factory';
+import { createExplanationCache } from '../lib/explain';
 import ProblemsPanel from '../lib/ide/ProblemsPanel.svelte';
 import StatusBar from '../lib/ide/StatusBar.svelte';
 import { INITIAL_TEXT } from '../lib/initial-text';
@@ -81,13 +88,13 @@ let bootDone = false;
 let hashRevision = 0;
 let disposed = false;
 let snapshots = $state<Record<EngineId, EngineSnapshot>>({ go: IDLE_SNAPSHOT, rust: IDLE_SNAPSHOT });
+let engineVersions = $state<Record<EngineId, string>>({ go: BUILD_VERSION, rust: BUILD_VERSION });
 let views = $state<Record<EngineId, EngineView>>({ go: emptyView(), rust: emptyView() });
 let svgUrls = $state<Record<EngineId, string | null>>({ go: null, rust: null });
 let editor: ReturnType<typeof Editor> | undefined = $state();
 let activeProblem = $state(-1);
 let renderTimes = $state<Record<EngineId, RenderTime>>({ go: 'idle', rust: 'idle' });
 let diagnosticErrors = $state<Record<EngineId, string | null>>({ go: null, rust: null });
-const explanations = new Map<string, Promise<string>>();
 const tabButtons: Partial<Record<TabId, HTMLButtonElement>> = {};
 
 const selected = $derived<EngineId[]>(engineChoice === 'both' ? ['go', 'rust'] : [engineChoice]);
@@ -164,16 +171,19 @@ const comparison = $derived.by<Comparison>(() => {
   if (engineChoice !== 'both' || latest === 0) {
     return { kind: 'none', text: '' };
   }
+  const pendingRevision = currentInput ? latest : latest + 1;
+  const empty = currentInput ? issuedEmpty : source === '';
   const answers = (id: EngineId): EngineAnswers => {
     const view = views[id];
-    const current = view.revision === latest;
+    const current = currentInput && view.revision === latest;
+    const opTrouble = current && (view.failures?.layout !== undefined || view.failures?.render_text !== undefined);
     return {
-      failed: failed.includes(id),
+      failed: failed.includes(id) || opTrouble,
       layout: current ? (view.answers.layout ?? null) : null,
       text: current ? (view.answers.render_text ?? null) : null,
     };
   };
-  return compare(answers('go'), answers('rust'), latest, issuedEmpty);
+  return compare(answers('go'), answers('rust'), pendingRevision, empty);
 });
 
 const difference = $derived(comparison.kind === 'settled' ? comparison.difference : null);
@@ -200,6 +210,21 @@ $effect(() => {
 });
 
 const schedule = debounce(() => issueRevision(), DEBOUNCE_MS);
+const explanationCache = createExplanationCache(() => {
+  const engine = fixEngine;
+  const client = clients[engine];
+  return {
+    engine,
+    ready: client !== undefined && snapshots[engine].state === 'ready',
+    version: engineVersions[engine],
+    call: (code: string) => {
+      if (client === undefined) {
+        return Promise.reject(new Error('the engine is not ready'));
+      }
+      return client.call('explain', code, '{}', guard.latest, { direct: true });
+    },
+  };
+});
 
 function currentOptions(): RenderOptions {
   return { theme, charset, background, maxWidth };
@@ -213,12 +238,31 @@ function setSvg(id: EngineId, output: string): void {
   svgUrls[id] = URL.createObjectURL(new Blob([output], { type: 'image/svg+xml' }));
 }
 
+function recordOpFailure(id: EngineId, job: Job, op: AnswerOp, failureMessage: string): void {
+  if (!guard.accept(job.revision)) {
+    return;
+  }
+  const view = views[id];
+  delete view.answers[op];
+  view.failures = { ...view.failures, [op]: failureMessage || 'operation failed' };
+}
+
 function accept(id: EngineId, job: Job, op: AnswerOp, raw: string): void {
   if (!guard.accept(job.revision)) {
     return;
   }
-  const response = parseResponse(raw) ?? { ok: false, output: '', diagnostics: [], applied: 0 };
+  const response = parseResponse(raw);
   const view = views[id];
+  if (response === null) {
+    delete view.answers[op];
+    view.failures = { ...view.failures, [op]: 'unreadable response' };
+    return;
+  }
+  if (view.failures?.[op] !== undefined) {
+    const nextFailures = { ...view.failures };
+    delete nextFailures[op];
+    view.failures = nextFailures;
+  }
   view.answers[op] = { ok: response.ok, output: response.output };
   if (op === 'check' || response.ok) {
     view.valid[op] = { revision: job.revision, output: response.output };
@@ -242,6 +286,22 @@ function acceptLint(id: EngineId, job: Job, raw: string, failureMessage = 'unrea
   views[id].diagnostics = { diagnostics: response.diagnostics, source: job.source };
 }
 
+async function refreshEngineVersion(id: EngineId): Promise<void> {
+  const client = clients[id];
+  if (client === undefined || snapshots[id].state !== 'ready') {
+    return;
+  }
+  try {
+    const raw = await client.call('version', '', '{}', 0, { direct: true });
+    const response = parseResponse(raw);
+    if (response?.ok && response.output !== '') {
+      engineVersions[id] = `${BUILD_VERSION}:${response.output}`;
+    }
+  } catch {
+    // Keep BUILD_VERSION when version query fails.
+  }
+}
+
 async function dispatch(id: EngineId, job: Job): Promise<void> {
   const client = clients[id];
   if (client === undefined || !currentInput || dispatched[id] === job.revision) {
@@ -250,12 +310,17 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
   dispatched[id] = job.revision;
   renderTimes[id] = 'pending';
   const started = performance.now();
+  let superseded = false;
   const answers = ANSWER_OPS.map(async (op) => {
     try {
       accept(id, job, op, await client.call(op, job.source, optionsJson(op, job), job.revision));
-    } catch {
+    } catch (error) {
+      if (isSupersededError(error) || isCancelledError(error)) {
+        superseded = true;
+        return;
+      }
       if (snapshots[id].state === 'ready') {
-        accept(id, job, op, '');
+        recordOpFailure(id, job, op, error instanceof Error ? error.message : String(error));
       }
     }
   });
@@ -263,6 +328,10 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
     try {
       acceptLint(id, job, await client.call('lint', job.source, '{}', job.revision));
     } catch (error) {
+      if (isSupersededError(error) || isCancelledError(error)) {
+        superseded = true;
+        return;
+      }
       if (snapshots[id].state === 'ready') {
         acceptLint(id, job, '', error instanceof Error ? error.message : String(error));
       }
@@ -270,7 +339,12 @@ async function dispatch(id: EngineId, job: Job): Promise<void> {
   })();
   answers.push(lint);
   await Promise.all(answers);
-  if (guard.latest === job.revision && snapshots[id].state === 'ready') {
+  if (
+    !superseded &&
+    guard.latest === job.revision &&
+    snapshots[id].state === 'ready' &&
+    dispatched[id] === job.revision
+  ) {
     renderTimes[id] = performance.now() - started;
   }
 }
@@ -287,6 +361,7 @@ function issueRevision(): void {
     diagnosticErrors[id] = null;
     views[id].revision = revision;
     views[id].answers = {};
+    views[id].failures = {};
     views[id].diagnostics = null;
   }
   if (job.source === '') {
@@ -300,6 +375,7 @@ function issueRevision(): void {
 }
 
 function onSnapshot(id: EngineId, snapshot: EngineSnapshot): void {
+  const previous = snapshots[id];
   snapshots[id] = snapshot;
   if (snapshot.state === 'loading') {
     return;
@@ -311,20 +387,35 @@ function onSnapshot(id: EngineId, snapshot: EngineSnapshot): void {
     diagnosticErrors[id] = null;
     views[id].diagnostics = null;
     views[id].answers = {};
-  } else if (
-    snapshot.state === 'ready' &&
-    bootDone &&
-    issued !== null &&
-    issued.source !== '' &&
-    selected.includes(id)
-  ) {
-    void dispatch(id, issued);
+    views[id].failures = {};
+  } else if (snapshot.state === 'ready' && previous.state !== 'ready') {
+    void refreshEngineVersion(id);
+    if (bootDone && !currentInput) {
+      issueRevision();
+    } else if (bootDone && issued !== null && issued.source !== '' && selected.includes(id)) {
+      void dispatch(id, issued);
+    }
   }
 }
 
 function retryEngine(id: EngineId): void {
   tabButtons[tab]?.focus();
-  clients[id]?.retry();
+  dispatched[id] = 0;
+  renderTimes[id] = 'idle';
+  diagnosticErrors[id] = null;
+  views[id].answers = {};
+  views[id].failures = {};
+  views[id].diagnostics = null;
+  if (snapshots[id].state === 'error') {
+    clients[id]?.retry();
+  } else {
+    clients[id]?.restart();
+  }
+}
+
+function stopEngine(id: EngineId): void {
+  tabButtons[tab]?.focus();
+  clients[id]?.stop('stopped before completion');
 }
 
 function onSourceChange(text: string): void {
@@ -436,8 +527,16 @@ async function makeLegendRoom(): Promise<void> {
   const updated = `${prefix}%%{init: {"radar":{"marginRight":${margin}}}}%%\n`;
   fixing = true;
   try {
-    const raw = await client.call('layout', updated, optionsJson('layout', job), job.revision);
-    if (issued !== job || legendEdit !== edit || fixEngine !== engine || !editor || editor.getText() !== job.source)
+    const raw = await client.call('layout', updated, optionsJson('layout', job), job.revision, { direct: true });
+    const currentEdit = legendEdit;
+    if (
+      issued !== job ||
+      currentEdit?.margin !== edit.margin ||
+      currentEdit.count !== edit.count ||
+      fixEngine !== engine ||
+      !editor ||
+      editor.getText() !== job.source
+    )
       return;
     const result = parseResponse(raw);
     const fit = result?.ok ? radarLegendFit(result.output, count) : null;
@@ -450,7 +549,13 @@ async function makeLegendRoom(): Promise<void> {
     editor.focus();
     message = `Set the radar right margin to ${margin} px. Use Undo in the editor to restore it.`;
   } catch {
-    if (issued === job && legendEdit === edit && fixEngine === engine && snapshots[engine].state === 'ready') {
+    if (
+      issued === job &&
+      legendEdit?.margin === edit.margin &&
+      legendEdit.count === edit.count &&
+      fixEngine === engine &&
+      snapshots[engine].state === 'ready'
+    ) {
       message = 'Could not check the margin. Select Make room for legend to try again.';
     }
   } finally {
@@ -469,7 +574,7 @@ async function applyFix(): Promise<void> {
   const text = editor?.getText() ?? source;
   fixing = true;
   try {
-    const raw = await client.call('fix', text, requestOptions, guard.latest);
+    const raw = await client.call('fix', text, requestOptions, guard.latest, { direct: true });
     if (
       editGeneration !== requestGeneration ||
       fixEngine !== engine ||
@@ -505,7 +610,8 @@ async function applyFix(): Promise<void> {
       optionsJson('fix', currentOptions()) === requestOptions &&
       (editor?.getText() ?? source) === text
     ) {
-      message = `The ${ENGINE_NAME[engine]} engine could not apply fixes: ${error instanceof Error ? error.message : String(error)}`;
+      const detail = error instanceof Error ? error.message : String(error);
+      message = `The ${ENGINE_NAME[engine]} engine could not apply fixes: ${detail}`;
     }
   } finally {
     fixing = false;
@@ -513,27 +619,7 @@ async function applyFix(): Promise<void> {
 }
 
 function explainDiagnostic(code: string): Promise<string> {
-  const cached = explanations.get(code);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const client = clients[fixEngine];
-  if (client === undefined || snapshots[fixEngine].state !== 'ready') {
-    return Promise.resolve(`Explanation of ${code} is waiting for the ${ENGINE_NAME[fixEngine]} engine.`);
-  }
-  const explanation = (async () => {
-    try {
-      const raw = await client.call('explain', code, '{}', guard.latest);
-      const response = parseResponse(raw);
-      return response?.ok === true && response.output !== ''
-        ? response.output
-        : `No explanation is available for ${code}.`;
-    } catch (error) {
-      return `Could not explain ${code}: ${error instanceof Error ? error.message : String(error)}`;
-    }
-  })();
-  explanations.set(code, explanation);
-  return explanation;
+  return explanationCache.explain(code);
 }
 
 async function copyLink(): Promise<void> {
@@ -635,6 +721,7 @@ onMount(() => {
     disposed = true;
     ++hashRevision;
     schedule.cancel();
+    explanationCache.clear();
     for (const stop of unsubscribe) {
       stop();
     }
@@ -701,7 +788,9 @@ onMount(() => {
         <p class="comparison" data-testid="comparison">{comparison.text}</p>
       {/if}
       {#if failed.length > 0}
-        <p>Check your connection, then select {failed.map((id) => `Retry ${ENGINE_NAME[id]} engine`).join(' and ')}.</p>
+        <p>
+          Check your connection, then select {failed.map((id) => `Retry ${ENGINE_NAME[id]} engine`).join(' and ')}.
+        </p>
       {/if}
       {#if message !== ''}
         <p data-testid="message">{message}</p>
@@ -808,8 +897,12 @@ onMount(() => {
             {/if}
             {#if legendEdit !== null}
               <div class="legend-fit">
-                <p id="legend-explanation">The legend overlaps an axis label. Set the right margin to {legendEdit.margin} px in the source.</p>
-                <button type="button" onclick={makeLegendRoom} disabled={fixing} aria-describedby="legend-explanation">Make room for legend</button>
+                <p id="legend-explanation">
+                  The legend overlaps an axis label. Set the right margin to {legendEdit.margin} px in the source.
+                </p>
+                <button type="button" onclick={makeLegendRoom} disabled={fixing} aria-describedby="legend-explanation">
+                  Make room for legend
+                </button>
               </div>
             {/if}
             <div class="panes" data-both={selected.length === 2}>
@@ -821,10 +914,12 @@ onMount(() => {
                   view={views[id]}
                   {latest}
                   {currentInput}
+                  busy={snapshots[id].busy}
                   svgUrl={svgUrls[id]}
                   heading={selected.length === 2}
                   emptyMessage={issuedEmpty ? EMPTY_MESSAGE : null}
                   onretry={() => retryEngine(id)}
+                  onstop={() => stopEngine(id)}
                 />
               {/each}
             </div>
