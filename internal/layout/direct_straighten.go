@@ -45,12 +45,16 @@ func simplifyOrtho(raw []geom.Point) []geom.Point {
 
 func orthoMonotoneCollinear(a, b, c geom.Point) bool {
 	if a.X == b.X && b.X == c.X {
-		return (a.Y <= b.Y && b.Y <= c.Y) || (a.Y >= b.Y && b.Y >= c.Y)
+		return monotoneBetween(a.Y, b.Y, c.Y)
 	}
 	if a.Y == b.Y && b.Y == c.Y {
-		return (a.X <= b.X && b.X <= c.X) || (a.X >= b.X && b.X >= c.X)
+		return monotoneBetween(a.X, b.X, c.X)
 	}
 	return false
+}
+
+func monotoneBetween(a, b, c int32) bool {
+	return (a <= b && b <= c) || (a >= b && b >= c)
 }
 
 func isOrthoPolyline(pts []geom.Point) bool {
@@ -287,49 +291,79 @@ func edgeWireMatchesDump(s *scene.Scene, r *scene.Route) bool {
 
 func collapseInteriorUJogs(in Input, s *scene.Scene, idx int, cur []geom.Point, gap int64) []geom.Point {
 	for range len(cur) + 1 {
-		changed := false
-		for k := 0; k+5 < len(cur); k++ {
-			p0, p1, p2, p3, p4, p5 := cur[k], cur[k+1], cur[k+2], cur[k+3], cur[k+4], cur[k+5]
-			var cands [][]geom.Point
-			if k >= 1 && k+5 < len(cur)-1 {
-				if p0.Y == p1.Y && p1.X == p2.X && p2.Y == p3.Y && p3.X == p4.X && p4.Y == p5.Y && p1.Y == p4.Y {
-					next := slices.Clone(cur[:k])
-					next = append(next, geom.Point{X: p0.X, Y: p2.Y}, geom.Point{X: p5.X, Y: p2.Y})
-					next = append(next, cur[k+6:]...)
-					cands = append(cands, simplifyOrtho(next))
-				} else if p0.X == p1.X && p1.Y == p2.Y && p2.X == p3.X && p3.Y == p4.Y && p4.X == p5.X && p1.X == p4.X {
-					next := slices.Clone(cur[:k])
-					next = append(next, geom.Point{X: p2.X, Y: p0.Y}, geom.Point{X: p2.X, Y: p5.Y})
-					next = append(next, cur[k+6:]...)
-					cands = append(cands, simplifyOrtho(next))
-				}
-			}
-			headOK := k > 0 || isRectNodeShape(in, s.Routes[idx].From)
-			tailOK := k+5 < len(cur)-1 || isRectNodeShape(in, s.Routes[idx].To)
-			if headOK && tailOK &&
-				((p0.Y == p1.Y && p1.X == p2.X && p2.Y == p3.Y && p3.X == p4.X && p4.Y == p5.Y && p0.Y == p5.Y) ||
-					(p0.X == p1.X && p1.Y == p2.Y && p2.X == p3.X && p3.Y == p4.Y && p4.X == p5.X && p0.X == p5.X)) {
-				next := slices.Clone(cur[:k])
-				next = append(next, p0, p5)
-				next = append(next, cur[k+6:]...)
-				cands = append(cands, simplifyOrtho(next))
-			}
-			for _, cand := range cands {
-				if jogCandidateOK(s, idx, cur, cand, gap) {
-					cur = cand
-					changed = true
-					break
-				}
-			}
-			if changed {
-				break
-			}
-		}
+		next, changed := collapseOneUJog(in, s, idx, cur, gap)
 		if !changed {
-			break
+			return cur
 		}
+		cur = next
 	}
 	return cur
+}
+
+func collapseOneUJog(in Input, s *scene.Scene, idx int, cur []geom.Point, gap int64) ([]geom.Point, bool) {
+	for k := 0; k+5 < len(cur); k++ {
+		for _, cand := range ujogCandidates(in, s, idx, cur, k) {
+			if jogCandidateOK(s, idx, cur, cand, gap) {
+				return cand, true
+			}
+		}
+	}
+	return cur, false
+}
+
+func ujogCandidates(in Input, s *scene.Scene, idx int, cur []geom.Point, k int) [][]geom.Point {
+	var cands [][]geom.Point
+	if cand, ok := ujogCrossCandidate(cur, k); ok {
+		cands = append(cands, cand)
+	}
+	if cand, ok := ujogBypassCandidate(in, s, idx, cur, k); ok {
+		cands = append(cands, cand)
+	}
+	return cands
+}
+
+func ujogCrossCandidate(cur []geom.Point, k int) ([]geom.Point, bool) {
+	if k < 1 || k+5 >= len(cur)-1 {
+		return nil, false
+	}
+	p0, p1, p2, p3, p4, p5 := cur[k], cur[k+1], cur[k+2], cur[k+3], cur[k+4], cur[k+5]
+	if horizontalUJog(p0, p1, p2, p3, p4, p5) && p1.Y == p4.Y {
+		return replaceUJog(cur, k, geom.Point{X: p0.X, Y: p2.Y}, geom.Point{X: p5.X, Y: p2.Y}), true
+	}
+	if verticalUJog(p0, p1, p2, p3, p4, p5) && p1.X == p4.X {
+		return replaceUJog(cur, k, geom.Point{X: p2.X, Y: p0.Y}, geom.Point{X: p2.X, Y: p5.Y}), true
+	}
+	return nil, false
+}
+
+func ujogBypassCandidate(in Input, s *scene.Scene, idx int, cur []geom.Point, k int) ([]geom.Point, bool) {
+	headOK := k > 0 || isRectNodeShape(in, s.Routes[idx].From)
+	tailOK := k+5 < len(cur)-1 || isRectNodeShape(in, s.Routes[idx].To)
+	if !headOK || !tailOK {
+		return nil, false
+	}
+	p0, p1, p2, p3, p4, p5 := cur[k], cur[k+1], cur[k+2], cur[k+3], cur[k+4], cur[k+5]
+	closed := horizontalUJog(p0, p1, p2, p3, p4, p5) && p0.Y == p5.Y
+	closed = closed || verticalUJog(p0, p1, p2, p3, p4, p5) && p0.X == p5.X
+	if !closed {
+		return nil, false
+	}
+	return replaceUJog(cur, k, p0, p5), true
+}
+
+func horizontalUJog(p0, p1, p2, p3, p4, p5 geom.Point) bool {
+	return p0.Y == p1.Y && p1.X == p2.X && p2.Y == p3.Y && p3.X == p4.X && p4.Y == p5.Y
+}
+
+func verticalUJog(p0, p1, p2, p3, p4, p5 geom.Point) bool {
+	return p0.X == p1.X && p1.Y == p2.Y && p2.X == p3.X && p3.Y == p4.Y && p4.X == p5.X
+}
+
+func replaceUJog(cur []geom.Point, k int, points ...geom.Point) []geom.Point {
+	next := slices.Clone(cur[:k])
+	next = append(next, points...)
+	next = append(next, cur[k+6:]...)
+	return simplifyOrtho(next)
 }
 
 func endpointFree(routes []scene.Route, idx int, pt geom.Point) bool {
@@ -354,16 +388,7 @@ func slideRectStartStub(in Input, s *scene.Scene, idx int, cur []geom.Point, gap
 		return cur
 	}
 	fb := s.Boxes[bi].Rect
-	p0, p1, p2 := cur[0], cur[1], cur[2]
-	var head geom.Point
-	ok := false
-	if p0.Y == p1.Y && p1.X == p2.X && (p0.X == fb.X || p0.X == fb.X+fb.W) &&
-		int64(fb.Y)+gap <= int64(p2.Y) && int64(p2.Y) <= int64(fb.Y)+int64(fb.H)-gap {
-		head, ok = geom.Point{X: p0.X, Y: p2.Y}, true
-	} else if p0.X == p1.X && p1.Y == p2.Y && (p0.Y == fb.Y || p0.Y == fb.Y+fb.H) &&
-		int64(fb.X)+gap <= int64(p2.X) && int64(p2.X) <= int64(fb.X)+int64(fb.W)-gap {
-		head, ok = geom.Point{X: p2.X, Y: p0.Y}, true
-	}
+	head, ok := rectSlidePoint(cur[0], cur[1], cur[2], fb, gap)
 	if !ok || !endpointFree(s.Routes, idx, head) {
 		return cur
 	}
@@ -384,16 +409,7 @@ func slideRectEndStub(in Input, s *scene.Scene, idx int, cur []geom.Point, gap i
 	}
 	tb := s.Boxes[bi].Rect
 	m := len(cur)
-	p2, p1, p0 := cur[m-3], cur[m-2], cur[m-1]
-	var tail geom.Point
-	ok := false
-	if p1.Y == p0.Y && p2.X == p1.X && (p0.X == tb.X || p0.X == tb.X+tb.W) &&
-		int64(tb.Y)+gap <= int64(p2.Y) && int64(p2.Y) <= int64(tb.Y)+int64(tb.H)-gap {
-		tail, ok = geom.Point{X: p0.X, Y: p2.Y}, true
-	} else if p1.X == p0.X && p2.Y == p1.Y && (p0.Y == tb.Y || p0.Y == tb.Y+tb.H) &&
-		int64(tb.X)+gap <= int64(p2.X) && int64(p2.X) <= int64(tb.X)+int64(tb.W)-gap {
-		tail, ok = geom.Point{X: p2.X, Y: p0.Y}, true
-	}
+	tail, ok := rectSlidePoint(cur[m-1], cur[m-2], cur[m-3], tb, gap)
 	if !ok || !endpointFree(s.Routes, idx, tail) {
 		return cur
 	}
@@ -406,6 +422,33 @@ func slideRectEndStub(in Input, s *scene.Scene, idx int, cur []geom.Point, gap i
 	return cur
 }
 
+func rectSlidePoint(endpoint, elbow, inner geom.Point, side geom.Rect, gap int64) (geom.Point, bool) {
+	if point, ok := horizontalRectSlide(endpoint, elbow, inner, side, gap); ok {
+		return point, true
+	}
+	return verticalRectSlide(endpoint, elbow, inner, side, gap)
+}
+
+func horizontalRectSlide(endpoint, elbow, inner geom.Point, side geom.Rect, gap int64) (geom.Point, bool) {
+	if endpoint.Y != elbow.Y || elbow.X != inner.X || (endpoint.X != side.X && endpoint.X != side.X+side.W) {
+		return geom.Point{}, false
+	}
+	if int64(side.Y)+gap > int64(inner.Y) || int64(inner.Y) > int64(side.Y)+int64(side.H)-gap {
+		return geom.Point{}, false
+	}
+	return geom.Point{X: endpoint.X, Y: inner.Y}, true
+}
+
+func verticalRectSlide(endpoint, elbow, inner geom.Point, side geom.Rect, gap int64) (geom.Point, bool) {
+	if endpoint.X != elbow.X || elbow.Y != inner.Y || (endpoint.Y != side.Y && endpoint.Y != side.Y+side.H) {
+		return geom.Point{}, false
+	}
+	if int64(side.X)+gap > int64(inner.X) || int64(inner.X) > int64(side.X)+int64(side.W)-gap {
+		return geom.Point{}, false
+	}
+	return geom.Point{X: inner.X, Y: endpoint.Y}, true
+}
+
 func pointsBounded(pts []geom.Point) bool {
 	for _, p := range pts {
 		if abs64(int64(p.X)) > geom.CoordLimit || abs64(int64(p.Y)) > geom.CoordLimit {
@@ -416,13 +459,27 @@ func pointsBounded(pts []geom.Point) bool {
 }
 
 func jogCandidateOK(s *scene.Scene, idx int, oldPts, candPts []geom.Point, gap int64) bool {
-	if !isOrthoPolyline(candPts) || !pointsBounded(candPts) {
-		return false
-	}
-	if countOrthoBends(candPts) >= countOrthoBends(oldPts) || manhattanLen(candPts) > manhattanLen(oldPts) {
+	if !jogShapeImproves(oldPts, candPts) {
 		return false
 	}
 	r := &s.Routes[idx]
+	if !jogEndpointsClear(s, r, candPts) {
+		return false
+	}
+	if !jogObstaclesClear(s, r, oldPts, candPts, gap) {
+		return false
+	}
+	return jogRoutesClear(s, idx, oldPts, candPts) && crossingsAgainstScene(s.Routes, idx, candPts) <= crossingsAgainstScene(s.Routes, idx, oldPts)
+}
+
+func jogShapeImproves(oldPts, candPts []geom.Point) bool {
+	if !isOrthoPolyline(candPts) || !pointsBounded(candPts) {
+		return false
+	}
+	return countOrthoBends(candPts) < countOrthoBends(oldPts) && manhattanLen(candPts) <= manhattanLen(oldPts)
+}
+
+func jogEndpointsClear(s *scene.Scene, r *scene.Route, candPts []geom.Point) bool {
 	fi, ti := sceneBoxIndex(s, r.From), sceneBoxIndex(s, r.To)
 	if fi < 0 || ti < 0 {
 		return false
@@ -430,55 +487,92 @@ func jogCandidateOK(s *scene.Scene, idx int, oldPts, candPts []geom.Point, gap i
 	if !onBoxBoundary(candPts[0], s.Boxes[fi].Rect) || !onBoxBoundary(candPts[len(candPts)-1], s.Boxes[ti].Rect) {
 		return false
 	}
-	if (s.Boxes[fi].Exclusive && polylineHitsRectOpen(candPts, s.Boxes[fi].Rect)) ||
-		(s.Boxes[ti].Exclusive && polylineHitsRectOpen(candPts, s.Boxes[ti].Rect)) {
+	fromBlocked := s.Boxes[fi].Exclusive && polylineHitsRectOpen(candPts, s.Boxes[fi].Rect)
+	toBlocked := s.Boxes[ti].Exclusive && polylineHitsRectOpen(candPts, s.Boxes[ti].Rect)
+	return !fromBlocked && !toBlocked
+}
+
+func jogObstaclesClear(s *scene.Scene, r *scene.Route, oldPts, candPts []geom.Point, gap int64) bool {
+	if !jogBoxesClear(s, r, candPts, gap) {
 		return false
 	}
+	if !jogGroupTextClear(s, candPts, gap) {
+		return false
+	}
+	return jogLabelsClear(s, r, oldPts, candPts, gap)
+}
+
+func jogBoxesClear(s *scene.Scene, r *scene.Route, candPts []geom.Point, gap int64) bool {
 	for i := range s.Boxes {
-		b := &s.Boxes[i]
-		if b.ID == r.From || b.ID == r.To {
-			continue
-		}
-		inScope := inRouteScope(s.Boxes, r.From, r.To, b.ID)
-		if b.Exclusive && !inScope {
-			padded, ok := inflateRect64(b.Rect, gap)
-			if !ok || polylineHitsRectOpen(candPts, padded) {
-				return false
-			}
-		} else if b.Role == scene.RoleGroup && !b.Exclusive && !inScope {
-			if polylineHitsRectOpen(candPts, b.Rect) {
-				return false
-			}
+		if !jogBoxClear(s, r, &s.Boxes[i], candPts, gap) {
+			return false
 		}
 	}
+	return true
+}
+
+func jogBoxClear(s *scene.Scene, r *scene.Route, b *scene.Box, candPts []geom.Point, gap int64) bool {
+	if b.ID == r.From || b.ID == r.To {
+		return true
+	}
+	inScope := inRouteScope(s.Boxes, r.From, r.To, b.ID)
+	if b.Exclusive && !inScope {
+		padded, ok := inflateRect64(b.Rect, gap)
+		return ok && !polylineHitsRectOpen(candPts, padded)
+	}
+	return b.Role != scene.RoleGroup || b.Exclusive || inScope || !polylineHitsRectOpen(candPts, b.Rect)
+}
+
+func jogGroupTextClear(s *scene.Scene, candPts []geom.Point, gap int64) bool {
 	for _, group := range s.Groups {
 		if group.Role != scene.GroupRoleGroup {
 			continue
 		}
 		for _, item := range group.Items {
-			if text, ok := item.(*scene.Text); ok && text.Rect.W > 0 && text.Rect.H > 0 {
-				padded, ok := inflateRect64(text.Rect, gap)
-				if !ok || polylineHitsRectOpen(candPts, padded) {
-					return false
-				}
+			text, ok := item.(*scene.Text)
+			if !ok || text.Rect.W <= 0 || text.Rect.H <= 0 {
+				continue
+			}
+			padded, valid := inflateRect64(text.Rect, gap)
+			if !valid || polylineHitsRectOpen(candPts, padded) {
+				return false
 			}
 		}
+	}
+	return true
+}
+
+func jogLabelsClear(s *scene.Scene, r *scene.Route, oldPts, candPts []geom.Point, gap int64) bool {
+	if !paddedLabelsClear(s, candPts, gap) {
+		return false
 	}
 	for i := range s.Labels {
 		l := &s.Labels[i]
 		if l.Rect.W <= 0 || l.Rect.H <= 0 {
 			continue
 		}
-		padded, ok := inflateRect64(l.Rect, gap)
-		if !ok || polylineHitsRectOpen(candPts, padded) {
+		if l.Owner == r.ID && minSegRectGap(candPts, l.Rect) > max(gap, minSegRectGap(oldPts, l.Rect)) {
 			return false
 		}
-		if l.Owner == r.ID {
-			if minSegRectGap(candPts, l.Rect) > max(gap, minSegRectGap(oldPts, l.Rect)) {
-				return false
-			}
+	}
+	return true
+}
+
+func paddedLabelsClear(s *scene.Scene, pts []geom.Point, gap int64) bool {
+	for i := range s.Labels {
+		l := &s.Labels[i]
+		if l.Rect.W <= 0 || l.Rect.H <= 0 {
+			continue
+		}
+		padded, ok := inflateRect64(l.Rect, gap)
+		if !ok || polylineHitsRectOpen(pts, padded) {
+			return false
 		}
 	}
+	return true
+}
+
+func jogRoutesClear(s *scene.Scene, idx int, oldPts, candPts []geom.Point) bool {
 	for j := range s.Routes {
 		if j == idx {
 			continue
@@ -487,5 +581,5 @@ func jogCandidateOK(s *scene.Scene, idx int, oldPts, candPts []geom.Point, gap i
 			return false
 		}
 	}
-	return crossingsAgainstScene(s.Routes, idx, candPts) <= crossingsAgainstScene(s.Routes, idx, oldPts)
+	return true
 }

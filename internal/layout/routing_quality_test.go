@@ -117,17 +117,7 @@ func TestL3SwimlaneBoundariesAndHeadings(t *testing.T) {
 	if mMessy.Crossings != 0 {
 		t.Fatalf("14-messy-layout introduced crossings: %d", mMessy.Crossings)
 	}
-	headings := 0
-	for _, g := range sMessy.Groups {
-		if g.Role == scene.GroupRoleGroup {
-			for _, it := range g.Items {
-				if txt, ok := it.(*scene.Text); ok && txt.Rect.W > 0 && txt.Rect.H > 0 {
-					headings++
-				}
-			}
-		}
-	}
-	if headings == 0 {
+	if countSwimlaneHeadings(sMessy) == 0 {
 		t.Fatalf("expected preserved swimlane group headings")
 	}
 	_, mMulti := layoutSwimlaneMetrics(t, "swimlane-beta\n  subgraph L1[\"First Lane<br/>Header\"]\n    A --> B\n  end\n  subgraph L2[\"Second Lane<br/>Header\"]\n    C --> D\n  end\n  A --> C\n  B --> D\n  D --> A\n")
@@ -165,4 +155,19 @@ func TestL5ParallelZeroCrossingJogStraightening(t *testing.T) {
 	if mStack.Crossings != 0 || mStack.Bends >= 62 || mStack.SoftCost >= 256 || len(sStack.Routes) != 12 {
 		t.Fatalf("parallel label stack regression: crossings=%d bends=%d cost=%d routes=%d", mStack.Crossings, mStack.Bends, mStack.SoftCost, len(sStack.Routes))
 	}
+}
+
+func countSwimlaneHeadings(s scene.Scene) int {
+	headings := 0
+	for _, g := range s.Groups {
+		if g.Role != scene.GroupRoleGroup {
+			continue
+		}
+		for _, it := range g.Items {
+			if txt, ok := it.(*scene.Text); ok && txt.Rect.W > 0 && txt.Rect.H > 0 {
+				headings++
+			}
+		}
+	}
+	return headings
 }

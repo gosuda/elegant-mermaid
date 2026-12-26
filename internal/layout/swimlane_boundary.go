@@ -15,145 +15,209 @@ func shortenSwimlaneBoundaries(in Input, s *scene.Scene, axis laneAxis, slot int
 	meanExtent := swimlaneMeanNodeExtent(s.Boxes)
 	bendWeight := 2 * meanExtent
 	crossWeight := 10 * bendWeight
-
 	trial := cloneSceneRoutesAndGroups(*s)
-	other := axis.other()
+	baseObstacles := swimlaneBaseObstacles(&trial, axis, gutter)
 
-	var baseObstacles []obstacle
-	for i := range trial.Boxes {
-		b := &trial.Boxes[i]
-		if b.Exclusive {
-			baseObstacles = append(baseObstacles, newObstacle(axis, b.Rect))
-		}
-	}
-	for _, group := range trial.Groups {
-		if group.Role != scene.GroupRoleGroup {
-			continue
-		}
-		for _, item := range group.Items {
-			if text, ok := item.(*scene.Text); ok && text.Rect.W > 0 && text.Rect.H > 0 {
-				baseObstacles = append(baseObstacles, newObstacle(axis, text.Rect).padded(gutter))
-			}
-		}
-	}
-	for i := range trial.Labels {
-		l := &trial.Labels[i]
-		if l.Rect.W > 0 && l.Rect.H > 0 {
-			baseObstacles = append(baseObstacles, newObstacle(axis, l.Rect).padded(gutter))
-		}
-	}
-
-	changed := false
-	for pass := 0; pass < 2; pass++ {
-		for idx := range trial.Routes {
-			r := &trial.Routes[idx]
-			if !r.Orthogonal || r.From == r.To || len(r.Points) < 4 {
-				continue
-			}
-			fromLane, okF := laneOf(in, r.From)
-			toLane, okT := laneOf(in, r.To)
-			if (okF && okT && fromLane == toLane) || (!okF && !okT) {
-				continue
-			}
-			curCross := crossingsAgainstScene(trial.Routes, idx, r.Points)
-			curBends := countOrthoBends(r.Points)
-			if curCross == 0 && curBends <= 2 {
-				continue
-			}
-			fi, ti := sceneBoxIndex(&trial, r.From), sceneBoxIndex(&trial, r.To)
-			if fi < 0 || ti < 0 {
-				continue
-			}
-			fb, tb := trial.Boxes[fi].Rect, trial.Boxes[ti].Rect
-			p, q := r.Points[0], r.Points[len(r.Points)-1]
-			pCross, qCross := int64(*axis.point(&p)), int64(*axis.point(&q))
-			pRank, qRank := int64(*other.point(&p)), int64(*other.point(&q))
-			leaveDir := int64(-1)
-			if 2*pRank >= 2*int64(*other.start(&fb))+int64(*other.length(&fb)) {
-				leaveDir = 1
-			}
-			enterDir := int64(-1)
-			if 2*qRank >= 2*int64(*other.start(&tb))+int64(*other.length(&tb)) {
-				enterDir = 1
-			}
-			entry := gridPoint{cross: pCross, rank: pRank + leaveDir*slot}
-			exit := gridPoint{cross: qCross, rank: qRank + enterDir*slot}
-			startMove, endMove := moveRankUp, moveRankDown
-			if leaveDir < 0 {
-				startMove = moveRankDown
-			}
-			if enterDir < 0 {
-				endMove = moveRankUp
-			}
-
-			var reserved []reservation
-			for j := range trial.Routes {
-				if j == idx {
-					continue
-				}
-				shared := sharesEnd(r, &trial.Routes[j])
-				pts := trial.Routes[j].Points
-				for k := 1; k < len(pts); k++ {
-					a := gridPoint{cross: int64(*axis.point(&pts[k-1])), rank: int64(*other.point(&pts[k-1]))}
-					b := gridPoint{cross: int64(*axis.point(&pts[k])), rank: int64(*other.point(&pts[k]))}
-					reserved = appendReservation(reserved, a, b, shared)
-				}
-			}
-
-			curScore := curCross*crossWeight + int64(curBends)*bendWeight + manhattanLen(r.Points)
-			var bestPts []geom.Point
-			bestCross, bestScore := curCross, curScore
-
-			for _, inflate := range [...]int64{gutter, 2 * gutter, 0} {
-				grid := newBoundarySlotGrid(baseObstacles, reserved, inflate, slot, entry, exit)
-				grid.hard = true
-				grid.crossCost = crossWeight
-				search := routeSearch{
-					grid:      grid,
-					start:     grid.vertex(entry),
-					goal:      grid.vertex(exit),
-					startMove: startMove,
-					endMove:   endMove,
-					bend:      bendWeight,
-				}
-				vertices, err := search.run()
-				if err != nil || len(vertices) == 0 {
-					continue
-				}
-				cand, ok := swimlaneGridPolyline(axis, grid, vertices, p, q)
-				if !ok || !swimlaneCandHardClear(&trial, idx, cand, grid, axis) {
-					continue
-				}
-				cCross := crossingsAgainstScene(trial.Routes, idx, cand)
-				cBends := countOrthoBends(cand)
-				cScore := cCross*crossWeight + int64(cBends)*bendWeight + manhattanLen(cand)
-				if cCross <= bestCross && cScore < bestScore {
-					bestPts = cand
-					bestCross, bestScore = cCross, cScore
-				}
-			}
-			if bestPts != nil {
-				prev := r.Points
-				r.Points = bestPts
-				retargetEdgeItems(&trial, r.ID, prev, bestPts)
-				changed = true
-			}
-		}
-	}
-	if !changed {
+	if !improveSwimlaneBoundaryRoutes(in, &trial, baseObstacles, axis, slot, gutter, bendWeight, crossWeight) {
 		return
 	}
 	afterM, err := scene.MeasureMetrics(&trial.Dump, 0)
 	if err != nil || !afterM.HardOK {
 		return
 	}
-	beforeCross, beforeBends, beforeLen := swimlaneRouteTotals(s.Routes)
-	afterCross, afterBends, afterLen := swimlaneRouteTotals(trial.Routes)
-	beforeScore := beforeCross*crossWeight + int64(beforeBends)*bendWeight + beforeLen
-	afterScore := afterCross*crossWeight + int64(afterBends)*bendWeight + afterLen
-	if afterCross <= beforeCross && (afterCross < beforeCross || afterScore < beforeScore) {
+	if swimlaneBoundaryTotalsImprove(s.Routes, trial.Routes, bendWeight, crossWeight) {
 		*s = trial
 	}
+}
+
+func improveSwimlaneBoundaryRoutes(in Input, trial *scene.Scene, baseObstacles []obstacle, axis laneAxis, slot, gutter, bendWeight, crossWeight int64) bool {
+	changed := false
+	for pass := 0; pass < 2; pass++ {
+		for idx := range trial.Routes {
+			if improveSwimlaneBoundaryRoute(in, trial, idx, baseObstacles, axis, slot, gutter, bendWeight, crossWeight) {
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func swimlaneBoundaryTotalsImprove(before, after []scene.Route, bendWeight, crossWeight int64) bool {
+	beforeCross, beforeBends, beforeLen := swimlaneRouteTotals(before)
+	afterCross, afterBends, afterLen := swimlaneRouteTotals(after)
+	beforeScore := beforeCross*crossWeight + int64(beforeBends)*bendWeight + beforeLen
+	afterScore := afterCross*crossWeight + int64(afterBends)*bendWeight + afterLen
+	return afterCross <= beforeCross && (afterCross < beforeCross || afterScore < beforeScore)
+}
+
+func swimlaneBaseObstacles(trial *scene.Scene, axis laneAxis, gutter int64) []obstacle {
+	baseObstacles := swimlaneBoxObstacles(trial, axis)
+	baseObstacles = append(baseObstacles, swimlaneGroupTextObstacles(trial, axis, gutter)...)
+	return append(baseObstacles, swimlaneLabelObstacles(trial, axis, gutter)...)
+}
+
+func swimlaneBoxObstacles(trial *scene.Scene, axis laneAxis) []obstacle {
+	var out []obstacle
+	for i := range trial.Boxes {
+		if trial.Boxes[i].Exclusive {
+			out = append(out, newObstacle(axis, trial.Boxes[i].Rect))
+		}
+	}
+	return out
+}
+
+func swimlaneGroupTextObstacles(trial *scene.Scene, axis laneAxis, gutter int64) []obstacle {
+	var out []obstacle
+	for _, group := range trial.Groups {
+		if group.Role != scene.GroupRoleGroup {
+			continue
+		}
+		for _, item := range group.Items {
+			if text, ok := item.(*scene.Text); ok && text.Rect.W > 0 && text.Rect.H > 0 {
+				out = append(out, newObstacle(axis, text.Rect).padded(gutter))
+			}
+		}
+	}
+	return out
+}
+
+func swimlaneLabelObstacles(trial *scene.Scene, axis laneAxis, gutter int64) []obstacle {
+	var out []obstacle
+	for i := range trial.Labels {
+		l := &trial.Labels[i]
+		if l.Rect.W > 0 && l.Rect.H > 0 {
+			out = append(out, newObstacle(axis, l.Rect).padded(gutter))
+		}
+	}
+	return out
+}
+
+type swimlaneEndpointPlan struct {
+	entry     gridPoint
+	exit      gridPoint
+	startMove int
+	endMove   int
+}
+
+func improveSwimlaneBoundaryRoute(in Input, trial *scene.Scene, idx int, baseObstacles []obstacle, axis laneAxis, slot, gutter, bendWeight, crossWeight int64) bool {
+	r := &trial.Routes[idx]
+	if !swimlaneBoundaryRouteEligible(in, trial, idx) {
+		return false
+	}
+	curCross := crossingsAgainstScene(trial.Routes, idx, r.Points)
+	curBends := countOrthoBends(r.Points)
+	if curCross == 0 && curBends <= 2 {
+		return false
+	}
+	fi, ti := sceneBoxIndex(trial, r.From), sceneBoxIndex(trial, r.To)
+	if fi < 0 || ti < 0 {
+		return false
+	}
+	plan := swimlaneEndpointPlanFor(axis, trial.Boxes[fi].Rect, trial.Boxes[ti].Rect, r.Points[0], r.Points[len(r.Points)-1], slot)
+	reserved := swimlaneReservedSegments(trial, idx, axis)
+	curScore := curCross*crossWeight + int64(curBends)*bendWeight + manhattanLen(r.Points)
+	bestPts, ok := bestSwimlaneBoundaryCandidate(trial, idx, r.Points, baseObstacles, reserved, plan, axis, slot, gutter, bendWeight, crossWeight, curCross, curScore)
+	if !ok {
+		return false
+	}
+	prev := r.Points
+	r.Points = bestPts
+	retargetEdgeItems(trial, r.ID, prev, bestPts)
+	return true
+}
+
+func swimlaneBoundaryRouteEligible(in Input, trial *scene.Scene, idx int) bool {
+	r := &trial.Routes[idx]
+	if !r.Orthogonal || r.From == r.To || len(r.Points) < 4 {
+		return false
+	}
+	fromLane, okF := laneOf(in, r.From)
+	toLane, okT := laneOf(in, r.To)
+	return (!okF || !okT || fromLane != toLane) && (okF || okT)
+}
+
+func swimlaneEndpointPlanFor(axis laneAxis, fb, tb geom.Rect, p, q geom.Point, slot int64) swimlaneEndpointPlan {
+	other := axis.other()
+	pCross, qCross := int64(*axis.point(&p)), int64(*axis.point(&q))
+	pRank, qRank := int64(*other.point(&p)), int64(*other.point(&q))
+	leaveDir := int64(-1)
+	if 2*pRank >= 2*int64(*other.start(&fb))+int64(*other.length(&fb)) {
+		leaveDir = 1
+	}
+	enterDir := int64(-1)
+	if 2*qRank >= 2*int64(*other.start(&tb))+int64(*other.length(&tb)) {
+		enterDir = 1
+	}
+	plan := swimlaneEndpointPlan{
+		entry:     gridPoint{cross: pCross, rank: pRank + leaveDir*slot},
+		exit:      gridPoint{cross: qCross, rank: qRank + enterDir*slot},
+		startMove: moveRankUp,
+		endMove:   moveRankDown,
+	}
+	if leaveDir < 0 {
+		plan.startMove = moveRankDown
+	}
+	if enterDir < 0 {
+		plan.endMove = moveRankUp
+	}
+	return plan
+}
+
+func swimlaneReservedSegments(trial *scene.Scene, idx int, axis laneAxis) []reservation {
+	other := axis.other()
+	r := &trial.Routes[idx]
+	var reserved []reservation
+	for j := range trial.Routes {
+		if j == idx {
+			continue
+		}
+		shared := sharesEnd(r, &trial.Routes[j])
+		pts := trial.Routes[j].Points
+		for k := 1; k < len(pts); k++ {
+			a := gridPoint{cross: int64(*axis.point(&pts[k-1])), rank: int64(*other.point(&pts[k-1]))}
+			b := gridPoint{cross: int64(*axis.point(&pts[k])), rank: int64(*other.point(&pts[k]))}
+			reserved = appendReservation(reserved, a, b, shared)
+		}
+	}
+	return reserved
+}
+
+func bestSwimlaneBoundaryCandidate(trial *scene.Scene, idx int, oldPts []geom.Point, baseObstacles []obstacle, reserved []reservation, plan swimlaneEndpointPlan, axis laneAxis, slot, gutter, bendWeight, crossWeight, bestCross, bestScore int64) ([]geom.Point, bool) {
+	var bestPts []geom.Point
+	for _, inflate := range [...]int64{gutter, 2 * gutter, 0} {
+		cand, cCross, cScore, ok := swimlaneBoundarySearchCandidate(trial, idx, oldPts, baseObstacles, reserved, plan, axis, slot, inflate, bendWeight, crossWeight)
+		if ok && cCross <= bestCross && cScore < bestScore {
+			bestPts = cand
+			bestCross, bestScore = cCross, cScore
+		}
+	}
+	return bestPts, bestPts != nil
+}
+
+func swimlaneBoundarySearchCandidate(trial *scene.Scene, idx int, oldPts []geom.Point, baseObstacles []obstacle, reserved []reservation, plan swimlaneEndpointPlan, axis laneAxis, slot, inflate, bendWeight, crossWeight int64) ([]geom.Point, int64, int64, bool) {
+	grid := newBoundarySlotGrid(baseObstacles, reserved, inflate, slot, plan.entry, plan.exit)
+	grid.hard = true
+	grid.crossCost = crossWeight
+	search := routeSearch{
+		grid:      grid,
+		start:     grid.vertex(plan.entry),
+		goal:      grid.vertex(plan.exit),
+		startMove: plan.startMove,
+		endMove:   plan.endMove,
+		bend:      bendWeight,
+	}
+	vertices, err := search.run()
+	if err != nil || len(vertices) == 0 {
+		return nil, 0, 0, false
+	}
+	cand, ok := swimlaneGridPolyline(axis, grid, vertices, oldPts[0], oldPts[len(oldPts)-1])
+	if !ok || !swimlaneCandHardClear(trial, idx, cand, grid, axis) {
+		return nil, 0, 0, false
+	}
+	cCross := crossingsAgainstScene(trial.Routes, idx, cand)
+	cBends := countOrthoBends(cand)
+	cScore := cCross*crossWeight + int64(cBends)*bendWeight + manhattanLen(cand)
+	return cand, cCross, cScore, true
 }
 
 func swimlaneMeanNodeExtent(boxes []scene.Box) int64 {
@@ -214,21 +278,18 @@ func swimlaneCandHardClear(s *scene.Scene, idx int, pts []geom.Point, grid *rout
 	if !isOrthoPolyline(pts) || !pointsBounded(pts) {
 		return false
 	}
+	if !swimlaneGridSegmentsFree(pts, grid, axis) {
+		return false
+	}
+	return hubBoxesClear(s, &s.Routes[idx], pts)
+}
+
+func swimlaneGridSegmentsFree(pts []geom.Point, grid *routeGrid, axis laneAxis) bool {
 	other := axis.other()
 	for i := 1; i < len(pts); i++ {
 		a := gridPoint{cross: int64(*axis.point(&pts[i-1])), rank: int64(*other.point(&pts[i-1]))}
 		b := gridPoint{cross: int64(*axis.point(&pts[i])), rank: int64(*other.point(&pts[i]))}
 		if !grid.free(a, b) {
-			return false
-		}
-	}
-	r := &s.Routes[idx]
-	for i := range s.Boxes {
-		b := &s.Boxes[i]
-		if !b.Exclusive || b.ID == r.From || b.ID == r.To || inRouteScope(s.Boxes, r.From, r.To, b.ID) {
-			continue
-		}
-		if polylineHitsRectOpen(pts, b.Rect) {
 			return false
 		}
 	}
