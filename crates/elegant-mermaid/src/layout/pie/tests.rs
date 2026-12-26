@@ -42,14 +42,51 @@ fn input_carries_the_whole_payload() -> Check {
 }
 
 #[test]
-fn both_profiles_give_the_vector_input() -> Check {
-    let source = "pie title T\n\"A\" : 1\n\"B\" : 2\n";
+fn both_profiles_give_a_vector_scene_and_cell_pairs_legend_shares() -> Check {
+    let source = "pie showData\ntitle T\n\"A\" : 1000\n\"B\" : 1\n\"C\" : 0\n";
     let vector = input_of(source, Profile::Vector)?;
     let cell = input_of(source, Profile::Cell)?;
     assert_eq!(vector.profile, Profile::Vector);
-    assert_eq!(cell.profile, Profile::Vector);
+    assert_eq!(cell.profile, Profile::Cell);
     assert_eq!(vector.boxes.len(), cell.boxes.len());
     assert_eq!(vector.labels.len(), cell.labels.len());
+
+    let (vector_scene, _) = layout(&vector).map_err(|e| e.to_string())?;
+    let (cell_scene, _) = layout(&cell).map_err(|e| e.to_string())?;
+    assert_eq!(vector_scene.profile(), Profile::Vector);
+    assert_eq!(cell_scene.profile(), Profile::Vector);
+
+    let cell_labels: Vec<(&str, &str)> = cell_scene
+        .dump_part()
+        .labels
+        .iter()
+        .map(|l| (l.id.as_str(), l.text.as_str()))
+        .collect();
+    assert_eq!(
+        cell_labels,
+        vec![
+            ("title", "T"),
+            ("legend.0", "A [1000] (100%)"),
+            ("legend.1", "B [1] (<1%)"),
+            ("legend.2", "C [0] (0%)"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn all_zero_pie_draws_no_slices_or_percentages_in_cell_profile() -> Check {
+    let source = "pie\n\"Alpha\" : 0\n\"Beta\" : 0\n";
+    let cell = input_of(source, Profile::Cell)?;
+    let (scene, _) = layout(&cell).map_err(|e| e.to_string())?;
+    let labels: Vec<&str> = scene
+        .dump_part()
+        .labels
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect();
+    assert_eq!(labels, vec!["Alpha", "Beta"]);
+    assert_eq!(scene.dump_part().boxes.len(), 1);
     Ok(())
 }
 

@@ -1,6 +1,8 @@
 package lanes
 
 import (
+	"strconv"
+
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/scene"
 )
@@ -67,7 +69,14 @@ func (pl *journeyPlanner) textItem(label *Text, rect geom.Rect, style string) sc
 
 func (pl *journeyPlanner) face(at geom.Point, score int) []scene.Primitive {
 	if pl.isCell() {
-		return []scene.Primitive{&scene.SymbolRef{Symbol: "ring", At: at, Style: "ink-line"}}
+		return []scene.Primitive{&scene.Text{
+			Rect:  geom.Rect{X: at.X, Y: at.Y, W: 1, H: 1},
+			Role:  scene.TextRoleLabel,
+			Size:  journeyTextSize,
+			Align: scene.AlignMiddle,
+			Style: "text",
+			Lines: [][]scene.Run{{{Text: strconv.Itoa(score)}}},
+		}}
 	}
 	r := int64(pl.c.faceRadius)
 	third, eye := int32(geom.FloorDiv(r, 3)), int32(max(geom.FloorDiv(r, 6), 1))
