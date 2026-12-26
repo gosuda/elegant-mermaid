@@ -9,25 +9,37 @@ import (
 )
 
 const layeredCaseZero = `flowchart TD
-n0[delta0]
-n1[juniper1]
-n2[harbor2]
-n3[lumen3]
-n4[onyx4]
-n5[amber5]
-n6[ember6]
-n7[ember7]
-n8[pine8]
-n0 --> n1
-n2 --> n7
-n5 --> n7
-n0 --> n4
-n5 --> n7
-n0 --> n3
-n6 --> n7
-n6 --> n8
-n6 --> n7
+n0[birch0]
+n1[fjord1]
+n2[pine2]
+n3[birch3]
+n1 --> n2
 `
+
+const (
+	layeredCaseOne = "flowchart TD\n" +
+		"n0[cedar2000]\n" +
+		"n1[cedar2001]\n" +
+		"n2[garnet2002]\n" +
+		"n3[kelp2003]\n" +
+		"n4[delta2004]\n" +
+		"n5[juniper2005]\n" +
+		"n4 --> n5\n" +
+		"n3 --> n5\n" +
+		"n4 --> n5\n" +
+		"n1 --> n4\n" +
+		"n2 --> n4\n"
+	lanesCaseOne = "gitGraph\n" +
+		"commit id: \"c2001\"\n" +
+		"commit id: \"c2002\"\n" +
+		"commit id: \"c2003\"\n" +
+		"commit id: \"c2004\"\n" +
+		"commit id: \"c2005\"\n"
+	railroadCaseOne = "railroad-beta\n" +
+		"r2000r0 = special('cedar') ;\n"
+	railroadCaseTwo = "railroad-beta\n" +
+		"r4000r0 = sequence(terminal('lumen'), nonterminal('r4000r0'), terminal('pine')) ;\n"
+)
 
 var (
 	nodeDecl   = regexp.MustCompile(`^n(\d+)\[`)
@@ -49,10 +61,32 @@ var (
 
 func TestStreamChain(t *testing.T) {
 	want := []uint32{270369, 67634689, 2647435461, 307599695, 2398689233}
-	r := &stream{s: 1}
+	r := newStream(0)
 	for i, w := range want {
 		if got := r.next(); got != w {
 			t.Fatalf("draw %d: got %d want %d", i+1, got, w)
+		}
+	}
+}
+
+func TestNonZeroCaseExactOutputs(t *testing.T) {
+	cases := []struct {
+		family string
+		index  int
+		want   string
+	}{
+		{"layered", 1, layeredCaseOne},
+		{"lanes", 1, lanesCaseOne},
+		{"railroad", 1, railroadCaseOne},
+		{"railroad", 2, railroadCaseTwo},
+	}
+	for _, tc := range cases {
+		got, err := Source(tc.family, tc.index)
+		if err != nil {
+			t.Fatalf("%s case %d: %v", tc.family, tc.index, err)
+		}
+		if got != tc.want {
+			t.Fatalf("%s case %d:\n%q\nwant:\n%q", tc.family, tc.index, got, tc.want)
 		}
 	}
 }
@@ -340,7 +374,7 @@ type laneAudit struct {
 
 func (a *laneAudit) apply(t *testing.T, line string) {
 	t.Helper()
-	if line == "commit" || commitID.MatchString(line) {
+	if commitID.MatchString(line) {
 		a.commits++
 		return
 	}

@@ -38,16 +38,7 @@ type stream struct {
 }
 
 func newStream(i int) *stream {
-	return &stream{s: mix32(uint32(i) + 1), caseIndex: i}
-}
-
-func mix32(x uint32) uint32 {
-	x ^= x >> 16
-	x *= 0x7feb352d
-	x ^= x >> 15
-	x *= 0x846ca68b
-	x ^= x >> 16
-	return x
+	return &stream{s: uint32(i) + 1, caseIndex: i}
 }
 
 func (r *stream) next() uint32 {
