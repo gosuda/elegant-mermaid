@@ -1,0 +1,3 @@
+# Sankey and treemap fixtures whose two sort keys differ by at most one unit
+# in the integer port and tie or swap in d3 (charts-125 discrete order flips).
+corpus/sankey/mermaid/sankey~0001.mmd n23=7901 n25=7901
