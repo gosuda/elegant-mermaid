@@ -64,7 +64,7 @@ _sloplint-install:
 
 # Build the Go CLI only: bin/emd-go
 build-go:
-    go build -trimpath -o bin/emd-go ./cmd/emd
+    GOENV=off GOCACHEPROG='' go build -trimpath -o bin/emd-go ./cmd/emd
 
 # Build the Rust CLI only: bin/emd-rs
 build-rs:
@@ -79,13 +79,13 @@ build: build-go build-rs
 playground-wasm: web-package
     rm -rf playground/static/wasm playground/static/web
     mkdir -p playground/static/wasm
-    GOOS=js GOARCH=wasm go build -trimpath -o playground/static/wasm/emd-go.wasm ./cmd/emd-wasm
-    cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" playground/static/wasm/wasm_exec.js
+    GOENV=off GOCACHEPROG='' GOOS=js GOARCH=wasm go build -trimpath -o playground/static/wasm/emd-go.wasm ./cmd/emd-wasm
+    cp "$(GOENV=off GOCACHEPROG='' go env GOROOT)/lib/wasm/wasm_exec.js" playground/static/wasm/wasm_exec.js
     cp -R web/dist playground/static/web
 
 # Render the default playground source as the sample output that the page shows before the engines load
 playground-sample:
-    node --input-type=module -e "process.stdout.write((await import('./playground/src/lib/defaults.ts')).DEFAULT_SOURCE)" | go run ./cmd/emd render -e text --charset unicode --color never -t elegant-light > playground/src/lib/initial-text.txt
+    node --input-type=module -e "process.stdout.write((await import('./playground/src/lib/defaults.ts')).DEFAULT_SOURCE)" | GOENV=off GOCACHEPROG='' go run ./cmd/emd render -e text --charset unicode --color never -t elegant-light > playground/src/lib/initial-text.txt
 
 # Go wasm, Rust wasm, and both native binaries give the same bytes on every tenth corpus file
 wasm-parity: build playground-wasm
@@ -112,15 +112,15 @@ playground-e2e: playground-build
 
 # Verify built Pages WASM bundles exist before upload
 pages-preflight:
-    go run ./tools/releasesmoke -check-pages-dir playground/build
+    GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -check-pages-dir playground/build
 
-# Smoke-test the built Pages artifact after its WASM preflight
+# Smoke-test the built Pages artifact directory directly under BASE_PATH after its WASM preflight
 pages-smoke: pages-preflight
     test -s playground/build/wasm/emd-go.wasm
     test -s playground/build/wasm/wasm_exec.js
     test -s playground/build/web/wasm/elegant_mermaid_wasm.js
     test -s playground/build/web/wasm/elegant_mermaid_wasm_bg.wasm
-    pnpm --dir playground exec playwright test tests/pages-artifact.spec.ts
+    node playground/scripts/pages-smoke.mjs
 
 # Verify single-version agreement, pnpm pins, WASM version metadata, and staged candidate CLI commands
 release-smoke VERSION='': build playground-wasm
@@ -128,9 +128,9 @@ release-smoke VERSION='': build playground-wasm
     set -euo pipefail
     ver={{ quote(trim_start_match(VERSION, 'VERSION=')) }}
     if [ -n "$ver" ]; then
-      go run ./tools/releasesmoke -require-wasm -version "$ver"
+      GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -require-wasm -version "$ver"
     else
-      go run ./tools/releasesmoke -require-wasm
+      GOENV=off GOCACHEPROG='' go run ./tools/releasesmoke -require-wasm
     fi
 
 # Build the browser package into web/dist: the TypeScript modules, the Rust WebAssembly engine, the Inter fonts, and the notices
@@ -172,7 +172,7 @@ model:
 # Go, Rust, and Lean kernels agree on the generated cases
 kernel-diff: build proofs
     mkdir -p corpus/.cache/kernel
-    go run ./tools/kernelgen > corpus/.cache/kernel/cases.txt
+    GOENV=off GOCACHEPROG='' go run ./tools/kernelgen > corpus/.cache/kernel/cases.txt
     proofs/.lake/build/bin/geomcheck eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/lean.out
     bin/emd-go kernel-eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/go.out
     bin/emd-rs kernel-eval corpus/.cache/kernel/cases.txt > corpus/.cache/kernel/rust.out
@@ -265,18 +265,22 @@ _parity-one FILE:
     #!/usr/bin/env bash
     set -uo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     same() {
       cmp -s <(bin/emd-go "$@" 2>/dev/null; echo "exit=$?") <(bin/emd-rs "$@" 2>/dev/null; echo "exit=$?") && return 0
-      echo "parity: differs: emd $*"
+      echo "parity: differs: comparison=\"emd $*\" $meta"
       return 1
     }
     same check --output-format json "$f" || exit 1
     same check --output-format text --color never "$f" || exit 1
     same lint --no-config --output-format json "$f" || exit 1
     bin/emd-go check --output-format json "$f" >/dev/null 2>&1; status=$?
-    case "$status" in 0) ;; 1) exit 0 ;; *) echo "parity: check failed with exit $status: $f"; exit 1 ;; esac
+    case "$status" in 0) ;; 1) exit 0 ;; *) echo "parity: check failed with exit $status: $meta"; exit 1 ;; esac
     works() {
-      bin/emd-go "$@" >/dev/null 2>&1 || { echo "parity: go fails on an accepted file: emd $*"; return 1; }
+      bin/emd-go "$@" >/dev/null 2>&1 || { echo "parity: go fails on an accepted file: comparison=\"emd $*\" $meta"; return 1; }
       same "$@"
     }
     works layout --profile vector "$f" || exit 1
@@ -294,7 +298,7 @@ parity *ARGS:
 
 # Compare actual Markdown assets, rewritten hosts, diagnostics, and path handling
 markdown-parity: build
-    go run ./tools/markdown-parity
+    GOENV=off GOCACHEPROG='' go run ./tools/markdown-parity
 
 # Exercise platform path rules directly in the actual Markdown URL module
 markdown-paths:
@@ -309,14 +313,18 @@ _accept-one FILE:
     #!/usr/bin/env bash
     set -euo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     for engine in bin/emd-go bin/emd-rs; do
       if report="$("$engine" check --output-format json "$f")"; then continue; fi
-      printf '%s\n%s\n' "acceptance: $engine check failed for $f" "$report" >&2
+      printf '%s\n%s\n' "acceptance: $engine check failed for $meta" "$report" >&2
       exit 1
     done
 
 layered-random-check JOBS='2': build
-    go run ./tools/randgraph
+    GOENV=off GOCACHEPROG='' go run ./tools/randgraph
     test "$(wc -l < corpus/.cache/random/layered.txt)" -eq 2000
     test "$(LC_ALL=C sort -u corpus/.cache/random/layered.txt | wc -l)" -eq 2000
     just _each _accept-one FILES=corpus/.cache/random/layered.txt JOBS={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
@@ -329,23 +337,25 @@ random-lean-parity JOBS='2' FAMILY='': build proofs
     set -euo pipefail
     jobs={{ quote(trim_start_match(JOBS, 'JOBS=')) }}
     selected={{ quote(trim_start_match(FAMILY, 'FAMILY=')) }}
-    go run ./tools/randgraph
+    GOENV=off GOCACHEPROG='' go run ./tools/randgraph
     if [ -n "$selected" ]; then
       families=("$selected")
-      go run ./tools/randmanifest "$selected"
+      GOENV=off GOCACHEPROG='' go run ./tools/randmanifest "$selected"
     else
       families=(layered sequence grid tree lanes chart railroad)
-      go run ./tools/randmanifest
+      GOENV=off GOCACHEPROG='' go run ./tools/randmanifest
     fi
     total=0
     for family in "${families[@]}"; do
+      shard_start=$SECONDS
       manifest="corpus/.cache/random/${family}.txt"
       count="$(wc -l < "$manifest")"
       just _each _accept-one "FILES=$manifest" "JOBS=$jobs"
       just parity "FILES=$manifest" "JOBS=$jobs"
       just lean-parity "FILES=$manifest" "JOBS=$jobs"
+      elapsed=$((SECONDS - shard_start))
       total=$((total + count))
-      echo "random-lean-parity: shard ${family} passed (${count} distinct inputs)"
+      echo "random-lean-parity: shard ${family} passed (${count} distinct inputs in ${elapsed}s)"
     done
     echo "random-lean-parity: ${total} distinct inputs verified across ${#families[@]} shard(s)"
 
@@ -369,7 +379,7 @@ _validate-one FILE:
 
 # Probe _validate-one shell pipeline exit-status propagation across stand-in stages
 validate-probe:
-    go run ./tools/verifygates
+    GOENV=off GOCACHEPROG='' go run ./tools/verifygates
 
 # Every layout dump of every accepted corpus file passes geomcheck validate
 validate *ARGS:
@@ -379,21 +389,25 @@ _lean-parity-one FILE:
     #!/usr/bin/env bash
     set -uo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     geomcheck=proofs/.lake/build/bin/geomcheck
     bin/emd-go check --output-format json "$f" >/dev/null 2>&1; status=$?
-    case "$status" in 0) ;; 1) exit 0 ;; *) echo "lean-parity: check failed with exit $status: $f"; exit 1 ;; esac
+    case "$status" in 0) ;; 1) exit 0 ;; *) echo "lean-parity: check failed with exit $status: $meta"; exit 1 ;; esac
     for profile in vector cell; do
-      bin/emd-go layout --profile "$profile" "$f" >/dev/null 2>&1 || { echo "lean-parity: go layout fails: $profile $f"; exit 1; }
+      bin/emd-go layout --profile "$profile" "$f" >/dev/null 2>&1 || { echo "lean-parity: go layout fails: comparison=layout:$profile $meta"; exit 1; }
       cmp -s <(bin/emd-go layout --stage model --profile "$profile" "$f" 2>/dev/null | "$geomcheck" layout 2>/dev/null; echo "exit=$?") \
              <(bin/emd-go layout --profile "$profile" "$f" 2>/dev/null; echo "exit=$?") && continue
-      echo "lean-parity: layout differs: $profile $f"
+      echo "lean-parity: layout differs: comparison=layout:$profile $meta"
       exit 1
     done
     for charset in unicode ascii; do
-      bin/emd-go render -e text --charset "$charset" --color never "$f" >/dev/null 2>&1 || { echo "lean-parity: go render fails: $charset $f"; exit 1; }
+      bin/emd-go render -e text --charset "$charset" --color never "$f" >/dev/null 2>&1 || { echo "lean-parity: go render fails: comparison=text:$charset $meta"; exit 1; }
       cmp -s <(bin/emd-go layout --stage model --profile cell "$f" 2>/dev/null | "$geomcheck" text --charset "$charset" 2>/dev/null; echo "exit=$?") \
              <(bin/emd-go render -e text --charset "$charset" --color never "$f" 2>/dev/null; echo "exit=$?") && continue
-      echo "lean-parity: text differs: $charset $f"
+      echo "lean-parity: text differs: comparison=text:$charset $meta"
       exit 1
     done
 
@@ -408,13 +422,13 @@ quality *ARGS:
     jobs="$(just _jobs {{ ARGS }})"
     fixtures="$(mktemp)"
     trap 'rm -f -- "$fixtures"' EXIT
-    go run ./tools/quality -list > "$fixtures"
+    GOENV=off GOCACHEPROG='' go run ./tools/quality -list > "$fixtures"
     EMD_BIN=bin/emd-go node tools/upstream-oracle/baseline.mjs "$fixtures" "$jobs"
-    go run ./tools/quality -emd bin/emd-go -jobs "$jobs"
+    GOENV=off GOCACHEPROG='' go run ./tools/quality -emd bin/emd-go -jobs "$jobs"
 
 # Sankey and treemap comparison against pinned D3 packages; fails when dependencies are absent
 d3-check: build-go
-    EMD_REQUIRE_D3=1 EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -v -count=1 -run '^TestD3Check$' ./internal/layout/chart/
+    GOENV=off GOCACHEPROG='' EMD_REQUIRE_D3=1 EMD_BIN="{{ justfile_directory() }}/bin/emd-go" go test -v -count=1 -run '^TestD3Check$' ./internal/layout/chart/
 
 alias quality-d3 := d3-check
 
@@ -440,10 +454,10 @@ check-fast:
 
 # Contrast for built-in themes, no hex colour literal in back-end code, SVG titles, config-key coverage
 theme-check: build
-    go test -count=1 -run '^TestBuiltInThemeContrast$' ./internal/theme
+    GOENV=off GOCACHEPROG='' go test -count=1 -run '^TestBuiltInThemeContrast$' ./internal/theme
     cargo nextest run --locked -p elegant-mermaid --all-features -E 'test(built_in_theme_contrast)'
     ! git grep -nE '#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\b' -- '*.go' '*.rs' ':!*_test.go' ':!*_gen.go' ':!*/gen/*' ':!tools/*' ':!**/tests/**' ':!**/tests.rs' ':!**/*_tests.rs'
-    go test -count=1 -run '^TestCorpusSVGTitles$' ./internal/svg
+    GOENV=off GOCACHEPROG='' go test -count=1 -run '^TestCorpusSVGTitles$' ./internal/svg
     cargo nextest run --locked -p elegant-mermaid --all-features -E 'test(corpus_svg_titles)'
     node tools/upstream-oracle/config-keys.mjs --missing spec/data/config-keys
 

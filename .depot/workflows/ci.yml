@@ -65,3 +65,63 @@ jobs:
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
           just parity
+
+  browser:
+    if: "github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
+    runs-on: "depot-ubuntu-24.04-8"
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Set up Go"
+        uses: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e" # v7.0.0
+        with:
+          go-version-file: "go.mod"
+          cache: false
+      - name: "Install the Rust toolchain"
+        run: "rustup toolchain install && rustup target add wasm32-unknown-unknown"
+      - name: "Install gate tools"
+        id: "setup"
+        uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
+        with:
+          tool: "just@1.59.0,wasm-bindgen@0.2.130"
+      - name: "Set up pnpm"
+        uses: "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" # v6.1.1
+        with:
+          version: "12.23.0"
+      - name: "Set up Node"
+        uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
+        with:
+          node-version: "26.13.1"
+      - name: "Check playground and web packages"
+        id: "checks"
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          just playground-check
+          just web-check
+      - name: "Build the Pages artifact"
+        id: "build"
+        if: "!cancelled() && steps.checks.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          BASE_PATH=/elegant-mermaid just playground-build
+      - name: "Check WebAssembly parity and staged release candidate"
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          just --no-deps wasm-parity
+          just --no-deps release-smoke
+      - name: "Install Chromium and smoke-test the Pages artifact"
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          pnpm --dir playground exec playwright install --with-deps chromium
+          BASE_PATH=/elegant-mermaid just pages-smoke
