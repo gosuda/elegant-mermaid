@@ -16,7 +16,7 @@ name = "emd"
 path = "src/main.rs"
 
 [dependencies]
-elegant-mermaid = { version = "=0.1.0", path = "../elegant-mermaid", features = ["png"] }
+elegant-mermaid = { version = "=0.2.0", path = "../elegant-mermaid", features = ["png"] }
 
 base64.workspace = true
 thiserror.workspace = true

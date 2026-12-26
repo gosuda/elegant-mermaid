@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-elegant-mermaid = { version = "=0.1.0", path = "../elegant-mermaid" }
+elegant-mermaid = { version = "=0.2.0", path = "../elegant-mermaid" }
 wasm-bindgen.workspace = true
 thiserror.workspace = true
 

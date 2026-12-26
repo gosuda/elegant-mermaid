@@ -1,0 +1,686 @@
+name: "release"
+
+"on":
+  pull_request:
+    paths:
+      - "version.go"
+      - "Cargo.toml"
+      - ".depot/workflows/release.yml"
+  push:
+    branches:
+      - "main"
+    paths:
+      - "version.go"
+  workflow_dispatch:
+
+permissions:
+  contents: "read"
+
+concurrency:
+  group: "release-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  build-linux-and-cross:
+    if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
+    runs-on: "depot-ubuntu-24.04-8"
+    timeout-minutes: 45
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Set up Go"
+        uses: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e" # v7.0.0
+        with:
+          go-version-file: "go.mod"
+          cache: false
+      - name: "Install cross-compilation packages"
+        id: "apt"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools clang lld llvm zip file
+          llvm_bindir="$(dirname "$(readlink -f "$(command -v clang)")")"
+          if ! command -v clang-cl >/dev/null 2>&1; then
+            sudo ln -sf "$llvm_bindir/clang" /usr/local/bin/clang-cl
+          fi
+          if ! command -v lld-link >/dev/null 2>&1 && [[ -x "$llvm_bindir/lld-link" ]]; then
+            sudo ln -sf "$llvm_bindir/lld-link" /usr/local/bin/lld-link
+          fi
+          if ! command -v llvm-lib >/dev/null 2>&1 && [[ -x "$llvm_bindir/llvm-lib" ]]; then
+            sudo ln -sf "$llvm_bindir/llvm-lib" /usr/local/bin/llvm-lib
+          fi
+          command -v musl-gcc
+          command -v clang-cl
+          command -v lld-link
+          command -v llvm-lib
+      - name: "Install the Rust toolchain and targets"
+        if: "!cancelled() && steps.apt.outcome == 'success'"
+        id: "rust"
+        run: |
+          rustup toolchain install
+          rustup target add \
+            wasm32-unknown-unknown \
+            x86_64-unknown-linux-gnu \
+            x86_64-unknown-linux-musl \
+            x86_64-pc-windows-msvc \
+            aarch64-pc-windows-msvc
+      - name: "Install release build tools"
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        id: "setup"
+        uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
+        with:
+          tool: "just@1.59.0,wasm-bindgen@0.2.130,cargo-xwin@0.23.1"
+      - name: "Set up pnpm"
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        uses: "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" # v6.1.1
+        with:
+          version: "12.23.0"
+      - name: "Set up Node"
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        id: "node"
+        uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
+        with:
+          node-version: "26.13.1"
+      - name: "Verify release smoke and build Linux, Windows, Go, and Web archives"
+        if: "!cancelled() && steps.node.outcome == 'success'"
+        id: "package"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+
+          version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid or missing Version in version.go: '$version'" >&2
+            exit 1
+          fi
+
+          just build
+          just playground-wasm
+          just --no-deps release-smoke VERSION="$version"
+
+          mkdir -p dist
+          stage_root="$(mktemp -d)"
+          trap 'rm -rf "$stage_root"' EXIT
+
+          smoke_native() {
+            local bin="$1"
+            local label="$2"
+            local svg_out text_out png_path
+            test "$("$bin" --version)" = "emd ${version}"
+            svg_out="$(printf 'info\nshowInfo\n' | "$bin" render -e svg)"
+            grep -q "v${version}" <<<"$svg_out"
+            text_out="$(printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin" render -e text --color never)"
+            grep -q "Release" <<<"$text_out"
+            png_path="$stage_root/smoke-${label}.png"
+            printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin" render -e png -o "$png_path"
+            test "$(head -c 8 "$png_path" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a"
+          }
+
+          package_tar_gz() {
+            local pkg_name="$1"
+            local bin_src="$2"
+            local bin_dest="$3"
+            local pkg_dir="$stage_root/$pkg_name"
+            rm -rf "$pkg_dir"
+            mkdir -p "$pkg_dir"
+            cp "$bin_src" "$pkg_dir/$bin_dest"
+            chmod 0755 "$pkg_dir/$bin_dest"
+            cp README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md "$pkg_dir/"
+            tar --owner=0 --group=0 --numeric-owner -C "$stage_root" -czf "dist/${pkg_name}.tar.gz" "$pkg_name"
+            test -s "dist/${pkg_name}.tar.gz"
+          }
+
+          package_zip() {
+            local pkg_name="$1"
+            local bin_src="$2"
+            local bin_dest="$3"
+            local pkg_dir="$stage_root/$pkg_name"
+            rm -rf "$pkg_dir"
+            mkdir -p "$pkg_dir"
+            cp "$bin_src" "$pkg_dir/$bin_dest"
+            cp README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md "$pkg_dir/"
+            (
+              cd "$stage_root"
+              zip -qr "$OLDPWD/dist/${pkg_name}.zip" "$pkg_name"
+            )
+            test -s "dist/${pkg_name}.zip"
+          }
+
+          # 1. Native Rust Linux x86_64 (glibc + static musl)
+          for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+            cargo build --release --locked --target "$target" -p emd-cli
+            bin_path="target/${target}/release/emd"
+            file_desc="$(file -b "$bin_path")"
+            echo "$target: $file_desc"
+            if [[ "$target" == *-musl ]]; then
+              grep -Eq "statically linked|static-pie linked" <<<"$file_desc"
+            fi
+            smoke_native "$bin_path" "$target"
+            package_tar_gz "emd-v${version}-${target}" "$bin_path" "emd"
+          done
+
+          # 2. Cross-compiled Rust Windows (x86_64 + ARM64 MSVC via cargo-xwin)
+          export XWIN_ARCH="x86_64,aarch64"
+          for pair in "x86_64-pc-windows-msvc:x86-64" "aarch64-pc-windows-msvc:Aarch64"; do
+            target="${pair%%:*}"
+            expected_arch="${pair##*:}"
+            cargo xwin build --release --locked --target "$target" -p emd-cli
+            bin_path="target/${target}/release/emd.exe"
+            file_desc="$(file -b "$bin_path")"
+            echo "$target: $file_desc"
+            grep -q "PE32+ executable" <<<"$file_desc"
+            grep -qi "$expected_arch" <<<"$file_desc"
+            package_zip "emd-v${version}-${target}" "$bin_path" "emd.exe"
+          done
+
+          # 3. Pure-Go CLI (emd-go, CGO_ENABLED=0) across 11 OS x Arch targets
+          go_targets=(
+            "linux:amd64"
+            "linux:arm64"
+            "linux:386"
+            "linux:riscv64"
+            "darwin:amd64"
+            "darwin:arm64"
+            "windows:amd64"
+            "windows:arm64"
+            "windows:386"
+            "freebsd:amd64"
+            "freebsd:arm64"
+          )
+          for pair in "${go_targets[@]}"; do
+            goos="${pair%%:*}"
+            goarch="${pair##*:}"
+            ext=""
+            if [[ "$goos" == "windows" ]]; then
+              ext=".exe"
+            fi
+            out_bin="$stage_root/build-emd-go-${goos}-${goarch}${ext}"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$out_bin" ./cmd/emd
+            echo "emd-go ${goos}/${goarch}: $(file -b "$out_bin")"
+            if [[ "$goos" == "linux" && "$goarch" == "amd64" ]]; then
+              smoke_native "$out_bin" "go-linux-amd64"
+            fi
+            pkg_name="emd-go-v${version}-${goos}-${goarch}"
+            if [[ "$goos" == "windows" ]]; then
+              package_zip "$pkg_name" "$out_bin" "emd-go.exe"
+            else
+              package_tar_gz "$pkg_name" "$out_bin" "emd-go"
+            fi
+          done
+
+          # 4. Browser ESM + WebAssembly distribution bundle
+          web_pkg="elegant-mermaid-web-v${version}"
+          web_stage="$stage_root/$web_pkg"
+          mkdir -p "$web_stage"
+          cp -R web/dist/. "$web_stage/"
+          cp web/README.md web/package.json "$web_stage/"
+          test -s "$web_stage/index.js"
+          test -s "$web_stage/auto.js"
+          test -s "$web_stage/wasm/elegant_mermaid_wasm_bg.wasm"
+          test -s "$web_stage/README.md"
+          tar --owner=0 --group=0 --numeric-owner -C "$stage_root" -czf "dist/${web_pkg}.tar.gz" "$web_pkg"
+          test -s "dist/${web_pkg}.tar.gz"
+
+          ls -lh dist/
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "16"
+      - name: "Upload Linux, Windows, Go, and Web release archives"
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
+        with:
+          name: "release-linux-and-cross"
+          path: "dist/*"
+          if-no-files-found: "error"
+          retention-days: 7
+
+  build-linux-arm64:
+    if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
+    runs-on: "depot-ubuntu-24.04-arm-8"
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install musl tools"
+        id: "apt"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools file
+          command -v musl-gcc
+      - name: "Install the Rust toolchain and ARM64 targets"
+        if: "!cancelled() && steps.apt.outcome == 'success'"
+        id: "rust"
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          fi
+          rustup toolchain install
+          rustup target add aarch64-unknown-linux-gnu aarch64-unknown-linux-musl
+      - name: "Build, smoke-test, and package Linux ARM64 archives"
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        id: "package"
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid or missing Version in version.go: '$version'" >&2
+            exit 1
+          fi
+
+          mkdir -p dist
+          stage_root="$(mktemp -d)"
+          trap 'rm -rf "$stage_root"' EXIT
+
+          for target in aarch64-unknown-linux-gnu aarch64-unknown-linux-musl; do
+            cargo build --release --locked --target "$target" -p emd-cli
+            bin_path="target/${target}/release/emd"
+            file_desc="$(file -b "$bin_path")"
+            echo "$target: $file_desc"
+            if [[ "$target" == *-musl ]]; then
+              grep -Eq "statically linked|static-pie linked" <<<"$file_desc"
+            fi
+
+            test "$("$bin_path" --version)" = "emd ${version}"
+            svg_out="$(printf 'info\nshowInfo\n' | "$bin_path" render -e svg)"
+            grep -q "v${version}" <<<"$svg_out"
+            text_out="$(printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin_path" render -e text --color never)"
+            grep -q "Release" <<<"$text_out"
+            png_path="$stage_root/out-${target}.png"
+            printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin_path" render -e png -o "$png_path"
+            test "$(head -c 8 "$png_path" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a"
+
+            pkg_name="emd-v${version}-${target}"
+            pkg_dir="$stage_root/$pkg_name"
+            mkdir -p "$pkg_dir"
+            cp "$bin_path" "$pkg_dir/emd"
+            chmod 0755 "$pkg_dir/emd"
+            cp README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md "$pkg_dir/"
+            tar --owner=0 --group=0 --numeric-owner -C "$stage_root" -czf "dist/${pkg_name}.tar.gz" "$pkg_name"
+            test -s "dist/${pkg_name}.tar.gz"
+          done
+
+          ls -lh dist/
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "2"
+      - name: "Upload Linux ARM64 release archives"
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
+        with:
+          name: "release-linux-arm64"
+          path: "dist/*"
+          if-no-files-found: "error"
+          retention-days: 7
+
+  build-macos:
+    if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
+    runs-on: "depot-macos-26"
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install the Rust toolchain and macOS targets"
+        id: "rust"
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          fi
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: "Build, smoke-test, and package macOS arm64, x86_64, and Universal2 archives"
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        id: "package"
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid or missing Version in version.go: '$version'" >&2
+            exit 1
+          fi
+
+          cargo build --release --locked --target aarch64-apple-darwin -p emd-cli
+          cargo build --release --locked --target x86_64-apple-darwin -p emd-cli
+
+          test "$(lipo -archs target/aarch64-apple-darwin/release/emd)" = "arm64"
+          test "$(lipo -archs target/x86_64-apple-darwin/release/emd)" = "x86_64"
+
+          mkdir -p target/universal-apple-darwin/release
+          lipo -create \
+            target/aarch64-apple-darwin/release/emd \
+            target/x86_64-apple-darwin/release/emd \
+            -output target/universal-apple-darwin/release/emd
+          codesign --force --sign - target/universal-apple-darwin/release/emd
+          uni_archs="$(lipo -archs target/universal-apple-darwin/release/emd)"
+          echo "universal-apple-darwin archs: $uni_archs"
+          grep -qw "arm64" <<<"$uni_archs"
+          grep -qw "x86_64" <<<"$uni_archs"
+
+          mkdir -p dist
+          stage_root="$(mktemp -d)"
+          trap 'rm -rf "$stage_root"' EXIT
+
+          for native_target in aarch64-apple-darwin universal-apple-darwin; do
+            bin_path="target/${native_target}/release/emd"
+            test "$("$bin_path" --version)" = "emd ${version}"
+            svg_out="$(printf 'info\nshowInfo\n' | "$bin_path" render -e svg)"
+            grep -q "v${version}" <<<"$svg_out"
+            text_out="$(printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin_path" render -e text --color never)"
+            grep -q "Release" <<<"$text_out"
+            png_path="$stage_root/out-${native_target}.png"
+            printf 'flowchart LR\n  A[Release] --> B[Ready]\n' | "$bin_path" render -e png -o "$png_path"
+            test "$(head -c 8 "$png_path" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a"
+          done
+
+          for target in aarch64-apple-darwin x86_64-apple-darwin universal-apple-darwin; do
+            pkg_name="emd-v${version}-${target}"
+            pkg_dir="$stage_root/$pkg_name"
+            mkdir -p "$pkg_dir"
+            cp "target/${target}/release/emd" "$pkg_dir/emd"
+            chmod 0755 "$pkg_dir/emd"
+            cp README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md "$pkg_dir/"
+            COPYFILE_DISABLE=1 tar -C "$stage_root" -czf "dist/${pkg_name}.tar.gz" "$pkg_name"
+            test -s "dist/${pkg_name}.tar.gz"
+          done
+
+          ls -lh dist/
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "3"
+      - name: "Upload macOS release archives"
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
+        with:
+          name: "release-macos"
+          path: "dist/*"
+          if-no-files-found: "error"
+          retention-days: 7
+
+  publish:
+    needs:
+      - "build-linux-and-cross"
+      - "build-linux-arm64"
+      - "build-macos"
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.build-linux-and-cross.result == 'success' &&
+      needs.build-linux-arm64.result == 'success' &&
+      needs.build-macos.result == 'success'
+    runs-on: "depot-ubuntu-24.04-8"
+    timeout-minutes: 20
+    permissions:
+      contents: "write"
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Download Linux, Windows, Go, and Web archives"
+        id: "dl-cross"
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+        with:
+          name: "release-linux-and-cross"
+          path: "dist"
+      - name: "Download Linux ARM64 archives"
+        if: "!cancelled() && steps.dl-cross.outcome == 'success'"
+        id: "dl-arm64"
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+        with:
+          name: "release-linux-arm64"
+          path: "dist"
+      - name: "Download macOS archives"
+        if: "!cancelled() && steps.dl-arm64.outcome == 'success'"
+        id: "dl-macos"
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+        with:
+          name: "release-macos"
+          path: "dist"
+      - name: "Verify all 21 archives, generate SHA256SUMS, and publish GitHub Release"
+        if: "!cancelled() && steps.dl-macos.outcome == 'success'"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          GH_REPO: "${{ github.repository }}"
+          GH_SHA: "${{ github.sha }}"
+          GH_API_URL: "${{ github.api_url }}"
+        run: |
+          version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid or missing Version in version.go: '$version'" >&2
+            exit 1
+          fi
+
+          expected_archives=(
+            "emd-v${version}-x86_64-unknown-linux-gnu.tar.gz"
+            "emd-v${version}-x86_64-unknown-linux-musl.tar.gz"
+            "emd-v${version}-aarch64-unknown-linux-gnu.tar.gz"
+            "emd-v${version}-aarch64-unknown-linux-musl.tar.gz"
+            "emd-v${version}-aarch64-apple-darwin.tar.gz"
+            "emd-v${version}-x86_64-apple-darwin.tar.gz"
+            "emd-v${version}-universal-apple-darwin.tar.gz"
+            "emd-v${version}-x86_64-pc-windows-msvc.zip"
+            "emd-v${version}-aarch64-pc-windows-msvc.zip"
+            "emd-go-v${version}-linux-amd64.tar.gz"
+            "emd-go-v${version}-linux-arm64.tar.gz"
+            "emd-go-v${version}-linux-386.tar.gz"
+            "emd-go-v${version}-linux-riscv64.tar.gz"
+            "emd-go-v${version}-darwin-amd64.tar.gz"
+            "emd-go-v${version}-darwin-arm64.tar.gz"
+            "emd-go-v${version}-windows-amd64.zip"
+            "emd-go-v${version}-windows-arm64.zip"
+            "emd-go-v${version}-windows-386.zip"
+            "emd-go-v${version}-freebsd-amd64.tar.gz"
+            "emd-go-v${version}-freebsd-arm64.tar.gz"
+            "elegant-mermaid-web-v${version}.tar.gz"
+          )
+
+          for archive in "${expected_archives[@]}"; do
+            if [[ ! -s "dist/${archive}" ]]; then
+              echo "missing or empty expected release archive: dist/${archive}" >&2
+              exit 1
+            fi
+          done
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "21"
+
+          (
+            cd dist
+            LC_ALL=C sha256sum -- *.tar.gz *.zip | LC_ALL=C sort -k2 > SHA256SUMS
+            sha256sum --check --strict SHA256SUMS
+          )
+          test "$(wc -l < dist/SHA256SUMS | tr -d ' ')" = "21"
+
+          export RELEASE_VERSION="$version"
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GH_REPO"]
+          sha = os.environ["GH_SHA"]
+          api_url = os.environ.get("GH_API_URL", "https://api.github.com").rstrip("/")
+          version = os.environ["RELEASE_VERSION"]
+          tag = f"v{version}"
+          prerelease = "-" in version
+
+          dist_dir = pathlib.Path("dist")
+          assets = sorted(
+              [p for p in dist_dir.iterdir() if p.is_file() and p.name != "SHA256SUMS"],
+              key=lambda p: p.name,
+          ) + [dist_dir / "SHA256SUMS"]
+          assert len(assets) == 22, f"expected 22 release assets, found {len(assets)}"
+
+          def api_request(method: str, url: str, payload=None, content_type="application/json"):
+              data = None
+              if payload is not None:
+                  data = json.dumps(payload).encode("utf-8") if isinstance(payload, dict) else payload
+              last_err = None
+              for attempt in range(3):
+                  req = urllib.request.Request(url, data=data, method=method)
+                  req.add_header("Authorization", f"Bearer {token}")
+                  req.add_header("Accept", "application/vnd.github+json")
+                  req.add_header("X-GitHub-Api-Version", "2022-11-28")
+                  req.add_header("User-Agent", "elegant-mermaid-release-workflow")
+                  if data is not None:
+                      req.add_header("Content-Type", content_type)
+                  try:
+                      with urllib.request.urlopen(req, timeout=120) as resp:
+                          raw = resp.read()
+                          return resp.status, (json.loads(raw.decode("utf-8")) if raw else {})
+                  except urllib.error.HTTPError as err:
+                      body_text = err.read().decode("utf-8", errors="replace")
+                      if err.code == 404:
+                          return 404, {"message": body_text}
+                      last_err = RuntimeError(f"{method} {url} -> HTTP {err.code}: {body_text}")
+                      if err.code < 500 and err.code != 429:
+                          raise last_err
+                  except Exception as err:
+                      last_err = err
+                  time.sleep(2 * (attempt + 1))
+              raise RuntimeError(f"request failed after retries: {last_err}")
+
+          # Verify tag->commit integrity before creating/updating any release or deleting existing assets.
+          encoded_tag = urllib.parse.quote(tag, safe="")
+          ref_status, ref_resp = api_request(
+              "GET", f"{api_url}/repos/{repo}/git/ref/tags/{encoded_tag}"
+          )
+          if ref_status == 200:
+              obj = ref_resp.get("object", {})
+              while obj.get("type") == "tag":
+                  _, tag_obj = api_request(
+                      "GET", f"{api_url}/repos/{repo}/git/tags/{obj['sha']}"
+                  )
+                  obj = tag_obj.get("object", {})
+              tag_commit_sha = obj.get("sha", "")
+              if tag_commit_sha != sha:
+                  raise SystemExit(
+                      f"refusing to replace release {tag}: existing tag points to {tag_commit_sha}, "
+                      f"which does not match current checkout {sha}; bump version.go or dispatch on the tagged commit"
+                  )
+
+          generated_notes = ""
+          status, notes_resp = api_request(
+              "POST",
+              f"{api_url}/repos/{repo}/releases/generate-notes",
+              {"tag_name": tag, "target_commitish": sha},
+          )
+          if status == 200 and isinstance(notes_resp.get("body"), str):
+              generated_notes = notes_resp["body"].strip()
+
+          matrix_lines = [
+              f"Prebuilt `{tag}` binaries and WebAssembly bundles across all supported platforms and architectures.",
+              "",
+              "### Native Rust CLI (`emd`)",
+              "",
+              "| Platform | Architecture | Target / ABI | Archive |",
+              "| --- | --- | --- | --- |",
+              f"| Linux | x86_64 | glibc (`x86_64-unknown-linux-gnu`) | `emd-{tag}-x86_64-unknown-linux-gnu.tar.gz` |",
+              f"| Linux | x86_64 | static musl (`x86_64-unknown-linux-musl`) | `emd-{tag}-x86_64-unknown-linux-musl.tar.gz` |",
+              f"| Linux | ARM64 | glibc (`aarch64-unknown-linux-gnu`) | `emd-{tag}-aarch64-unknown-linux-gnu.tar.gz` |",
+              f"| Linux | ARM64 | static musl (`aarch64-unknown-linux-musl`) | `emd-{tag}-aarch64-unknown-linux-musl.tar.gz` |",
+              f"| macOS | Apple Silicon (ARM64) | `aarch64-apple-darwin` | `emd-{tag}-aarch64-apple-darwin.tar.gz` |",
+              f"| macOS | Intel (x86_64) | `x86_64-apple-darwin` | `emd-{tag}-x86_64-apple-darwin.tar.gz` |",
+              f"| macOS | Universal2 (`arm64` + `x86_64`) | `universal-apple-darwin` | `emd-{tag}-universal-apple-darwin.tar.gz` |",
+              f"| Windows | x86_64 | MSVC (`x86_64-pc-windows-msvc`) | `emd-{tag}-x86_64-pc-windows-msvc.zip` |",
+              f"| Windows | ARM64 | MSVC (`aarch64-pc-windows-msvc`) | `emd-{tag}-aarch64-pc-windows-msvc.zip` |",
+              "",
+              "### Pure-Go CLI (`emd-go`, `CGO_ENABLED=0`)",
+              "",
+              "| Platform | Architectures | Archives |",
+              "| --- | --- | --- |",
+              f"| Linux | `amd64`, `arm64`, `386`, `riscv64` | `emd-go-{tag}-linux-{{amd64,arm64,386,riscv64}}.tar.gz` |",
+              f"| macOS | `arm64`, `amd64` | `emd-go-{tag}-darwin-{{arm64,amd64}}.tar.gz` |",
+              f"| Windows | `amd64`, `arm64`, `386` | `emd-go-{tag}-windows-{{amd64,arm64,386}}.zip` |",
+              f"| FreeBSD | `amd64`, `arm64` | `emd-go-{tag}-freebsd-{{amd64,arm64}}.tar.gz` |",
+              "",
+              "### Browser ESM & WebAssembly Bundle",
+              "",
+              f"- `elegant-mermaid-web-{tag}.tar.gz` (`auto.js`, `index.js`, `wasm/elegant_mermaid_wasm_bg.wasm`, Inter fonts, and notices)",
+              "- `SHA256SUMS` (`sha256sum --check SHA256SUMS`)",
+          ]
+          if generated_notes:
+              matrix_lines.extend(["", generated_notes])
+          release_body = "\n".join(matrix_lines) + "\n"
+
+          rel = None
+          status, recent_releases = api_request(
+              "GET", f"{api_url}/repos/{repo}/releases?per_page=50"
+          )
+          if status == 200 and isinstance(recent_releases, list):
+              rel = next((item for item in recent_releases if item.get("tag_name") == tag), None)
+          if rel is None:
+              status, tag_rel = api_request("GET", f"{api_url}/repos/{repo}/releases/tags/{encoded_tag}")
+              if status == 200:
+                  rel = tag_rel
+          if rel is None:
+              # Create as draft first so subscribers only see a complete release once all 22 assets are uploaded.
+              _, rel = api_request(
+                  "POST",
+                  f"{api_url}/repos/{repo}/releases",
+                  {
+                      "tag_name": tag,
+                      "target_commitish": sha,
+                      "name": f"elegant-mermaid {tag}",
+                      "body": release_body,
+                      "draft": True,
+                      "prerelease": prerelease,
+                  },
+              )
+          release_id = rel["id"]
+          upload_base = rel["upload_url"].split("{", 1)[0]
+
+          _, existing_assets = api_request(
+              "GET", f"{api_url}/repos/{repo}/releases/{release_id}/assets?per_page=100"
+          )
+          existing_by_name = {item["name"]: item["id"] for item in existing_assets}
+
+          for asset_path in assets:
+              name = asset_path.name
+              if name in existing_by_name:
+                  api_request(
+                      "DELETE",
+                      f"{api_url}/repos/{repo}/releases/assets/{existing_by_name[name]}",
+                  )
+              if name.endswith(".tar.gz"):
+                  ctype = "application/gzip"
+              elif name.endswith(".zip"):
+                  ctype = "application/zip"
+              else:
+                  ctype = "text/plain; charset=utf-8"
+              upload_url = f"{upload_base}?name={urllib.parse.quote(name)}"
+              payload_bytes = asset_path.read_bytes()
+              _, uploaded = api_request("POST", upload_url, payload_bytes, content_type=ctype)
+              print(f"uploaded {name} ({uploaded.get('size')} bytes)")
+
+          patch_payload = {
+              "tag_name": tag,
+              "name": f"elegant-mermaid {tag}",
+              "body": release_body,
+              "draft": False,
+              "prerelease": prerelease,
+          }
+          if rel.get("draft", False) and ref_status == 404:
+              patch_payload["target_commitish"] = sha
+
+          _, final_rel = api_request(
+              "PATCH",
+              f"{api_url}/repos/{repo}/releases/{release_id}",
+              patch_payload,
+          )
+          assert final_rel["draft"] is False, "release remained draft"
+          assert final_rel["tag_name"] == tag, f"unexpected tag_name {final_rel['tag_name']}"
+          _, final_assets = api_request(
+              "GET", f"{api_url}/repos/{repo}/releases/{release_id}/assets?per_page=100"
+          )
+          uploaded_names = sorted(
+              item["name"] for item in final_assets if item.get("state") == "uploaded" and item.get("size", 0) > 0
+          )
+          assert len(uploaded_names) == 22, f"expected 22 uploaded assets, got {len(uploaded_names)}: {uploaded_names}"
+          print(f"published {final_rel['html_url']} with {len(uploaded_names)} verified assets")
+          PY

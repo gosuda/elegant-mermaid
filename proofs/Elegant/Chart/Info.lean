@@ -26,7 +26,7 @@ def layout (profile : Profile) (text : String) (fontFamily : Bool := false) : Ex
       InI32 r.rect.w ∧ InI32 r.rect.h then pure r else throw .overflow
 
 def sceneOf (m : Model) (r : Result) : Scene :=
-  let text := (m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.1.0"
+  let text := (m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.2.0"
   { kind := "info", profile := m.profile, options := { m.options with direction := .TB },
     canvas := r.canvas,
     boxes := [⟨"info", "node", ⟨0, 0, r.canvas.w, r.canvas.h⟩, "", false⟩],

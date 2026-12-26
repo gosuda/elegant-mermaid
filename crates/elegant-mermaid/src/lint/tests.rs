@@ -602,7 +602,7 @@ fn json_format(document: &crate::Document<'_>, golden: &str, ds: &[Diagnostic]) 
 fn sarif_format(golden: &str, ds: &[Diagnostic]) {
     let mut out = String::new();
     crate::lint::format::sarif(&mut out, "error-duplicate-ids.mmd", golden, ds);
-    assert!(out.contains("\"version\":\"0.1.0\""));
+    assert!(out.contains("\"version\":\"0.2.0\""));
     assert!(out.contains("\"rules\":[{\"id\":\"flowchart/duplicate-ids\""));
     assert!(out.contains("\"ruleId\":\"flowchart/duplicate-ids\",\"level\":\"error\",\"message\":{\"text\":\"Node id declared twice with different labels\"}"));
     assert!(out.contains("\"startLine\":3,\"startColumn\":3,\"endLine\":3,\"endColumn\":4"));

@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace Elegant.Kinds.Info
 
 def layout (m : Model) : Except LayoutFailure Layered.FamilyResult := do
-  let text := (m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.1.0"
+  let text := (m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.2.0"
   match Chart.Info.layout (fontFamily := m.options.fontFamily) m.profile text with
   | .error e => throw (.geometry e)
   | .ok r => pure { scene := Chart.Info.sceneOf m r, budgetExhausted := false }
@@ -17,7 +17,7 @@ theorem info_lines_in_canvas {m : Model} {result : Layered.FamilyResult}
       Rect.Contained ⟨0, 0, result.scene.canvas.w, result.scene.canvas.h⟩ label.rect := by
   unfold layout at h
   generalize ht :
-    ((m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.1.0") =
+    ((m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.2.0") =
       text at h
   cases hr : Chart.Info.layout (fontFamily := m.options.fontFamily) m.profile text with
   | error e =>
@@ -37,7 +37,7 @@ theorem info_valid {m : Model} {result : Layered.FamilyResult}
     (_hw : Elegant.WellFormed m) (_hl : WithinLimits m)
     (h : layout m = .ok result) : HardConstraints result.scene.layoutDump := by
   cases hr : Chart.Info.layout (fontFamily := m.options.fontFamily) m.profile
-      ((m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.1.0") with
+      ((m.labels.find? (fun l => l.id == "version")).map (·.text) |>.getD "v0.2.0") with
   | error e =>
     simp only [layout, hr, reduceCtorEq] at h
   | ok r =>

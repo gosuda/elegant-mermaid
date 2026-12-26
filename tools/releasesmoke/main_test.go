@@ -11,8 +11,8 @@ import (
 
 func TestSourceVersionsAndPnpmAlignmentMatchRepository(t *testing.T) {
 	repoRoot := filepath.Join("..", "..")
-	require.NoError(t, VerifySourceVersions(repoRoot, "0.1.0"))
-	require.ErrorContains(t, VerifySourceVersions(repoRoot, "9.9.9"), `reports version "0.1.0", want "9.9.9"`)
+	require.NoError(t, VerifySourceVersions(repoRoot, "0.2.0"))
+	require.ErrorContains(t, VerifySourceVersions(repoRoot, "9.9.9"), `reports version "0.2.0", want "9.9.9"`)
 	require.NoError(t, VerifyPnpmAlignment(repoRoot))
 }
 

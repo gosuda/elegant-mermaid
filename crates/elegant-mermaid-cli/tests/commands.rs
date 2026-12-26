@@ -81,7 +81,7 @@ fn command_contract() -> TestResult {
         "command_contract: required output.status.success(); observed: {:?}",
         output.status
     );
-    assert_eq!(output.stdout, b"emd 0.1.0\n");
+    assert_eq!(output.stdout, b"emd 0.2.0\n");
     assert!(
         output.stderr.is_empty(),
         "command_contract: required output.stderr.is_empty(); observed: {:?}",

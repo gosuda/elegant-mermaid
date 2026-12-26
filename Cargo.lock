@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "elegant-mermaid"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "skrifa",
  "thiserror",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "elegant-mermaid-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "elegant-mermaid",
  "thiserror",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "emd-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "crossterm",

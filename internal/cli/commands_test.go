@@ -49,7 +49,7 @@ func TestCommandContract(t *testing.T) {
 		}
 	}
 	out, _, code := invoke(t, "", "--version")
-	if code != 0 || out != "emd 0.1.0\n" {
+	if code != 0 || out != "emd 0.2.0\n" {
 		t.Fatal(out, code)
 	}
 	out, _, code = invoke(t, "flowchart LR\n  A[Start --> B\n", "check", "-")
