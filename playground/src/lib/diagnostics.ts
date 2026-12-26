@@ -39,10 +39,18 @@ export interface EngineDiagnostics {
   source: string;
 }
 
+export interface DiagnosticDisagreement {
+  goSeverity: Severity;
+  rustSeverity: Severity;
+  fixOwner: EngineLabel | null;
+  summary: string;
+}
+
 export interface MergedDiagnostic {
   engine: EngineLabel;
   diagnostic: Diagnostic;
   source: string;
+  disagreement?: DiagnosticDisagreement;
 }
 
 export interface EditorTextEdit {
@@ -70,6 +78,7 @@ export interface EditorRange {
 }
 
 const SEVERITIES: readonly string[] = ['error', 'warning', 'info'];
+const SEVERITY_RANK: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 
 function isSpan(value: unknown): value is ByteSpan {
   if (typeof value !== 'object' || value === null) {
@@ -156,21 +165,55 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
+function mergePair(goDiag: Diagnostic, rustDiag: Diagnostic, source: string): MergedDiagnostic {
+  const sameSeverity = goDiag.severity === rustDiag.severity;
+  const sameFixes = JSON.stringify(goDiag.fixes) === JSON.stringify(rustDiag.fixes);
+  if (sameSeverity && sameFixes) {
+    return { engine: 'Go and Rust', diagnostic: goDiag, source };
+  }
+  const primarySeverity =
+    SEVERITY_RANK[goDiag.severity] <= SEVERITY_RANK[rustDiag.severity] ? goDiag.severity : rustDiag.severity;
+  const goHasFixes = goDiag.fixes.length > 0;
+  const rustHasFixes = rustDiag.fixes.length > 0;
+  let fixOwner: EngineLabel | null = null;
+  if (goHasFixes && rustHasFixes) {
+    fixOwner = sameFixes ? 'Go and Rust' : 'Go';
+  } else if (goHasFixes) {
+    fixOwner = 'Go';
+  } else if (rustHasFixes) {
+    fixOwner = 'Rust';
+  }
+  const fixes = goHasFixes ? goDiag.fixes : rustDiag.fixes;
+  const goTag = `Go: ${goDiag.severity}${goHasFixes ? ' (fix)' : ''}`;
+  const rustTag = `Rust: ${rustDiag.severity}${rustHasFixes ? ' (fix)' : ''}`;
+  return {
+    engine: 'Go and Rust',
+    diagnostic: { ...goDiag, severity: primarySeverity, fixes },
+    source,
+    disagreement: {
+      goSeverity: goDiag.severity,
+      rustSeverity: rustDiag.severity,
+      fixOwner,
+      summary: `${goTag} · ${rustTag}`,
+    },
+  };
+}
+
 export function mergeDiagnostics(go: EngineDiagnostics | null, rust: EngineDiagnostics | null): MergedDiagnostic[] {
   const merged: MergedDiagnostic[] = [];
   const matched = new Set<number>();
+  const rustList = rust?.diagnostics ?? [];
   for (const diagnostic of go?.diagnostics ?? []) {
-    const peerIndex = (rust?.diagnostics ?? []).findIndex(
-      (peer, index) => !matched.has(index) && sameDiagnostic(diagnostic, peer),
-    );
-    if (peerIndex >= 0) {
+    const peerIndex = rustList.findIndex((peer, index) => !matched.has(index) && sameDiagnostic(diagnostic, peer));
+    const peer = peerIndex >= 0 ? rustList[peerIndex] : undefined;
+    if (peerIndex >= 0 && peer !== undefined) {
       matched.add(peerIndex);
-      merged.push({ engine: 'Go and Rust', diagnostic, source: go?.source ?? '' });
+      merged.push(mergePair(diagnostic, peer, go?.source ?? ''));
     } else {
       merged.push({ engine: 'Go', diagnostic, source: go?.source ?? '' });
     }
   }
-  (rust?.diagnostics ?? []).forEach((diagnostic, index) => {
+  rustList.forEach((diagnostic, index) => {
     if (!matched.has(index)) {
       merged.push({ engine: 'Rust', diagnostic, source: rust?.source ?? '' });
     }
@@ -189,8 +232,9 @@ export function mergeDiagnostics(go: EngineDiagnostics | null, rust: EngineDiagn
 }
 
 export function accessibleName(item: MergedDiagnostic): string {
-  const { diagnostic, engine } = item;
-  return `${engine} ${diagnostic.severity} ${diagnostic.code}, line ${diagnostic.line}, column ${diagnostic.column}: ${diagnostic.message}`;
+  const { diagnostic, engine, disagreement } = item;
+  const base = `${engine} ${diagnostic.severity} ${diagnostic.code}, line ${diagnostic.line}, column ${diagnostic.column}: ${diagnostic.message}`;
+  return disagreement !== undefined ? `${base} (${disagreement.summary})` : base;
 }
 
 export function selectionLabel(engines: readonly EngineId[]): EngineLabel {

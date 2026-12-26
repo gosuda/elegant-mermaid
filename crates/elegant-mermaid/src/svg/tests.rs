@@ -265,8 +265,8 @@ fn svg_escaping_theme() {
     };
     let a = output(&s, &o);
     assert!(
-        a.contains("&lt;&amp;&quot;&apos; &gt;"),
-        "svg escaping theme: contract a.contains(\"&lt;&amp;&quot;&apos; &gt;\") failed; observed predicate=false"
+        a.contains("&lt;&amp;&quot;&apos; &gt;\u{fffd}"),
+        "svg escaping theme: contract a.contains(\"&lt;&amp;&quot;&apos; &gt;\\u{{fffd}}\") failed; observed predicate=false"
     );
     let b = output(
         &s,

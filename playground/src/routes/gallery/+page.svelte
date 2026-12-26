@@ -1,9 +1,71 @@
 <script lang="ts">
+import { onMount, tick } from 'svelte';
 import { resolve } from '$app/paths';
 import ExampleCard from '../../lib/gallery/ExampleCard.svelte';
+import { formatGalleryLocation, type GalleryMode, parseGalleryLocation } from '../../lib/gallery/state';
 import type { PageData } from './$types';
 
 let { data }: { data: PageData } = $props();
+let restoredSlug = $state<string | null>(null);
+let restoredMode = $state<GalleryMode>('svg');
+let focusSlug = $state<string | null>(null);
+
+const slugSet = $derived(new Set(data.examples.map((item) => item.slug)));
+
+function supportsVersus(slug: string): boolean {
+  const entry = data.examples.find((item) => item.slug === slug);
+  return entry !== undefined && entry.mermaidSvg !== null;
+}
+
+async function restoreFromLocation(): Promise<void> {
+  const parsed = parseGalleryLocation(window.location.search, window.location.hash, slugSet, supportsVersus);
+  restoredSlug = parsed.slug;
+  restoredMode = parsed.mode;
+  const stateRecord = (window.history.state ?? {}) as Record<string, unknown>;
+  const focusOpen = stateRecord.emdGalleryFocus === 'open' && stateRecord.emdGallerySlug === parsed.slug;
+  focusSlug = focusOpen ? parsed.slug : null;
+  if (parsed.slug !== null) {
+    await tick();
+    const heading = document.getElementById(`title-${parsed.slug}`);
+    heading?.scrollIntoView({ block: 'start' });
+    if (focusOpen) {
+      const link = document.querySelector<HTMLAnchorElement>(
+        `article.example[data-slug="${CSS.escape(parsed.slug)}"] .view-actions a`,
+      );
+      link?.focus({ preventScroll: true });
+    }
+  }
+}
+
+function recordCardState(slug: string, mode: GalleryMode, openedPlayground: boolean): void {
+  restoredSlug = slug;
+  restoredMode = mode;
+  const nextUrl = formatGalleryLocation(window.location.pathname, slug, mode);
+  const currentState = (window.history.state ?? {}) as Record<string, unknown>;
+  window.history.replaceState(
+    {
+      ...currentState,
+      emdGallerySlug: slug,
+      emdGalleryMode: mode,
+      emdGalleryFocus: openedPlayground ? 'open' : 'view',
+    },
+    '',
+    nextUrl,
+  );
+}
+
+onMount(() => {
+  void restoreFromLocation();
+  const onPop = (): void => {
+    void restoreFromLocation();
+  };
+  window.addEventListener('popstate', onPop);
+  window.addEventListener('pageshow', onPop);
+  return () => {
+    window.removeEventListener('popstate', onPop);
+    window.removeEventListener('pageshow', onPop);
+  };
+});
 </script>
 
 <svelte:head>
@@ -29,7 +91,13 @@ let { data }: { data: PageData } = $props();
 
   <section class="examples" aria-label="Curated diagrams">
     {#each data.examples as example (example.slug)}
-      <ExampleCard {example} mermaidVersion={data.comparison.version} />
+      <ExampleCard
+        {example}
+        mermaidVersion={data.comparison.version}
+        initialMode={restoredSlug === example.slug ? restoredMode : 'svg'}
+        focusOpenLink={focusSlug === example.slug}
+        onstatechange={recordCardState}
+      />
     {/each}
   </section>
 
@@ -76,10 +144,10 @@ let { data }: { data: PageData } = $props();
 hyperfine --warmup {data.comparison.warmupRuns} --runs {data.comparison.measuredRuns} -- 'npx -y @mermaid-js/mermaid-cli@{data.comparison.version} -i SOURCE -o OUTPUT --puppeteerConfigFile CONFIG -b white'</pre>
     </details>
   </section>
-  </main>
+</main>
 
-  <style>
-    main {
+<style>
+  main {
     display: flex;
     flex-direction: column;
     gap: var(--sp-8);
