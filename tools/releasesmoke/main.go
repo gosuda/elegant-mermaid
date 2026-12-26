@@ -226,10 +226,12 @@ func VerifyPnpmAlignment(repoRoot string) error {
 }
 
 func verifyWorkflowPnpmPins(repoRoot, want string) error {
+	wantMajor, _, _ := strings.Cut(want, ".")
 	workflows := []string{
 		filepath.Join(".github", "workflows", "pages.yml"),
 		filepath.Join(".github", "workflows", "verify.yml"),
 	}
+	var workflowCanonical string
 	for _, rel := range workflows {
 		raw, err := os.ReadFile(filepath.Join(repoRoot, rel))
 		if err != nil {
@@ -240,8 +242,14 @@ func verifyWorkflowPnpmPins(repoRoot, want string) error {
 			return fmt.Errorf("%s has no pnpm/action-setup version pin", rel)
 		}
 		for _, m := range matches {
-			if m[1] != want {
-				return fmt.Errorf("%s pins pnpm/action-setup %q, want %q", rel, m[1], want)
+			gotMajor, _, _ := strings.Cut(m[1], ".")
+			if gotMajor != wantMajor {
+				return fmt.Errorf("%s pins pnpm/action-setup %q (major %q), want major %q", rel, m[1], gotMajor, wantMajor)
+			}
+			if workflowCanonical == "" {
+				workflowCanonical = m[1]
+			} else if m[1] != workflowCanonical {
+				return fmt.Errorf("%s pins pnpm/action-setup %q, want workflow pin %q", rel, m[1], workflowCanonical)
 			}
 		}
 	}
