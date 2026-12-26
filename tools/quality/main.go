@@ -25,7 +25,7 @@ const defaultKinds = "flowchart,class,state,er,requirement,usecase,c4,agentflow,
 type options struct {
 	emd, baseEMD, baseRoot, kinds string
 	jobs                          int
-	write, list                   bool
+	write, list, nativeOnly       bool
 }
 type metric struct {
 	Schema    int   `json:"schema"`
@@ -247,6 +247,7 @@ func collectBaseInputs(o options) (baseInputs, error) {
 	}
 	baseOpts := o
 	baseOpts.emd = baseExec
+	baseOpts.nativeOnly = true
 	out.fixtures, err = collect(baseOpts, baseRoot, basePaths)
 	return out, err
 }
@@ -604,7 +605,7 @@ func collect(o options, root string, paths []string) ([]fixture, error) {
 	for range min(o.jobs, len(paths)) {
 		workers.Go(func() {
 			for index := range jobs {
-				fixtures[index], errs[index] = readFixture(root, o.emd, paths[index])
+				fixtures[index], errs[index] = readFixture(root, o.emd, paths[index], o.nativeOnly)
 			}
 		})
 	}
@@ -621,12 +622,15 @@ func collect(o options, root string, paths []string) ([]fixture, error) {
 	return fixtures, nil
 }
 
-func readFixture(root, emd, path string) (fixture, error) {
+func readFixture(root, emd, path string, nativeOnly bool) (fixture, error) {
 	f := fixture{Path: path}
 	targets := []*metric{&f.Ours, &f.Dagre, &f.ELK}
 	engines := []string{"", "dagre", "elk"}
+	if nativeOnly {
+		engines = engines[:1]
+	}
 	for index, engine := range engines {
-		args, err := metricArgs(path, engine)
+		args, err := metricArgs(root, path, engine)
 		if err != nil {
 			return f, err
 		}
@@ -639,12 +643,12 @@ func readFixture(root, emd, path string) (fixture, error) {
 	return f, nil
 }
 
-func metricArgs(path, engine string) ([]string, error) {
+func metricArgs(root, path, engine string) ([]string, error) {
 	if engine == "" {
 		return []string{"layout", "--metrics", path}, nil
 	}
 	dump := filepath.Join("corpus/.cache/quality", path+"."+engine+".json")
-	if _, err := os.Stat(dump); err != nil {
+	if _, err := os.Stat(filepath.Join(root, dump)); err != nil {
 		return nil, fmt.Errorf("baseline %s: %w", dump, err)
 	}
 	return []string{"layout", "--metrics", "--dump", dump}, nil

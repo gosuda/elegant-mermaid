@@ -316,20 +316,26 @@ func TestSharedExceptionCrossingExchangeSurfaced(t *testing.T) {
 	}
 }
 
-func writeQualityComparisonRoot(t *testing.T, content string) string {
+func writeQualityComparisonRoot(t *testing.T, content string, withDumps bool) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"corpus/.cache/quality/corpus", "tools/upstream-oracle"} {
+	dirs := []string{"corpus", "tools/upstream-oracle"}
+	if withDumps {
+		dirs = append(dirs, "corpus/.cache/quality/corpus")
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	files := map[string]string{
-		"corpus/verdicts.json":                          `{"corpus/a.mmd":{"accept":true,"kind":"flowchart"}}` + "\n",
-		"corpus/a.mmd":                                  content,
-		"tools/upstream-oracle/package.json":            `{"dependencies":{"@dagrejs/dagre":"3.1.3","elkjs":"0.12.1"}}` + "\n",
-		"corpus/.cache/quality/corpus/a.mmd.dagre.json": "{}\n",
-		"corpus/.cache/quality/corpus/a.mmd.elk.json":   "{}\n",
+		"corpus/verdicts.json":               `{"corpus/a.mmd":{"accept":true,"kind":"flowchart"}}` + "\n",
+		"corpus/a.mmd":                       content,
+		"tools/upstream-oracle/package.json": `{"dependencies":{"@dagrejs/dagre":"3.1.3","elkjs":"0.12.1"}}` + "\n",
+	}
+	if withDumps {
+		files["corpus/.cache/quality/corpus/a.mmd.dagre.json"] = "{}\n"
+		files["corpus/.cache/quality/corpus/a.mmd.elk.json"] = "{}\n"
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
@@ -341,10 +347,11 @@ func writeQualityComparisonRoot(t *testing.T, content string) string {
 
 func TestBaseComparisonReadsBaseCheckoutInputs(t *testing.T) {
 	metric := `{"schema":1,"hard_ok":true,"nodes":1,"mean_node_extent":1,"crossings":0,"bends":0,"against_flow_edges":0,"total_route_length":0,"canvas_area":0,"soft_cost":0}` + "\n"
-	candidate := writeQualityComparisonRoot(t, "flowchart LR\n  A --> B\n")
-	base := writeQualityComparisonRoot(t, "flowchart LR\n  A --> C\n")
+	candidate := writeQualityComparisonRoot(t, "flowchart LR\n  A --> B\n", true)
+	base := writeQualityComparisonRoot(t, "flowchart LR\n  A --> C\n", false)
 	emd := filepath.Join(t.TempDir(), "emd-fake")
-	if err := os.WriteFile(emd, []byte("#!/bin/sh\nprintf '%s\\n' '"+metric[:len(metric)-1]+"'\n"), 0o700); err != nil {
+	script := "#!/bin/sh\nlast=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\ntest -f \"$last\"\nprintf '%s\\n' '" + metric[:len(metric)-1] + "'\n"
+	if err := os.WriteFile(emd, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cwd, err := os.Getwd()
