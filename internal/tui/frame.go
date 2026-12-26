@@ -16,13 +16,18 @@ const (
 func pad(text string, width int) string {
 	clean := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
-			return '�'
+			return '\uFFFD'
 		}
 		return r
 	}, text)
 	runes := []rune(clean)
 	runes = runes[:min(len(runes), width)]
 	return string(runes) + strings.Repeat(" ", width-len(runes))
+}
+
+func sliceRunes(text string, skip int) string {
+	runes := []rune(text)
+	return string(runes[min(max(0, skip), len(runes)):])
 }
 
 func Frame(s State) string {
@@ -59,31 +64,41 @@ func viewport(s State) []string {
 	return rows
 }
 
-func wrapMessage(text string, width, height int) []string {
-	rows := make([]string, height)
-	row := 0
+func wrapLines(text string, width int) []string {
+	if width <= 0 {
+		return nil
+	}
+	var lines []string
+	current := ""
 	for word := range strings.FieldsSeq(text) {
-		if row >= height {
-			break
+		if current != "" && len([]rune(current))+1+len([]rune(word)) <= width {
+			current += " " + word
+			continue
 		}
-		if rows[row] != "" && len([]rune(rows[row]))+1+len([]rune(word)) > width {
-			row++
-		}
-		if row >= height {
-			break
-		}
-		if rows[row] != "" {
-			rows[row] += " "
+		if current != "" {
+			lines = append(lines, current)
+			current = ""
 		}
 		runes := []rune(word)
-		for len(runes) > width && row < height {
-			rows[row] += string(runes[:width])
+		for len(runes) > width {
+			lines = append(lines, string(runes[:width]))
 			runes = runes[width:]
-			row++
 		}
-		if row < height {
-			rows[row] += string(runes)
+		current = string(runes)
+	}
+	if current != "" {
+		lines = append(lines, current)
+	}
+	return lines
+}
+
+func wrapMessage(text string, width, height int) []string {
+	rows := make([]string, height)
+	for i, line := range wrapLines(text, width) {
+		if i >= height {
+			break
 		}
+		rows[i] = line
 	}
 	return rows
 }
@@ -91,30 +106,79 @@ func wrapMessage(text string, width, height int) []string {
 func panel(s State) []string {
 	title, content := panelContent(s)
 	rows := make([]string, s.Height-2)
-	rows[0] = "+- " + title + " " + strings.Repeat("-", s.Width-len(title)-5) + "+"
+	rows[0] = "+- " + title + " " + strings.Repeat("-", max(0, s.Width-len(title)-5)) + "+"
 	slots := len(rows) - 2
+	inner := max(0, s.Width-4)
+	body := panelBody(s, content, slots, inner)
 	for i := range slots {
 		text := ""
-		if i < len(content) {
-			text = content[i]
+		if i < len(body) {
+			text = body[i]
 		}
-		if i == slots-1 && len(content) > slots {
-			text = fmt.Sprintf("... %d more", len(content)-slots+1)
-		}
-		rows[i+1] = "| " + pad(text, s.Width-4) + " |"
+		rows[i+1] = "| " + pad(text, inner) + " |"
 	}
-	rows[len(rows)-1] = "+" + strings.Repeat("-", s.Width-2) + "+"
+	rows[len(rows)-1] = "+" + strings.Repeat("-", max(0, s.Width-2)) + "+"
 	return rows
+}
+
+func panelBody(s State, content []string, slots, inner int) []string {
+	if slots <= 0 || len(content) == 0 {
+		return nil
+	}
+	index, scroll := s.DiagIndex, s.DiagScroll
+	if s.Panel == "keys" {
+		index, scroll = s.KeysIndex, s.KeysScroll
+	}
+	sel := max(0, min(index, len(content)-1))
+	maxScroll := max(0, len([]rune(content[sel]))-inner)
+	scroll = max(0, min(scroll, maxScroll))
+	if slots == 1 {
+		return []string{sliceRunes(content[sel], scroll)}
+	}
+	var out []string
+	if len(content) <= slots {
+		for i, line := range content {
+			if i == sel {
+				line = sliceRunes(line, scroll)
+			}
+			out = append(out, line)
+		}
+	} else {
+		listSlots := slots - 1
+		start := max(0, min(sel-(listSlots-1), len(content)-listSlots))
+		for i := start; i < start+listSlots; i++ {
+			line := content[i]
+			if i == sel {
+				line = sliceRunes(line, scroll)
+			}
+			out = append(out, line)
+		}
+		out = append(out, fmt.Sprintf("... %d more", len(content)-listSlots))
+	}
+	if s.Panel == "diagnostics" && len([]rune(content[sel])) > inner && len(out)+2 <= slots {
+		out = append(out, "")
+		for _, detail := range wrapLines(content[sel], inner) {
+			if len(out) >= slots {
+				break
+			}
+			out = append(out, detail)
+		}
+	}
+	return out
+}
+
+func keysLines() []string {
+	return []string{
+		"arrows, hjkl    pan", "+ -             zoom (pixel modes)", "0               fit / origin",
+		"n, p            next, previous block", "t               cycle theme", "c               toggle charset",
+		"g               cycle graphics mode", "d               diagnostics panel", "r               reload INPUT",
+		"?               this key reference", "Esc             close panel", "q, Ctrl-C       quit",
+	}
 }
 
 func panelContent(s State) (string, []string) {
 	if s.Panel == "keys" {
-		return "Keys", []string{
-			"arrows, hjkl    pan", "+ -             zoom (pixel modes)", "0               fit / origin",
-			"n, p            next, previous block", "t               cycle theme", "c               toggle charset",
-			"g               cycle graphics mode", "d               diagnostics panel", "r               reload INPUT",
-			"?               this key reference", "Esc             close panel", "q, Ctrl-C       quit",
-		}
+		return "Keys", keysLines()
 	}
 	if len(s.Diagnostics) == 0 {
 		return "Diagnostics", []string{"No diagnostics"}
@@ -125,10 +189,10 @@ func panelContent(s State) (string, []string) {
 func status(s State) string {
 	parts := statusMessages(s)
 	kind := s.Kind
-	if s.Displayed == 0 || s.Empty {
+	if s.Displayed == 0 || s.Empty || s.MissingBlocks || kind == "" {
 		kind = "-"
 	}
-	if s.Blocks > 0 {
+	if s.Blocks > 0 && !s.MissingBlocks && !s.Empty && s.Displayed != 0 {
 		kind += fmt.Sprintf(" %d/%d", s.Block, s.Blocks)
 	}
 	zoom := "-"

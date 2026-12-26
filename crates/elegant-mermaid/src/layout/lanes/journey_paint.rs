@@ -4,7 +4,7 @@
 use crate::geom::{Point, Rect, floor_div};
 use crate::scene::{
     Align, EllipseItem, Group, GroupRole, Item, PathCommand, PathItem, PolylineItem, RoundRectItem,
-    Shape, ShapeStyle, SymbolName, SymbolRefItem, TextItem, TextRole, TextStyle, Width,
+    Run, Shape, ShapeStyle, TextItem, TextRole, TextStyle, Width,
 };
 
 use super::gitgraph::{Text, half};
@@ -97,15 +97,24 @@ impl Planner<'_> {
 
     fn face(&self, at: Point, score: i64) -> Vec<Item> {
         if self.is_cell() {
-            return SymbolName::new("ring")
-                .map(|symbol| {
-                    vec![Item::SymbolRef(SymbolRefItem {
-                        symbol,
-                        at,
-                        style: ShapeStyle::InkLine,
-                    })]
-                })
-                .unwrap_or_default();
+            return vec![Item::Text(TextItem {
+                rect: Rect {
+                    x: at.x,
+                    y: at.y,
+                    w: 1,
+                    h: 1,
+                },
+                role: TextRole::Label,
+                size: TEXT_SIZE,
+                align: Align::Middle,
+                style: TextStyle::Text,
+                series: 0,
+                lines: vec![vec![Run {
+                    text: score.to_string(),
+                    bold: false,
+                    italic: false,
+                }]],
+            })];
         }
         let r = self.c.face_radius;
         let third = narrow(floor_div(r, 3));
