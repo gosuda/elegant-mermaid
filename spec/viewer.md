@@ -14,9 +14,9 @@ This file fixes the terminal viewer: its keys, its states, its pixel geometry, i
 
   |Key|Effect|
   |---|---|
-  |arrows, `h` `j` `k` `l`|Pan one step: left, down, up, right. Cells: one column or one row. Pixel modes: `cell_w` px horizontally or `cell_h` px vertically, in scaled image pixels (Geometry). Offsets are clamped.|
+  |arrows, `h` `j` `k` `l`|When a panel is open, select the previous/next panel line (`up`/`k`, `down`/`j`) or scroll the selected line horizontally (`left`/`h`, `right`/`l`) without changing diagram pan offsets. Otherwise pan one step: left, down, up, right. Cells: one column or one row. Pixel modes: `cell_w` px horizontally or `cell_h` px vertically, in scaled image pixels (Geometry). Offsets are clamped.|
   |`+`, `-`|Pixel modes only. `z` is the zoom percent, limits 10 to 800. `+` sets `z = min(800, floor(z * 5 / 4))`. `-` sets `z = max(10, floor(z * 4 / 5))`. Either key leaves fit mode. Cells ignore both keys.|
-  |`0`|Pixel modes: enter fit mode and compute `z` (Geometry). Cells: set both offsets to 0.|
+  |`0`|When a panel is open: reset panel selection and scroll to 0 without changing diagram pan or zoom. Otherwise in pixel modes: enter fit mode and compute `z` (Geometry); in cells: set both offsets to 0.|
   |`n`, `p`|Next and previous block of a Markdown host. `n` after the last block goes to the first; `p` before the first goes to the last. The block index is 1-based in the status. Non-Markdown input: no effect. Emits `Edited`. A Markdown host with no Mermaid block shows `no Mermaid blocks found in PATH; add a fenced code block labelled mermaid` in place of the empty message.|
   |`t`|Cycle the nine built-in themes in this order: `elegant-light`, `elegant-dark`, `github-light`, `github-dark`, `catppuccin-latte`, `catppuccin-mocha`, `nord`, `solarized-light`, `solarized-dark`, then back to `elegant-light`. Each press moves to the next name after the current theme. An upstream theme set with `-t` is not in the cycle, so the next press moves to `elegant-light`. The order does not come from `spec/data/themes.json`. Emits `Edited`.|
   |`c`|Toggle `unicode` and `ascii`. Emits `Edited`.|
@@ -93,9 +93,10 @@ This file fixes the terminal viewer: its keys, its states, its pixel geometry, i
 - viewer-34: The viewport MUST use the first matching rule of this list: [just go-check]
 
   1. A panel is open: the panel rows.
-  2. `empty` is set: the message `Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes`, word-wrapped at `W`, where a word longer than `W` is split at `W`, in the first rows, and the other rows are blank.
-  3. `mode` is `cells` and `frame_rev` is not 0: viewport row `r` shows line `offset_y + r` of `text`, from scalar `offset_x` for `W` scalars, and missing lines are empty.
-  4. Otherwise: `V` blank rows, over which the terminal writer draws the pixel image.
+  2. `missing_blocks` is set: `no Mermaid blocks found in PATH; add a fenced code block labelled mermaid`, word-wrapped at `W`, with obsolete frames and block counters cleared and zero errors.
+  3. `empty` is set: the message `Empty diagram: add a Mermaid header such as flowchart TD; waiting for changes`, word-wrapped at `W`, where a word longer than `W` is split at `W`, in the first rows, and the other rows are blank.
+  4. `mode` is `cells` and `frame_rev` is not 0: viewport row `r` shows line `offset_y + r` of `text`, from scalar `offset_x` for `W` scalars, and missing lines are empty.
+  5. Otherwise: `V` blank rows, over which the terminal writer draws the pixel image.
 
 ### Status row
 
@@ -122,7 +123,7 @@ This file fixes the terminal viewer: its keys, its states, its pixel geometry, i
   - Rows `1` to `V - 2`: `| `, then the content padded to `W - 4`, then ` |`.
   - Row `V - 1`: `+`, then `-` repeated `W - 2` times, then `+`.
 
-- viewer-45: The content MUST be cut to `W - 4` and MUST have `V - 2` slots; when it has more lines than slots, the first `V - 3` lines MUST be shown and the last slot MUST be `... N more`, where `N` is the number of lines not shown; unused slots MUST be blank. [just go-check: TestViewScripts]
+- viewer-45: The content MUST be cut to `W - 4` and MUST have `V - 2` slots; when `V - 2 = 1`, the single slot MUST show the selected line scrolled horizontally by the panel scroll offset rather than `... N more`; when `V - 2 >= 2` and content has more lines than slots, a window of `V - 3` lines containing the selected line MUST be shown with `... N more` in the next slot, and when the diagnostics panel has at least two unused slots below an overflowing selected diagnostic it MUST append a blank row followed by wrapped detail lines of that diagnostic; unused slots MUST be blank. [just go-check: TestViewScripts]
 - viewer-46: The diagnostics content MUST hold one line per diagnostic of the displayed revision, in JSON order, formatted `{severity} {code} {line}:{column} {message}` with the severity in lower case, and `No diagnostics` when there is none. [just go-check: TestViewScripts]
 - viewer-47: The keys content MUST hold these lines in this order, one per line, verbatim: [just go-check: TestViewScripts]
 
