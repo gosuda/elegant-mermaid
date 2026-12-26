@@ -223,7 +223,6 @@ fn theme_hsl_float_oracle() {
             g: bytes[1],
             b: bytes[2],
         };
-        let [r, g, b] = [colour.r, colour.b].map(|_| 0.0).into_iter().collect::<Vec<_>>().try_into().unwrap_or([0.0, 0.0]);
         let [r, g, b] = [colour.r, colour.g, colour.b].map(|v| f64::from(v) / 255.0);
         let hi = r.max(g).max(b);
         let lo = r.min(g).min(b);
