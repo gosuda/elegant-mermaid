@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"slices"
+
 	"github.com/gosuda/elegant-mermaid/internal/geom"
 	"github.com/gosuda/elegant-mermaid/internal/measure"
 	chartmodel "github.com/gosuda/elegant-mermaid/internal/model/chart"
@@ -10,6 +12,48 @@ import (
 func (p *ganttPlan) fit(r rect) rect {
 	r.x = Clamp(r.x, 0, max(p.width-r.w, 0))
 	r.y = Clamp(r.y, 0, max(p.height-r.h, 0))
+	return r
+}
+
+func (p *ganttPlan) isVertLabel(l ganttLabel) bool {
+	return l.kind == ganttLabelTask && l.index >= 0 && l.index < len(p.g.Tasks) && p.g.Tasks[l.index].Vert
+}
+
+func (p *ganttPlan) packVertLabel(i int, r rect) rect {
+	r.x = Clamp(r.x, 0, max(p.width-r.w, 0))
+	var horiz []geom.Rect
+	for j := range i {
+		if !p.shown[j] || !p.isVertLabel(p.labels[j]) {
+			continue
+		}
+		b := p.labelRects[j]
+		bx, bw := int64(b.X), int64(b.W)
+		if r.x < bx+bw+p.c.labelGap && bx < r.x+r.w+p.c.labelGap {
+			horiz = append(horiz, b)
+		}
+	}
+	candidates := make([]int64, 0, len(horiz)+1)
+	candidates = append(candidates, r.y)
+	for _, b := range horiz {
+		candidates = append(candidates, int64(b.Y)+int64(b.H)+p.c.tickGap)
+	}
+	slices.Sort(candidates)
+	chosen := r.y
+	for _, y := range candidates {
+		clear := true
+		for _, b := range horiz {
+			by, bh := int64(b.Y), int64(b.H)
+			if !(y+r.h+p.c.tickGap <= by || by+bh+p.c.tickGap <= y) {
+				clear = false
+				break
+			}
+		}
+		if clear {
+			chosen = y
+			break
+		}
+	}
+	r.y = max(chosen, 0)
 	return r
 }
 
@@ -90,13 +134,21 @@ func (p *ganttPlan) placeLabels() error {
 		if !ok {
 			continue
 		}
-		r = p.fit(r)
+		vert := p.isVertLabel(l)
+		if vert {
+			r = p.packVertLabel(i, r)
+		} else {
+			r = p.fit(r)
+		}
 		if p.overlapsShown(i, r) {
 			continue
 		}
 		g, err := r.geom()
 		if err != nil {
 			return err
+		}
+		if vert {
+			p.height = max(p.height, r.y+r.h+p.c.tickGap)
 		}
 		p.labelRects[i], p.aligns[i], p.shown[i] = g, align, true
 		p.chips[i] = p.needsChip(l, align)
