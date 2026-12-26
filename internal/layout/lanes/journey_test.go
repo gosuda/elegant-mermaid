@@ -1,6 +1,7 @@
 package lanes
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -201,19 +202,19 @@ func TestJourneyFaceExpressionFollowsTheScoreMidpoint(t *testing.T) {
 	require.IsType(t, &scene.Polyline{}, neutral)
 }
 
-func TestJourneyCellFaceIsOneRingSymbol(t *testing.T) {
+func TestJourneyCellFaceRendersScoreDigit(t *testing.T) {
 	in := journeyFixture(scene.ProfileCell)
 	res := runJourney(t, in, scene.ProfileCell)
-	var symbols int
-	for _, g := range res.Groups {
-		for _, item := range g.Items {
-			if ref, ok := item.(*scene.SymbolRef); ok {
-				symbols++
-				require.Equal(t, "ring", ref.Symbol)
-			}
-		}
+	var digits []string
+	for i, task := range in.Tasks {
+		g := res.Groups[len(in.Sections)+1+i]
+		faceText, ok := g.Items[1].(*scene.Text)
+		require.True(t, ok)
+		require.Equal(t, geom.Rect{X: res.Faces[i].X, Y: res.Faces[i].Y, W: 1, H: 1}, faceText.Rect)
+		digits = append(digits, faceText.Lines[0][0].Text)
+		require.Equal(t, fmt.Sprint(task.Score), faceText.Lines[0][0].Text)
 	}
-	require.Equal(t, len(in.Tasks), symbols)
+	require.Len(t, digits, len(in.Tasks))
 }
 
 func TestJourneyOverridesReplaceProfileDefaults(t *testing.T) {
