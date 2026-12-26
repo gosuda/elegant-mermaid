@@ -644,3 +644,158 @@ fn view_script_reload() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn render_file_output_under_pty_matches_pipe_when_auto_colour() -> io::Result<()> {
+    let scratch = Scratch::new()?;
+    let source = scratch.write("demo.mmd", "flowchart LR\n  A[Alpha] --> B[Beta]\n")?;
+    let pty_out = scratch.0.join("pty.txt");
+    let pipe_out = scratch.0.join("pipe.txt");
+    let executable = fs::canonicalize(binary())?;
+
+    let status = Command::new("script")
+        .args([
+            "-q",
+            "-e",
+            "-f",
+            "-c",
+            "exec \"$EMD_BIN\" render -e text -o \"$OUT\" \"$FILE\"",
+            "/dev/null",
+        ])
+        .env("EMD_BIN", &executable)
+        .env("OUT", &pty_out)
+        .env("FILE", &source)
+        .env("TERM", "xterm-256color")
+        .env("COLORTERM", "truecolor")
+        .env_remove("NO_COLOR")
+        .env_remove("CLICOLOR_FORCE")
+        .env_remove("FORCE_COLOR")
+        .status()?;
+    assert!(status.success());
+
+    let status = Command::new(&executable)
+        .args(["render", "-e", "text", "-o"])
+        .arg(&pipe_out)
+        .arg(&source)
+        .env("TERM", "xterm-256color")
+        .env("COLORTERM", "truecolor")
+        .env_remove("NO_COLOR")
+        .env_remove("CLICOLOR_FORCE")
+        .env_remove("FORCE_COLOR")
+        .status()?;
+    assert!(status.success());
+
+    let pty_bytes = fs::read_to_string(&pty_out)?;
+    let pipe_bytes = fs::read_to_string(&pipe_out)?;
+    assert_eq!(pty_bytes, pipe_bytes);
+    assert!(!pty_bytes.contains("\x1b["));
+    Ok(())
+}
+
+#[test]
+fn markdown_host_positions_missing_blocks_eager_nav_and_20x5_diag_scroll() -> io::Result<()> {
+    let scratch = Scratch::new()?;
+    let executable = fs::canonicalize(binary())?;
+
+    let host = scratch.write(
+        "guide.md",
+        "# Guía de diseño — 日本語\r\n\r\n```mermaid\r\nflowchart LR\r\n  A[OK] --> B[Done]\r\n```\r\n\r\n> Nota previa:\r\n> ```mermaid\r\n> flowchart LR\r\n>   A[unclosed --> B\r\n> ```\r\n",
+    )?;
+    let check_out = Command::new(&executable)
+        .args(["check", "--color", "never"])
+        .arg(&host)
+        .output()?;
+    assert_eq!(check_out.status.code(), Some(1));
+    let check_text = String::from_utf8_lossy(&check_out.stdout);
+    assert!(check_text.contains(":11:6:"), "check output: {check_text}");
+
+    let host_script = scratch.write("host.script", "settle\nkey n\nsettle\nkey d\n")?;
+    let host_frame = replay(&executable, &host.to_string_lossy(), &host_script)?;
+    assert!(host_frame.contains("11:6 "), "view frame: {host_frame}");
+
+    let two = scratch.write(
+        "two.md",
+        "```mermaid\nflowchart LR\n  A[First] --> B\n```\n\n```mermaid\nflowchart LR\n  C[Second] --> D\n```\n",
+    )?;
+    let one = scratch.write(
+        "one.md",
+        "```mermaid\nflowchart LR\n  X[OnlyOne] --> Y\n```\n",
+    )?;
+    let nofence = scratch.write("nofence.md", "# Plain\n\nNo fences.\n")?;
+
+    let eager_script = scratch.write("eager.script", "key n\nsettle\n")?;
+    let eager_frame = replay(&executable, &two.to_string_lossy(), &eager_script)?;
+    assert!(
+        eager_frame.contains("Second") && eager_frame.contains("flowchart 2/2"),
+        "eager nav frame: {eager_frame}"
+    );
+
+    let del_script = scratch.write(
+        "del.script",
+        &format!("settle\nfile-change {}\nsettle\n", nofence.display()),
+    )?;
+    let del_frame = replay(&executable, &one.to_string_lossy(), &del_script)?;
+    assert!(
+        del_frame.contains("no Mermaid blocks found in")
+            && !del_frame.contains("OnlyOne")
+            && del_frame.contains("E 0 errors W 0 warnings"),
+        "deleted fence frame: {del_frame}"
+    );
+
+    let restore_script = scratch.write(
+        "restore.script",
+        &format!(
+            "settle\nfile-change {}\nsettle\nfile-change {}\nsettle\n",
+            nofence.display(),
+            one.display()
+        ),
+    )?;
+    let restored_frame = replay(&executable, &one.to_string_lossy(), &restore_script)?;
+    assert!(
+        restored_frame.contains("OnlyOne") && restored_frame.contains("flowchart 1/1"),
+        "restored frame: {restored_frame}"
+    );
+
+    // C10: 20x5 diagnostics navigation reaches second error tail and leaves diagram pan intact.
+    let wide = scratch.write(
+        "wide.mmd",
+        "flowchart LR\n  A[StartAlpha] --> B[Bravo] --> C[Charlie] --> D[Delta] --> E[Echo] --> F[FoxtrotEnd]\n",
+    )?;
+    let two_err = scratch.write(
+        "two-errors.mmd",
+        "flowchart LR\n  A[unclosed_first_label --> B\n  C[unclosed_second_label --> D\n",
+    )?;
+    let tail_script = scratch.write(
+        "tail.script",
+        &format!(
+            "settle\nkey l\nkey l\nkey l\nkey l\nkey l\nfile-change {}\nsettle\nresize 20 5\nkey d\nkey j\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\nkey l\n",
+            two_err.display()
+        ),
+    )?;
+    let tail_frame = replay(&executable, &wide.to_string_lossy(), &tail_script)?;
+    assert_eq!(tail_frame.lines().count(), 5);
+    assert!(
+        tail_frame.contains("do not match"),
+        "expected tail of second error at 20x5: {tail_frame}"
+    );
+
+    let base_script = scratch.write(
+        "base.script",
+        &format!(
+            "settle\nkey l\nkey l\nkey l\nkey l\nkey l\nfile-change {}\nsettle\nresize 20 5\nresize 80 24\n",
+            two_err.display()
+        ),
+    )?;
+    let nav_script = scratch.write(
+        "nav20.script",
+        &format!(
+            "settle\nkey l\nkey l\nkey l\nkey l\nkey l\nfile-change {}\nsettle\nresize 20 5\nkey d\nkey j\nkey l\nkey l\nkey 0\nresize 80 24\nkey esc\n",
+            two_err.display()
+        ),
+    )?;
+    assert_eq!(
+        replay(&executable, &wide.to_string_lossy(), &nav_script)?,
+        replay(&executable, &wide.to_string_lossy(), &base_script)?
+    );
+    Ok(())
+}
