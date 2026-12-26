@@ -50,7 +50,11 @@ fn dispatch_text(args: &[OsString]) -> (String, String, i32) {
         return (USAGE.into(), String::new(), 0);
     }
     if command == "--version" {
-        return ("emd 0.1.0\n".into(), String::new(), 0);
+        return (
+            format!("emd {}\n", env!("CARGO_PKG_VERSION")),
+            String::new(),
+            0,
+        );
     }
     if wants_help(args) && command != "kernel-eval" {
         return help(&command);
@@ -85,17 +89,19 @@ fn dispatch_text(args: &[OsString]) -> (String, String, i32) {
 fn environment() -> view::Environment {
     let term = std::env::var("TERM").unwrap_or_default();
     let colorterm = std::env::var("COLORTERM").unwrap_or_default();
+    let lookup = |name: &str| {
+        if name == "TERM" {
+            term.clone()
+        } else {
+            std::env::var(name).unwrap_or_default()
+        }
+    };
     view::Environment {
         colorfgbg: std::env::var("COLORFGBG").unwrap_or_default(),
         kitty_window_id: std::env::var("KITTY_WINDOW_ID").unwrap_or_default(),
         term_program: std::env::var("TERM_PROGRAM").unwrap_or_default(),
-        auto_colour: options::colour_enabled("auto", std::io::stdout().is_terminal(), |name| {
-            if name == "TERM" {
-                term.clone()
-            } else {
-                std::env::var(name).unwrap_or_default()
-            }
-        }),
+        auto_colour: options::colour_enabled("auto", std::io::stdout().is_terminal(), lookup),
+        file_auto_colour: options::colour_enabled("auto", false, lookup),
         depth: if ["truecolor", "24bit"].contains(&colorterm.as_str()) {
             elegant_mermaid::cells::ColorMode::Truecolor
         } else if term.ends_with("256color") {
