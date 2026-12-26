@@ -114,13 +114,13 @@ playground-e2e: playground-build
 pages-preflight:
     go run ./tools/releasesmoke -check-pages-dir playground/build
 
-# Smoke-test the built Pages artifact after its WASM preflight
+# Smoke-test the built Pages artifact directory directly under BASE_PATH after its WASM preflight
 pages-smoke: pages-preflight
     test -s playground/build/wasm/emd-go.wasm
     test -s playground/build/wasm/wasm_exec.js
     test -s playground/build/web/wasm/elegant_mermaid_wasm.js
     test -s playground/build/web/wasm/elegant_mermaid_wasm_bg.wasm
-    pnpm --dir playground exec playwright test tests/pages-artifact.spec.ts
+    node playground/scripts/pages-smoke.mjs
 
 # Verify single-version agreement, pnpm pins, WASM version metadata, and staged candidate CLI commands
 release-smoke VERSION='': build playground-wasm
@@ -265,18 +265,22 @@ _parity-one FILE:
     #!/usr/bin/env bash
     set -uo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     same() {
       cmp -s <(bin/emd-go "$@" 2>/dev/null; echo "exit=$?") <(bin/emd-rs "$@" 2>/dev/null; echo "exit=$?") && return 0
-      echo "parity: differs: emd $*"
+      echo "parity: differs: comparison=\"emd $*\" $meta"
       return 1
     }
     same check --output-format json "$f" || exit 1
     same check --output-format text --color never "$f" || exit 1
     same lint --no-config --output-format json "$f" || exit 1
     bin/emd-go check --output-format json "$f" >/dev/null 2>&1; status=$?
-    case "$status" in 0) ;; 1) exit 0 ;; *) echo "parity: check failed with exit $status: $f"; exit 1 ;; esac
+    case "$status" in 0) ;; 1) exit 0 ;; *) echo "parity: check failed with exit $status: $meta"; exit 1 ;; esac
     works() {
-      bin/emd-go "$@" >/dev/null 2>&1 || { echo "parity: go fails on an accepted file: emd $*"; return 1; }
+      bin/emd-go "$@" >/dev/null 2>&1 || { echo "parity: go fails on an accepted file: comparison=\"emd $*\" $meta"; return 1; }
       same "$@"
     }
     works layout --profile vector "$f" || exit 1
@@ -309,9 +313,13 @@ _accept-one FILE:
     #!/usr/bin/env bash
     set -euo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     for engine in bin/emd-go bin/emd-rs; do
       if report="$("$engine" check --output-format json "$f")"; then continue; fi
-      printf '%s\n%s\n' "acceptance: $engine check failed for $f" "$report" >&2
+      printf '%s\n%s\n' "acceptance: $engine check failed for $meta" "$report" >&2
       exit 1
     done
 
@@ -339,13 +347,15 @@ random-lean-parity JOBS='2' FAMILY='': build proofs
     fi
     total=0
     for family in "${families[@]}"; do
+      shard_start=$SECONDS
       manifest="corpus/.cache/random/${family}.txt"
       count="$(wc -l < "$manifest")"
       just _each _accept-one "FILES=$manifest" "JOBS=$jobs"
       just parity "FILES=$manifest" "JOBS=$jobs"
       just lean-parity "FILES=$manifest" "JOBS=$jobs"
+      elapsed=$((SECONDS - shard_start))
       total=$((total + count))
-      echo "random-lean-parity: shard ${family} passed (${count} distinct inputs)"
+      echo "random-lean-parity: shard ${family} passed (${count} distinct inputs in ${elapsed}s)"
     done
     echo "random-lean-parity: ${total} distinct inputs verified across ${#families[@]} shard(s)"
 
@@ -379,21 +389,25 @@ _lean-parity-one FILE:
     #!/usr/bin/env bash
     set -uo pipefail
     f={{ quote(FILE) }}
+    meta="$f"
+    if [[ "$f" =~ ^corpus/\.cache/random/([^/]+)/([0-9]{4})\.mmd$ ]]; then
+      meta="$f (family=${BASH_REMATCH[1]} case=${BASH_REMATCH[2]} seed=$((10#${BASH_REMATCH[2]} + 1)))"
+    fi
     geomcheck=proofs/.lake/build/bin/geomcheck
     bin/emd-go check --output-format json "$f" >/dev/null 2>&1; status=$?
-    case "$status" in 0) ;; 1) exit 0 ;; *) echo "lean-parity: check failed with exit $status: $f"; exit 1 ;; esac
+    case "$status" in 0) ;; 1) exit 0 ;; *) echo "lean-parity: check failed with exit $status: $meta"; exit 1 ;; esac
     for profile in vector cell; do
-      bin/emd-go layout --profile "$profile" "$f" >/dev/null 2>&1 || { echo "lean-parity: go layout fails: $profile $f"; exit 1; }
+      bin/emd-go layout --profile "$profile" "$f" >/dev/null 2>&1 || { echo "lean-parity: go layout fails: comparison=layout:$profile $meta"; exit 1; }
       cmp -s <(bin/emd-go layout --stage model --profile "$profile" "$f" 2>/dev/null | "$geomcheck" layout 2>/dev/null; echo "exit=$?") \
              <(bin/emd-go layout --profile "$profile" "$f" 2>/dev/null; echo "exit=$?") && continue
-      echo "lean-parity: layout differs: $profile $f"
+      echo "lean-parity: layout differs: comparison=layout:$profile $meta"
       exit 1
     done
     for charset in unicode ascii; do
-      bin/emd-go render -e text --charset "$charset" --color never "$f" >/dev/null 2>&1 || { echo "lean-parity: go render fails: $charset $f"; exit 1; }
+      bin/emd-go render -e text --charset "$charset" --color never "$f" >/dev/null 2>&1 || { echo "lean-parity: go render fails: comparison=text:$charset $meta"; exit 1; }
       cmp -s <(bin/emd-go layout --stage model --profile cell "$f" 2>/dev/null | "$geomcheck" text --charset "$charset" 2>/dev/null; echo "exit=$?") \
              <(bin/emd-go render -e text --charset "$charset" --color never "$f" 2>/dev/null; echo "exit=$?") && continue
-      echo "lean-parity: text differs: $charset $f"
+      echo "lean-parity: text differs: comparison=text:$charset $meta"
       exit 1
     done
 

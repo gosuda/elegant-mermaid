@@ -1,4 +1,4 @@
-import { ALL_THEMES, BUILTIN_THEMES, UPSTREAM_THEMES } from './themes.gen';
+import { ALL_THEMES, BUILTIN_THEMES, UPSTREAM_THEMES } from './themes.gen.ts';
 
 export { BUILTIN_THEMES, UPSTREAM_THEMES };
 
