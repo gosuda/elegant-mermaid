@@ -30,8 +30,7 @@ func setSourceBlocks(s *State, src []byte) {
 		s.Blocks = 0
 		return
 	}
-	repaired, _ := source.RepairUTF8(src)
-	s.Blocks = len(mermaid.MarkdownBlocks(repaired))
+	s.Blocks = len(mermaid.MarkdownBlocks(src))
 	if s.Blocks == 0 {
 		s.Block = 0
 		return
@@ -51,29 +50,11 @@ func Render(ctx context.Context, s State, src []byte) State {
 	s.Diagnostics = nil
 	s.Empty = false
 	s.MissingBlocks = false
-	var host *source.Index
-	var block *mermaid.Block
-	if markdown(s.Path) {
-		repaired, _ := source.RepairUTF8(src)
-		host = source.NewIndex(repaired)
-		blocks := mermaid.MarkdownBlocks(repaired)
-		s.Blocks = len(blocks)
-		if len(blocks) == 0 {
-			s.Block = 0
-			return missingBlocks(s)
-		}
-		if s.Block < 1 {
-			s.Block = 1
-		}
-		s.Block = min(s.Block, s.Blocks)
-		block = &blocks[s.Block-1]
-		src = block.Source
-	} else {
-		s.Block = 0
-		s.Blocks = 0
-		host = source.NewIndex(src)
+	host, block, renderSrc, missing := markdownSource(&s, src)
+	if missing {
+		return missingBlocks(s)
 	}
-	d := mermaid.Parse(src)
+	d := mermaid.Parse(renderSrc)
 	s.Kind = "unknown"
 	if k, ok := d.Kind(); ok {
 		s.Kind = k.String()
@@ -88,6 +69,27 @@ func Render(ctx context.Context, s State, src []byte) State {
 		return s
 	}
 	return renderFrame(ctx, s, d)
+}
+
+func markdownSource(s *State, src []byte) (*source.Index, *mermaid.Block, []byte, bool) {
+	if !markdown(s.Path) {
+		s.Block = 0
+		s.Blocks = 0
+		return source.NewIndex(src), nil, src, false
+	}
+	host := source.NewIndex(src)
+	blocks := mermaid.MarkdownBlocks(src)
+	s.Blocks = len(blocks)
+	if len(blocks) == 0 {
+		s.Block = 0
+		return nil, nil, nil, true
+	}
+	if s.Block < 1 {
+		s.Block = 1
+	}
+	s.Block = min(s.Block, s.Blocks)
+	block := &blocks[s.Block-1]
+	return host, block, block.Source, false
 }
 
 func missingBlocks(s State) State {

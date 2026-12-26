@@ -123,6 +123,13 @@ func TestBareExtensionFilenamesAndHiddenDirectoryExclusions(t *testing.T) {
 	}
 }
 
+func TestDirectoryScanAcceptsUppercaseSourceSuffixes(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "upper.MMD"), "flowchart LR\n  A --> B\n")
+	writeTestFile(t, filepath.Join(dir, "guide.MD"), "# Title\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")
+	requireCheckSummary(t, dir, 2)
+}
+
 func TestCheckPathsResolveParentSymlinksBeforeCleaning(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target")

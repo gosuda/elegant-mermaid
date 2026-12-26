@@ -77,7 +77,6 @@ func wrapLines(text string, width int) []string {
 		}
 		if current != "" {
 			lines = append(lines, current)
-			current = ""
 		}
 		runes := []rune(word)
 		for len(runes) > width {
@@ -125,44 +124,65 @@ func panelBody(s State, content []string, slots, inner int) []string {
 	if slots <= 0 || len(content) == 0 {
 		return nil
 	}
+	sel, scroll := panelSelection(s, content, inner)
+	if slots == 1 {
+		return []string{sliceRunes(content[sel], scroll)}
+	}
+	out := panelVisibleLines(content, slots, sel, scroll)
+	if s.Panel == "diagnostics" {
+		out = appendDiagnosticDetails(out, content[sel], slots, inner)
+	}
+	return out
+}
+
+func panelSelection(s State, content []string, inner int) (int, int) {
 	index, scroll := s.DiagIndex, s.DiagScroll
 	if s.Panel == "keys" {
 		index, scroll = s.KeysIndex, s.KeysScroll
 	}
 	sel := max(0, min(index, len(content)-1))
 	maxScroll := max(0, len([]rune(content[sel]))-inner)
-	scroll = max(0, min(scroll, maxScroll))
-	if slots == 1 {
-		return []string{sliceRunes(content[sel], scroll)}
-	}
-	var out []string
+	return sel, max(0, min(scroll, maxScroll))
+}
+
+func panelVisibleLines(content []string, slots, sel, scroll int) []string {
 	if len(content) <= slots {
-		for i, line := range content {
-			if i == sel {
-				line = sliceRunes(line, scroll)
-			}
-			out = append(out, line)
-		}
-	} else {
-		listSlots := slots - 1
-		start := max(0, min(sel-(listSlots-1), len(content)-listSlots))
-		for i := start; i < start+listSlots; i++ {
-			line := content[i]
-			if i == sel {
-				line = sliceRunes(line, scroll)
-			}
-			out = append(out, line)
-		}
-		out = append(out, fmt.Sprintf("... %d more", len(content)-listSlots))
+		return panelAllLines(content, sel, scroll)
 	}
-	if s.Panel == "diagnostics" && len([]rune(content[sel])) > inner && len(out)+2 <= slots {
-		out = append(out, "")
-		for _, detail := range wrapLines(content[sel], inner) {
-			if len(out) >= slots {
-				break
-			}
-			out = append(out, detail)
+	listSlots := slots - 1
+	start := max(0, min(sel-(listSlots-1), len(content)-listSlots))
+	out := make([]string, 0, slots)
+	for i := start; i < start+listSlots; i++ {
+		out = append(out, panelLine(content[i], i == sel, scroll))
+	}
+	return append(out, fmt.Sprintf("... %d more", len(content)-listSlots))
+}
+
+func panelAllLines(content []string, sel, scroll int) []string {
+	out := make([]string, 0, len(content))
+	for i, line := range content {
+		out = append(out, panelLine(line, i == sel, scroll))
+	}
+	return out
+}
+
+func panelLine(line string, selected bool, scroll int) string {
+	if selected {
+		return sliceRunes(line, scroll)
+	}
+	return line
+}
+
+func appendDiagnosticDetails(out []string, selected string, slots, inner int) []string {
+	if len([]rune(selected)) <= inner || len(out)+2 > slots {
+		return out
+	}
+	out = append(out, "")
+	for _, detail := range wrapLines(selected, inner) {
+		if len(out) >= slots {
+			break
 		}
+		out = append(out, detail)
 	}
 	return out
 }
@@ -188,31 +208,41 @@ func panelContent(s State) (string, []string) {
 
 func status(s State) string {
 	parts := statusMessages(s)
-	kind := s.Kind
-	if s.Displayed == 0 || s.Empty || s.MissingBlocks || kind == "" {
-		kind = "-"
-	}
-	if s.Blocks > 0 && !s.MissingBlocks && !s.Empty && s.Displayed != 0 {
-		kind += fmt.Sprintf(" %d/%d", s.Block, s.Blocks)
-	}
-	zoom := "-"
-	if s.Mode.Pixel() {
-		zoom = fmt.Sprintf("%d%%", s.Zoom)
-		if s.Fit {
-			zoom = "fit"
-		}
-	}
-	revision := "-"
-	if s.Displayed != 0 {
-		revision = fmt.Sprint(s.Displayed)
-	}
-	parts = append(parts, kind, s.Mode.String(), zoom, fmt.Sprintf("E %d errors W %d warnings", s.Errors, s.Warnings), "REV "+revision)
+	parts = append(parts, statusKind(s), s.Mode.String(), statusZoom(s), fmt.Sprintf("E %d errors W %d warnings", s.Errors, s.Warnings), "REV "+statusRevision(s))
 	tail := " | " + strings.Join(parts, " | ")
 	path := s.Path
 	if len([]rune(path+tail)) > s.Width {
 		path = shortPath(path, s.Width-len([]rune(tail))-3)
 	}
 	return path + tail
+}
+
+func statusKind(s State) string {
+	kind := s.Kind
+	if s.Displayed == 0 || s.Empty || s.MissingBlocks || kind == "" {
+		return "-"
+	}
+	if s.Blocks > 0 && !s.MissingBlocks && !s.Empty {
+		kind += fmt.Sprintf(" %d/%d", s.Block, s.Blocks)
+	}
+	return kind
+}
+
+func statusZoom(s State) string {
+	if !s.Mode.Pixel() {
+		return "-"
+	}
+	if s.Fit {
+		return "fit"
+	}
+	return fmt.Sprintf("%d%%", s.Zoom)
+}
+
+func statusRevision(s State) string {
+	if s.Displayed == 0 {
+		return "-"
+	}
+	return fmt.Sprint(s.Displayed)
 }
 
 func shortPath(path string, keep int) string {

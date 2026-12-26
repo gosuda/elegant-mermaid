@@ -190,6 +190,7 @@ func (t *Theme) applyVariables(vars [][2]string) {
 	t.applySchemeVariables(lookup)
 	t.applyTokenVariables(lookup)
 	t.applySeriesVariables(lookup)
+	t.correctPrimaryTextContrast(lookup)
 	t.recomputeChoices()
 }
 
@@ -236,6 +237,27 @@ func (t *Theme) applyTokenVariables(vars themeVariableMap) {
 		if c, ok := vars.colour(pair.key); ok {
 			t.colours[pair.token] = c
 		}
+	}
+}
+
+func (t *Theme) correctPrimaryTextContrast(vars themeVariableMap) {
+	if _, ok := vars.colour("primaryColor"); !ok {
+		return
+	}
+	_, primaryText := vars.colour("primaryTextColor")
+	_, nodeText := vars.colour("nodeTextColor")
+	if primaryText || nodeText {
+		return
+	}
+	fill := t.colours[Surface]
+	if Contrast(t.colours[Foreground], fill, 45) {
+		return
+	}
+	y := Luminance(fill) + 3277
+	if y*y >= 3277*(65536+3277) {
+		t.colours[Foreground] = Colour{}
+	} else {
+		t.colours[Foreground] = Colour{R: 255, G: 255, B: 255}
 	}
 }
 
