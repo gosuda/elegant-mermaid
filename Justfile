@@ -110,8 +110,12 @@ playground-e2e: playground-build
     pnpm --dir playground exec playwright test
     PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'
 
-# Verify built Pages WASM bundles exist before upload and smoke-test the built artifact
-pages-smoke:
+# Verify built Pages WASM bundles exist before upload
+pages-preflight:
+    go run ./tools/releasesmoke -check-pages-dir playground/build
+
+# Smoke-test the built Pages artifact after its WASM preflight
+pages-smoke: pages-preflight
     test -s playground/build/wasm/emd-go.wasm
     test -s playground/build/wasm/wasm_exec.js
     test -s playground/build/web/wasm/elegant_mermaid_wasm.js

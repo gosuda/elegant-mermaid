@@ -31,12 +31,23 @@ type Options struct {
 
 func main() {
 	var opts Options
+	var checkPagesDir string
 	flag.StringVar(&opts.RepoRoot, "root", ".", "repository root")
 	flag.StringVar(&opts.Version, "version", "", "expected release version (defaults to version.go)")
 	flag.StringVar(&opts.GoBinary, "go-bin", filepath.Join("bin", "emd-go"), "path to built Go CLI binary")
 	flag.StringVar(&opts.RustBinary, "rs-bin", filepath.Join("bin", "emd-rs"), "path to built Rust CLI binary")
 	flag.BoolVar(&opts.RequireWASM, "require-wasm", false, "fail if playground WASM bundles are absent")
+	flag.StringVar(&checkPagesDir, "check-pages-dir", "", "verify a built Pages artifact directory and exit")
 	flag.Parse()
+
+	if checkPagesDir != "" {
+		if err := CheckPagesArtifactWASM(checkPagesDir); err != nil {
+			fmt.Fprintf(os.Stderr, "pages-preflight: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("pages-preflight: verified WASM bundles in %s\n", checkPagesDir)
+		return
+	}
 
 	if err := RunReleaseSmoke(opts); err != nil {
 		fmt.Fprintf(os.Stderr, "release-smoke: %v\n", err)
@@ -226,12 +237,10 @@ func VerifyPnpmAlignment(repoRoot string) error {
 }
 
 func verifyWorkflowPnpmPins(repoRoot, want string) error {
-	wantMajor, _, _ := strings.Cut(want, ".")
 	workflows := []string{
 		filepath.Join(".github", "workflows", "pages.yml"),
 		filepath.Join(".github", "workflows", "verify.yml"),
 	}
-	var workflowCanonical string
 	for _, rel := range workflows {
 		raw, err := os.ReadFile(filepath.Join(repoRoot, rel))
 		if err != nil {
@@ -242,14 +251,8 @@ func verifyWorkflowPnpmPins(repoRoot, want string) error {
 			return fmt.Errorf("%s has no pnpm/action-setup version pin", rel)
 		}
 		for _, m := range matches {
-			gotMajor, _, _ := strings.Cut(m[1], ".")
-			if gotMajor != wantMajor {
-				return fmt.Errorf("%s pins pnpm/action-setup %q (major %q), want major %q", rel, m[1], gotMajor, wantMajor)
-			}
-			if workflowCanonical == "" {
-				workflowCanonical = m[1]
-			} else if m[1] != workflowCanonical {
-				return fmt.Errorf("%s pins pnpm/action-setup %q, want workflow pin %q", rel, m[1], workflowCanonical)
+			if m[1] != want {
+				return fmt.Errorf("%s pins pnpm/action-setup %q, want exact package-manager pin %q", rel, m[1], want)
 			}
 		}
 	}

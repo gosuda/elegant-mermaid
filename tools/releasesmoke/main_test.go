@@ -16,6 +16,40 @@ func TestSourceVersionsAndPnpmAlignmentMatchRepository(t *testing.T) {
 	require.NoError(t, VerifyPnpmAlignment(repoRoot))
 }
 
+func TestPnpmAlignmentRejectsSameMajorWorkflowDrift(t *testing.T) {
+	root := t.TempDir()
+	writePnpmAlignmentFixture(t, root, "12.18.0")
+
+	err := VerifyPnpmAlignment(root)
+	require.ErrorContains(t, err, `pins pnpm/action-setup "12.18.0"`)
+	require.ErrorContains(t, err, `want exact package-manager pin "12.23.0"`)
+
+	writePnpmAlignmentFixture(t, root, "12.23.0")
+	require.NoError(t, VerifyPnpmAlignment(root))
+}
+
+func writePnpmAlignmentFixture(t *testing.T, root, workflowVersion string) {
+	t.Helper()
+	for _, rel := range []string{
+		filepath.Join("playground", "package.json"),
+		filepath.Join("web", "package.json"),
+		filepath.Join("tools", "upstream-oracle", "package.json"),
+	} {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(`{"version":"0.1.0","packageManager":"pnpm@12.23.0"}`+"\n"), 0o644))
+	}
+	workflow := "uses: \"pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115\"\n  with:\n    version: \"" + workflowVersion + "\"\n"
+	for _, rel := range []string{
+		filepath.Join(".github", "workflows", "pages.yml"),
+		filepath.Join(".github", "workflows", "verify.yml"),
+	} {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(workflow), 0o644))
+	}
+}
+
 func TestStaleLauncherOrMissingFormatBlocksReleaseSmoke(t *testing.T) {
 	tmp := t.TempDir()
 	staleNoLint := writeFakeBinary(t, tmp, "stale-no-lint", strings.Join([]string{
