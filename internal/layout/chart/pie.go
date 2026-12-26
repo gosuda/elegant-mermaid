@@ -54,6 +54,7 @@ type piePlan struct {
 	chart        *chartmodel.Chart
 	pie          *chartmodel.Pie
 	fontFamily   string
+	cell         bool
 	c            pieConsts
 	donut        int64
 	textPosition int64
@@ -133,11 +134,25 @@ func pieSlices(values []int64, total int64) []pieSlice {
 	return out
 }
 
+func pieCellShareText(value, total int64) string {
+	percent := geom.FloorDiv(200*value+total, 2*total)
+	if value > 0 && percent == 0 {
+		return "<1%"
+	}
+	return piePercentText(percent)
+}
+
 func (p *piePlan) legendText(section int) string {
 	s := p.pie.Sections[section]
 	text := s.Label
 	if p.pie.ShowData {
 		text += " [" + FormatNumber(int64(s.Value)) + "]"
+	}
+	if p.cell {
+		if p.total > 0 {
+			text += " (" + pieCellShareText(int64(s.Value), p.total) + ")"
+		}
+		return text
 	}
 	if percent, ok := p.moved[section]; ok {
 		text += " (" + piePercentText(percent) + ")"
@@ -183,15 +198,17 @@ func (p *piePlan) labelSpecs() []pieLabel {
 	if p.chart.Title != "" {
 		out = append(out, pieLabel{id: "title", owner: plotID, text: p.chart.Title, kind: pieLabelTitle})
 	}
-	for i, s := range p.slices {
-		if s.percent == 0 {
-			continue
+	if !p.cell {
+		for i, s := range p.slices {
+			if s.percent == 0 {
+				continue
+			}
+			if _, ok := p.moved[s.section]; ok {
+				continue
+			}
+			id := pieSliceID(s.section)
+			out = append(out, pieLabel{id: id + ".pct", owner: id, text: piePercentText(s.percent), kind: pieLabelPercent, index: i})
 		}
-		if _, ok := p.moved[s.section]; ok {
-			continue
-		}
-		id := pieSliceID(s.section)
-		out = append(out, pieLabel{id: id + ".pct", owner: id, text: piePercentText(s.percent), kind: pieLabelPercent, index: i})
 	}
 	for i := range p.pie.Sections {
 		out = append(out, pieLabel{id: "legend." + strconv.Itoa(i), owner: plotID, text: p.legendText(i), kind: pieLabelLegend, index: i})
