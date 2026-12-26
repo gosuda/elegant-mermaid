@@ -221,11 +221,7 @@ fn assign_peer_ports(eligible: &[HubEdge], rank_is_x: bool) -> Vec<i64> {
     }
     let mut q_cross = vec![0i64; eligible.len()];
     for positions in by_peer.values_mut() {
-        positions.sort_by_key(|&pos| {
-            eligible
-                .get(pos)
-                .map_or(usize::MAX, |edge| edge.route_idx)
-        });
+        positions.sort_by_key(|&pos| eligible.get(pos).map_or(usize::MAX, |edge| edge.route_idx));
         let Some(&first_pos) = positions.first() else {
             continue;
         };

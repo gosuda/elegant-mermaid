@@ -34,9 +34,12 @@ pub(super) fn improve(input: &Input, base: Scene, mut budget: bool) -> (Scene, b
     }
     if before.hard_ok
         && before.crossings > 0
-        && let Some(hub_trial) = crate::layout::flowchart_hub::trial_reciprocal_hub_ports(input, &best)
+        && let Some(hub_trial) =
+            crate::layout::flowchart_hub::trial_reciprocal_hub_ports(input, &best)
         && metrics::measure(&hub_trial, 0).is_ok_and(|after| {
-            after.hard_ok && after.crossings < before.crossings && after.soft_cost <= before.soft_cost
+            after.hard_ok
+                && after.crossings < before.crossings
+                && after.soft_cost <= before.soft_cost
         })
     {
         best = hub_trial;

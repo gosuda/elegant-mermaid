@@ -3,10 +3,7 @@ use crate::layout::families;
 use crate::scene::{DumpOptions, Profile, Scene, metrics};
 use crate::syntax::preprocess::preprocess;
 
-fn layout_flowchart(
-    src: &str,
-    profile: Profile,
-) -> Result<(Scene, metrics::Metrics), RenderError> {
+fn layout_flowchart(src: &str, profile: Profile) -> Result<(Scene, metrics::Metrics), RenderError> {
     let pre = preprocess(src);
     let parsed = crate::syntax::flowchart::parse(src, &pre.removed);
     let (model, _) = crate::model::flowchart::resolve(src, &parsed.document);
@@ -93,9 +90,8 @@ fn routing_quality_l3_swimlane_boundaries() -> Result<(), RenderError> {
     let (_, m_pebr) = layout_swimlane(pebr)?;
     assert!(m_pebr.hard_ok && m_pebr.crossings == 0 && m_pebr.soft_cost <= 399);
 
-    let messy = include_str!(
-        "../../../../corpus/swimlane/mermaid/swimlanes~pr-check~14-messy-layout.mmd"
-    );
+    let messy =
+        include_str!("../../../../corpus/swimlane/mermaid/swimlanes~pr-check~14-messy-layout.mmd");
     let (_, m_messy) = layout_swimlane(messy)?;
     assert!(m_messy.hard_ok && m_messy.crossings == 0);
     Ok(())
