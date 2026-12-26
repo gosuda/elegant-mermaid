@@ -21,7 +21,7 @@ This file defines the chart family: its entry points, its model payloads, its sh
 - charts-11: The Sankey payload MUST hold `Nodes` (id, `Index`) and `Links` (source, target, value, `Index`). [just lean-parity]
 - charts-12: The Venn payload MUST hold `Sets` (name, size, `Index`) and `Overlaps` (`A` and `B` set indices, value; an absent pair is 0). [just lean-parity]
 - charts-13: The Cynefin payload MUST hold five domains (name, items) and `Transitions`. [just lean-parity]
-- charts-14: The Info payload MUST hold `Version`, the constant `Version` of package `mermaid` (`"0.1.0"`). [just lean-parity]
+- charts-14: The Info payload MUST hold `Version`, the constant `Version` of package `mermaid` (`"0.2.0"`). [just lean-parity]
 
 ## Numbers, units, and angles
 
@@ -184,7 +184,7 @@ This file defines the chart family: its entry points, its model payloads, its sh
 
 ## Info
 
-- charts-60: The info text MUST be `"v" + Version`, which is `v0.1.0`. [just lean-parity]
+- charts-60: The info text MUST be `"v" + Version`, which is `v0.2.0`. [just lean-parity]
     Upstream writes `v${version}` (read `infoRenderer.ts`).
 - charts-61: The info vector canvas MUST be `info.width` by `info.height` (400 by 100 px), with the text centred at `(info.text_x, info.text_y)`, which is (100 px, 40 px), with `text-anchor: middle` at `info.font_size` (32 px). In the cell profile the canvas MUST be one row of the text width, with the text starting at column 0. [just lean-parity]
 - charts-170: The info text MUST be set at `info.font_size / 64` px in the title role in both profiles, the vector constant being 2048 units (32 px) and the cell constant 1024 (16 px, the title role size). [just lean-parity]
