@@ -83,7 +83,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Options {
         Options {
-            theme: "elegant-light".to_owned(),
+            theme: String::new(),
             background: String::new(),
             ascii: false,
             cell: false,
@@ -145,7 +145,7 @@ fn member(scanner: &mut Scanner<'_>, op: Op, options: &mut Options) -> Result<()
 
 fn apply(key: Key, raw: &str, options: &mut Options) -> bool {
     match key {
-        Key::Theme => store(&mut options.theme, json::string(raw)),
+        Key::Theme => store(&mut options.theme, nullable(raw)),
         Key::Background => store(&mut options.background, nullable(raw)),
         Key::Charset => store(&mut options.ascii, either(raw, "unicode", "ascii")),
         Key::Profile => store(&mut options.cell, either(raw, "vector", "cell")),

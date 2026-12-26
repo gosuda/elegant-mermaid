@@ -4,7 +4,7 @@ export { BUILTIN_THEMES, UPSTREAM_THEMES };
 
 export const FROM_DOCUMENT_THEME = '';
 
-export const DEFAULT_SOURCE = 'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done}\n  B -->|no| A\n'.replace('C[Done}', 'C[Done]');
+export const DEFAULT_SOURCE = 'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done]\n  B -->|no| A\n';
 
 export const THEMES = ALL_THEMES;
 
