@@ -316,3 +316,46 @@ fn the_default_foreground_sequence_is_esc_39_m() {
         "\u{1b}[39m"
     );
 }
+
+#[test]
+fn quantized_ansi_modes_respect_post_mapping_contrast_across_all_themes()
+-> Result<(), crate::theme::ThemeError> {
+    for name in crate::theme::names() {
+        let theme = crate::theme::resolve(name)?;
+        let fg = theme.colour(Token::Foreground);
+        let bg = theme.colour(Token::Background);
+        for mode in [ColorMode::Ansi16, ColorMode::Ansi256] {
+            for token in Token::ALL {
+                if matches!(token, Token::Background | Token::Foreground) {
+                    continue;
+                }
+                let seq = super::sgr_against(theme.colour(token), fg, bg, token, mode);
+                if seq == "\u{1b}[39m" {
+                    continue;
+                }
+                let target = if token == Token::Muted { 45 } else { 30 };
+                let mapped = if mode == ColorMode::Ansi256 {
+                    let code: u8 = seq
+                        .strip_prefix("\u{1b}[38;5;")
+                        .and_then(|rest| rest.strip_suffix('m'))
+                        .and_then(|digits| digits.parse().ok())
+                        .unwrap_or(0);
+                    super::ansi256_rgb(code)
+                } else {
+                    let code: u8 = seq
+                        .strip_prefix("\u{1b}[")
+                        .and_then(|rest| rest.strip_suffix('m'))
+                        .and_then(|digits| digits.parse().ok())
+                        .unwrap_or(30);
+                    let idx = if code >= 90 { code - 90 + 8 } else { code - 30 };
+                    super::ansi16_rgb(idx)
+                };
+                assert!(
+                    crate::theme::contrast(mapped, bg, target),
+                    "{name} {mode:?} {token:?} emitted {seq:?} ({mapped:?}) failing contrast {target} against {bg:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
