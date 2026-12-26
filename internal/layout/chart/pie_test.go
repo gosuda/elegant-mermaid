@@ -411,14 +411,28 @@ func TestPieLayoutRejectsOverflowingValues(t *testing.T) {
 	require.ErrorIs(t, err, chart.ErrOverflow)
 }
 
-func TestPieIgnoresRequestedProfile(t *testing.T) {
-	d := layout.ParseDiagram([]byte(pieSource("pie", "1", "2")))
+func TestPieCellProfileEmitsVectorSceneWithAuthoritativeLegendShares(t *testing.T) {
+	d := layout.ParseDiagram([]byte("pie showData\ntitle Shares\n\"Alpha\" : 1000\n\"Tiny\" : 1\n\"Alpha\" : 500\n\"Zero\" : 0\n"))
 	vector, err := d.Input(scene.ProfileVector, scene.Options{})
 	require.NoError(t, err)
 	cell, err := d.Input(scene.ProfileCell, scene.Options{})
 	require.NoError(t, err)
-	require.Equal(t, vector, cell)
-	require.Equal(t, scene.ProfileVector, cell.Profile)
+	require.Equal(t, scene.ProfileVector, vector.Profile)
+	require.Equal(t, scene.ProfileCell, cell.Profile)
+
+	cellScene, _, err := layout.Layout(cell)
+	require.NoError(t, err)
+	require.Equal(t, scene.ProfileVector, cellScene.Options.Profile)
+	var got []string
+	for _, l := range cellScene.Labels {
+		got = append(got, l.ID+"="+l.Text)
+	}
+	require.Equal(t, []string{
+		"title=Shares",
+		"legend.0=Alpha [1000] (100%)",
+		"legend.1=Tiny [1] (<1%)",
+		"legend.2=Zero [0] (0%)",
+	}, got)
 }
 
 func TestPieSliceBoxesContainTheirArcsAndLabels(t *testing.T) {
