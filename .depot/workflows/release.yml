@@ -5,6 +5,8 @@ name: "release"
     paths:
       - "version.go"
       - "Cargo.toml"
+      - "install.sh"
+      - "install.ps1"
       - ".depot/workflows/release.yml"
   push:
     branches:
@@ -63,7 +65,6 @@ jobs:
             wasm32-unknown-unknown \
             x86_64-unknown-linux-gnu \
             x86_64-unknown-linux-musl \
-            x86_64-pc-windows-msvc \
             aarch64-pc-windows-msvc
       - name: "Install release build tools"
         if: "!cancelled() && steps.rust.outcome == 'success'"
@@ -82,7 +83,7 @@ jobs:
         uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         with:
           node-version: "26.13.1"
-      - name: "Verify release smoke and build Linux, Windows, Go, and Web archives"
+      - name: "Verify release smoke and build Linux, Windows ARM64, Go, and Web archives"
         if: "!cancelled() && steps.node.outcome == 'success'"
         id: "package"
         run: |
@@ -148,7 +149,6 @@ jobs:
             test -s "dist/${pkg_name}.zip"
           }
 
-          # 1. Native Rust Linux x86_64 (glibc + static musl)
           for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
             cargo build --release --locked --target "$target" -p emd-cli
             bin_path="target/${target}/release/emd"
@@ -161,21 +161,15 @@ jobs:
             package_tar_gz "emd-v${version}-${target}" "$bin_path" "emd"
           done
 
-          # 2. Cross-compiled Rust Windows (x86_64 + ARM64 MSVC via cargo-xwin)
-          export XWIN_ARCH="x86_64,aarch64"
-          for pair in "x86_64-pc-windows-msvc:x86-64" "aarch64-pc-windows-msvc:Aarch64"; do
-            target="${pair%%:*}"
-            expected_arch="${pair##*:}"
-            cargo xwin build --release --locked --target "$target" -p emd-cli
-            bin_path="target/${target}/release/emd.exe"
-            file_desc="$(file -b "$bin_path")"
-            echo "$target: $file_desc"
-            grep -q "PE32+ executable" <<<"$file_desc"
-            grep -qi "$expected_arch" <<<"$file_desc"
-            package_zip "emd-v${version}-${target}" "$bin_path" "emd.exe"
-          done
+          export XWIN_ARCH="aarch64"
+          cargo xwin build --release --locked --target aarch64-pc-windows-msvc -p emd-cli
+          win_arm_bin="target/aarch64-pc-windows-msvc/release/emd.exe"
+          win_arm_desc="$(file -b "$win_arm_bin")"
+          echo "aarch64-pc-windows-msvc: $win_arm_desc"
+          grep -q "PE32+ executable" <<<"$win_arm_desc"
+          grep -qi "Aarch64" <<<"$win_arm_desc"
+          package_zip "emd-v${version}-aarch64-pc-windows-msvc" "$win_arm_bin" "emd.exe"
 
-          # 3. Pure-Go CLI (emd-go, CGO_ENABLED=0) across 11 OS x Arch targets
           go_targets=(
             "linux:amd64"
             "linux:arm64"
@@ -210,7 +204,6 @@ jobs:
             fi
           done
 
-          # 4. Browser ESM + WebAssembly distribution bundle
           web_pkg="elegant-mermaid-web-v${version}"
           web_stage="$stage_root/$web_pkg"
           mkdir -p "$web_stage"
@@ -224,12 +217,173 @@ jobs:
           test -s "dist/${web_pkg}.tar.gz"
 
           ls -lh dist/
-          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "16"
-      - name: "Upload Linux, Windows, Go, and Web release archives"
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "15"
+      - name: "Upload Linux, Windows ARM64, Go, and Web release archives"
         if: "!cancelled() && steps.package.outcome == 'success'"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
           name: "release-linux-and-cross"
+          path: "dist/*"
+          if-no-files-found: "error"
+          retention-days: 7
+
+  build-windows:
+    if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
+    runs-on: "depot-windows-2025"
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install the Rust toolchain"
+        id: "rust"
+        shell: "pwsh"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install
+          rustup target add x86_64-pc-windows-msvc
+      - name: "Build, smoke-test, package Windows x86_64 MSVC archive, and test install.ps1"
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        id: "package"
+        shell: "pwsh"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          $versionMatch = Select-String -Path version.go -Pattern '^const Version = "([^"]+)"$'
+          if (-not $versionMatch) {
+            throw 'missing Version constant in version.go'
+          }
+          $version = $versionMatch.Matches[0].Groups[1].Value
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "invalid Version in version.go: $version"
+          }
+
+          cargo build --release --locked --target x86_64-pc-windows-msvc -p emd-cli
+          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed on x86_64-pc-windows-msvc' }
+
+          $binPath = 'target\x86_64-pc-windows-msvc\release\emd.exe'
+          if (-not (Test-Path -LiteralPath $binPath -PathType Leaf)) {
+            throw "missing built binary $binPath"
+          }
+
+          $verOut = (& $binPath --version) -join ''
+          if ($LASTEXITCODE -ne 0 -or $verOut.Trim() -ne "emd $version") {
+            throw "unexpected --version output: $verOut"
+          }
+          $svgOut = ("info`nshowInfo`n" | & $binPath render -e svg) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $svgOut -notmatch "v$([regex]::Escape($version))") {
+            throw 'Windows SVG info smoke test failed'
+          }
+          $textOut = ("flowchart LR`n  A[Release] --> B[Ready]`n" | & $binPath render -e text --color never) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $textOut -notmatch 'Release') {
+            throw 'Windows text render smoke test failed'
+          }
+
+          $stageRoot = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+          New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          try {
+            $pngPath = Join-Path $stageRoot 'smoke.png'
+            "flowchart LR`n  A[Release] --> B[Ready]`n" | & $binPath render -e png -o $pngPath
+            if ($LASTEXITCODE -ne 0) { throw 'Windows PNG render smoke test failed' }
+            $pngBytes = [IO.File]::ReadAllBytes($pngPath)
+            if ($pngBytes.Length -lt 8 -or $pngBytes[0] -ne 0x89 -or $pngBytes[1] -ne 0x50 -or $pngBytes[2] -ne 0x4E -or $pngBytes[3] -ne 0x47) {
+              throw 'invalid PNG signature on Windows smoke output'
+            }
+
+            $pkgName = "emd-v$version-x86_64-pc-windows-msvc"
+            $pkgDir = Join-Path $stageRoot $pkgName
+            New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+            Copy-Item -LiteralPath $binPath -Destination (Join-Path $pkgDir 'emd.exe') -Force
+            foreach ($doc in @('README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
+              Copy-Item -LiteralPath $doc -Destination (Join-Path $pkgDir $doc) -Force
+            }
+
+            $zipPath = Join-Path (Resolve-Path 'dist').Path "$pkgName.zip"
+            if (Test-Path -LiteralPath $zipPath) { Remove-Item -Force -LiteralPath $zipPath }
+            [IO.Compression.ZipFile]::CreateFromDirectory($stageRoot, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+            Remove-Item -Force -LiteralPath $zipPath
+
+            $zipStage = Join-Path $stageRoot 'zip-root'
+            $nestedPkg = Join-Path $zipStage $pkgName
+            New-Item -ItemType Directory -Force -Path $nestedPkg | Out-Null
+            Copy-Item -Path (Join-Path $pkgDir '*') -Destination $nestedPkg -Force
+            [IO.Compression.ZipFile]::CreateFromDirectory($zipStage, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+            if (-not (Test-Path -LiteralPath $zipPath) -or (Get-Item -LiteralPath $zipPath).Length -le 0) {
+              throw "empty Windows archive $zipPath"
+            }
+
+            $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+            $mirrorDir = Join-Path $stageRoot 'mirror'
+            $dlDir = Join-Path $mirrorDir "releases\download\v$version"
+            New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
+            Copy-Item -LiteralPath $zipPath -Destination (Join-Path $dlDir "$pkgName.zip") -Force
+            [IO.File]::WriteAllText((Join-Path $dlDir "$pkgName.zip.sha256"), "$zipHash  $pkgName.zip`n")
+
+            $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $port = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+            $listener.Stop()
+
+            $http = [Net.HttpListener]::new()
+            $http.Prefixes.Add("http://127.0.0.1:$port/")
+            $http.Start()
+            $serverJob = [PowerShell]::Create().AddScript({
+              param($Listener, $Root, $Ver)
+              while ($Listener.IsListening) {
+                try {
+                  $ctx = $Listener.GetContext()
+                } catch {
+                  break
+                }
+                $reqPath = $ctx.Request.Url.AbsolutePath
+                if ($reqPath -eq '/releases/latest') {
+                  $ctx.Response.StatusCode = 302
+                  $ctx.Response.RedirectLocation = "http://127.0.0.1:$($ctx.Request.Url.Port)/releases/tag/v$Ver"
+                  $ctx.Response.Close()
+                  continue
+                }
+                $localFile = Join-Path $Root ($reqPath.TrimStart('/') -replace '/', '\')
+                if (Test-Path -LiteralPath $localFile -PathType Leaf) {
+                  $bytes = [IO.File]::ReadAllBytes($localFile)
+                  $ctx.Response.StatusCode = 200
+                  $ctx.Response.ContentLength64 = $bytes.Length
+                  $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+                } else {
+                  $ctx.Response.StatusCode = 404
+                }
+                $ctx.Response.Close()
+              }
+            }).AddArgument($http).AddArgument($mirrorDir).AddArgument($version)
+            $asyncHandle = $serverJob.BeginInvoke()
+            try {
+              $testInstallDir = Join-Path $stageRoot 'installed-bin'
+              $env:EMD_BASE_URL = "http://127.0.0.1:$port"
+              $env:EMD_INSTALL_DIR = $testInstallDir
+              $env:EMD_NO_MODIFY_PATH = '1'
+              & .\install.ps1
+              $installedVer = (& (Join-Path $testInstallDir 'emd.exe') --version) -join ''
+              if ($LASTEXITCODE -ne 0 -or $installedVer.Trim() -ne "emd $version") {
+                throw "install.ps1 verification failed: $installedVer"
+              }
+            } finally {
+              Remove-Item Env:EMD_BASE_URL -ErrorAction SilentlyContinue
+              Remove-Item Env:EMD_INSTALL_DIR -ErrorAction SilentlyContinue
+              Remove-Item Env:EMD_NO_MODIFY_PATH -ErrorAction SilentlyContinue
+              $http.Stop()
+              $http.Close()
+              $serverJob.Dispose()
+            }
+          } finally {
+            Remove-Item -Recurse -Force -LiteralPath $stageRoot -ErrorAction SilentlyContinue
+          }
+      - name: "Upload Windows x86_64 MSVC release archive"
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
+        with:
+          name: "release-windows-x64"
           path: "dist/*"
           if-no-files-found: "error"
           retention-days: 7
@@ -397,35 +551,40 @@ jobs:
           if-no-files-found: "error"
           retention-days: 7
 
-  publish:
+  stage-release:
     needs:
       - "build-linux-and-cross"
+      - "build-windows"
       - "build-linux-arm64"
       - "build-macos"
     if: >-
       !cancelled() &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.build-linux-and-cross.result == 'success' &&
+      needs.build-windows.result == 'success' &&
       needs.build-linux-arm64.result == 'success' &&
       needs.build-macos.result == 'success'
     runs-on: "depot-ubuntu-24.04-8"
     timeout-minutes: 20
-    permissions:
-      contents: "write"
     steps:
       - name: "Checkout"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           persist-credentials: false
-      - name: "Download Linux, Windows, Go, and Web archives"
+      - name: "Download Linux, Windows ARM64, Go, and Web archives"
         id: "dl-cross"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "release-linux-and-cross"
           path: "dist"
-      - name: "Download Linux ARM64 archives"
+      - name: "Download Windows x86_64 MSVC archive"
         if: "!cancelled() && steps.dl-cross.outcome == 'success'"
+        id: "dl-win"
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+        with:
+          name: "release-windows-x64"
+          path: "dist"
+      - name: "Download Linux ARM64 archives"
+        if: "!cancelled() && steps.dl-win.outcome == 'success'"
         id: "dl-arm64"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
@@ -438,13 +597,9 @@ jobs:
         with:
           name: "release-macos"
           path: "dist"
-      - name: "Verify all 21 archives, generate SHA256SUMS, and publish GitHub Release"
+      - name: "Generate per-archive checksums, SHA256SUMS, CycloneDX 1.5 SBOMs, and verify install.sh"
         if: "!cancelled() && steps.dl-macos.outcome == 'success'"
-        env:
-          GH_TOKEN: "${{ github.token }}"
-          GH_REPO: "${{ github.repository }}"
-          GH_SHA: "${{ github.sha }}"
-          GH_API_URL: "${{ github.api_url }}"
+        id: "metadata"
         run: |
           version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -488,9 +643,217 @@ jobs:
             cd dist
             LC_ALL=C sha256sum -- *.tar.gz *.zip | LC_ALL=C sort -k2 > SHA256SUMS
             sha256sum --check --strict SHA256SUMS
+            for archive in *.tar.gz *.zip; do
+              sha256sum -- "$archive" > "${archive}.sha256"
+              sha256sum --check --strict "${archive}.sha256"
+            done
           )
           test "$(wc -l < dist/SHA256SUMS | tr -d ' ')" = "21"
 
+          export RELEASE_VERSION="$version"
+          python3 - <<'PY'
+          import hashlib
+          import http.server
+          import json
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import tempfile
+          import threading
+          import tomllib
+          import uuid
+
+          version = os.environ["RELEASE_VERSION"]
+          dist_dir = pathlib.Path("dist")
+
+          cargo_lock = tomllib.loads(pathlib.Path("Cargo.lock").read_text(encoding="utf-8"))
+          rust_components = []
+          for pkg in cargo_lock.get("package", []):
+              name = pkg.get("name", "")
+              ver = pkg.get("version", "")
+              if not name or not ver:
+                  continue
+              comp = {
+                  "type": "library",
+                  "name": name,
+                  "version": ver,
+                  "purl": f"pkg:cargo/{name}@{ver}",
+              }
+              checksum = pkg.get("checksum")
+              if checksum:
+                  comp["hashes"] = [{"alg": "SHA-256", "content": checksum}]
+              rust_components.append(comp)
+
+          go_components = []
+          in_require = False
+          for raw_line in pathlib.Path("go.mod").read_text(encoding="utf-8").splitlines():
+              line = raw_line.split("//", 1)[0].strip()
+              if line == "require (":
+                  in_require = True
+                  continue
+              if in_require and line == ")":
+                  in_require = False
+                  continue
+              m = re.match(r"^(?:require\s+)?(\S+)\s+(v\S+)$", line)
+              if m and (in_require or raw_line.lstrip().startswith("require ")):
+                  mod_name, mod_ver = m.group(1), m.group(2)
+                  go_components.append({
+                      "type": "library",
+                      "name": mod_name,
+                      "version": mod_ver,
+                      "purl": f"pkg:golang/{mod_name}@{mod_ver}",
+                  })
+
+          bundled_assets = [
+              {
+                  "type": "data",
+                  "name": "inter-fonts",
+                  "version": version,
+                  "licenses": [{"license": {"id": "OFL-1.1"}}],
+              },
+              {
+                  "type": "data",
+                  "name": "noto-fallback-fonts",
+                  "version": version,
+                  "licenses": [{"license": {"id": "OFL-1.1"}}],
+              },
+              {
+                  "type": "data",
+                  "name": "unicode-character-database",
+                  "version": "16.0.0",
+                  "licenses": [{"license": {"id": "Unicode-3.0"}}],
+              },
+          ]
+
+          archives = sorted(
+              p for p in dist_dir.iterdir()
+              if p.is_file() and (p.name.endswith(".tar.gz") or p.name.endswith(".zip"))
+          )
+          assert len(archives) == 21, f"expected 21 archives, got {len(archives)}"
+
+          for archive_path in archives:
+              stem = archive_path.name
+              if stem.endswith(".tar.gz"):
+                  stem = stem[:-7]
+              elif stem.endswith(".zip"):
+                  stem = stem[:-4]
+              digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+              is_go = archive_path.name.startswith("emd-go-")
+              deps = go_components if is_go else rust_components
+              sbom = {
+                  "bomFormat": "CycloneDX",
+                  "specVersion": "1.5",
+                  "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, f'https://github.com/gosuda/elegant-mermaid/releases/download/v{version}/{archive_path.name}')}",
+                  "version": 1,
+                  "metadata": {
+                      "component": {
+                          "type": "application",
+                          "name": stem,
+                          "version": version,
+                          "licenses": [{"license": {"id": "Apache-2.0"}}],
+                          "hashes": [{"alg": "SHA-256", "content": digest}],
+                      }
+                  },
+                  "components": deps + bundled_assets,
+              }
+              sbom_path = dist_dir / f"{stem}.cdx.json"
+              sbom_path.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
+
+          all_files = sorted(p.name for p in dist_dir.iterdir() if p.is_file())
+          assert len(all_files) == 64, f"expected 64 staged files, got {len(all_files)}"
+
+          # End-to-end smoke test install.sh against the staged release directory (both musl and gnu)
+          class MirrorHandler(http.server.BaseHTTPRequestHandler):
+              def log_message(self, fmt, *args):
+                  return
+              def do_GET(self):
+                  if self.path == "/releases/latest":
+                      self.send_response(302)
+                      self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/releases/tag/v{version}")
+                      self.end_headers()
+                      return
+                  prefix = f"/releases/download/v{version}/"
+                  if self.path.startswith(prefix):
+                      fname = self.path[len(prefix):]
+                      fpath = dist_dir / fname
+                      if fpath.is_file():
+                          payload = fpath.read_bytes()
+                          self.send_response(200)
+                          self.send_header("Content-Length", str(len(payload)))
+                          self.end_headers()
+                          self.wfile.write(payload)
+                          return
+                  self.send_response(404)
+                  self.end_headers()
+
+          httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MirrorHandler)
+          port = httpd.server_port
+          thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+          thread.start()
+          try:
+              for libc in ("musl", "gnu"):
+                  with tempfile.TemporaryDirectory() as tmp_bin:
+                      env = os.environ.copy()
+                      env["EMD_BASE_URL"] = f"http://127.0.0.1:{port}"
+                      env["EMD_INSTALL_DIR"] = tmp_bin
+                      env["EMD_LIBC"] = libc
+                      subprocess.run(["bash", "install.sh"], env=env, check=True)
+                      ver = subprocess.check_output([os.path.join(tmp_bin, "emd"), "--version"], text=True).strip()
+                      assert ver == f"emd {version}", f"unexpected version '{ver}' for libc={libc}"
+          finally:
+              httpd.shutdown()
+          print(f"verified 64 staged release assets and install.sh (musl + gnu) for v{version}")
+          PY
+      - name: "Upload verified release asset bundle"
+        if: "!cancelled() && steps.metadata.outcome == 'success'"
+        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
+        with:
+          name: "staged-release-assets"
+          path: "dist/*"
+          if-no-files-found: "error"
+          retention-days: 7
+
+  publish:
+    needs:
+      - "stage-release"
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.stage-release.result == 'success'
+    runs-on: "depot-ubuntu-24.04-8"
+    timeout-minutes: 20
+    permissions:
+      contents: "write"
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Download verified release asset bundle"
+        id: "dl"
+        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+        with:
+          name: "staged-release-assets"
+          path: "dist"
+      - name: "Publish GitHub Release"
+        if: "!cancelled() && steps.dl.outcome == 'success'"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          GH_REPO: "${{ github.repository }}"
+          GH_SHA: "${{ github.sha }}"
+          GH_API_URL: "${{ github.api_url }}"
+        run: |
+          version="$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' version.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "invalid or missing Version in version.go: '$version'" >&2
+            exit 1
+          fi
+          (
+            cd dist
+            sha256sum --check --strict SHA256SUMS
+          )
           export RELEASE_VERSION="$version"
           python3 - <<'PY'
           import json
@@ -514,7 +877,7 @@ jobs:
               [p for p in dist_dir.iterdir() if p.is_file() and p.name != "SHA256SUMS"],
               key=lambda p: p.name,
           ) + [dist_dir / "SHA256SUMS"]
-          assert len(assets) == 22, f"expected 22 release assets, found {len(assets)}"
+          assert len(assets) == 64, f"expected 64 release assets, found {len(assets)}"
 
           def api_request(method: str, url: str, payload=None, content_type="application/json"):
               data = None
@@ -545,7 +908,6 @@ jobs:
                   time.sleep(2 * (attempt + 1))
               raise RuntimeError(f"request failed after retries: {last_err}")
 
-          # Verify tag->commit integrity before creating/updating any release or deleting existing assets.
           encoded_tag = urllib.parse.quote(tag, safe="")
           ref_status, ref_resp = api_request(
               "GET", f"{api_url}/repos/{repo}/git/ref/tags/{encoded_tag}"
@@ -574,7 +936,17 @@ jobs:
               generated_notes = notes_resp["body"].strip()
 
           matrix_lines = [
-              f"Prebuilt `{tag}` binaries and WebAssembly bundles across all supported platforms and architectures.",
+              f"Prebuilt `{tag}` binaries, WebAssembly bundles, per-archive `.sha256` checksums, and CycloneDX 1.5 `.cdx.json` SBOMs across all supported platforms and architectures.",
+              "",
+              "### Quick Install",
+              "",
+              "```sh",
+              "curl -fsSL https://raw.githubusercontent.com/gosuda/elegant-mermaid/main/install.sh | bash",
+              "```",
+              "",
+              "```powershell",
+              "irm https://raw.githubusercontent.com/gosuda/elegant-mermaid/main/install.ps1 | iex",
+              "```",
               "",
               "### Native Rust CLI (`emd`)",
               "",
@@ -599,10 +971,11 @@ jobs:
               f"| Windows | `amd64`, `arm64`, `386` | `emd-go-{tag}-windows-{{amd64,arm64,386}}.zip` |",
               f"| FreeBSD | `amd64`, `arm64` | `emd-go-{tag}-freebsd-{{amd64,arm64}}.tar.gz` |",
               "",
-              "### Browser ESM & WebAssembly Bundle",
+              "### Browser ESM, WebAssembly, Checksums & SBOMs",
               "",
               f"- `elegant-mermaid-web-{tag}.tar.gz` (`auto.js`, `index.js`, `wasm/elegant_mermaid_wasm_bg.wasm`, Inter fonts, and notices)",
-              "- `SHA256SUMS` (`sha256sum --check SHA256SUMS`)",
+              "- `SHA256SUMS` + `<archive>.sha256` (`sha256sum --check SHA256SUMS`)",
+              "- `<archive>.cdx.json` (CycloneDX 1.5 JSON SBOMs)",
           ]
           if generated_notes:
               matrix_lines.extend(["", generated_notes])
@@ -619,7 +992,6 @@ jobs:
               if status == 200:
                   rel = tag_rel
           if rel is None:
-              # Create as draft first so subscribers only see a complete release once all 22 assets are uploaded.
               _, rel = api_request(
                   "POST",
                   f"{api_url}/repos/{repo}/releases",
@@ -651,6 +1023,8 @@ jobs:
                   ctype = "application/gzip"
               elif name.endswith(".zip"):
                   ctype = "application/zip"
+              elif name.endswith(".cdx.json"):
+                  ctype = "application/vnd.cyclonedx+json"
               else:
                   ctype = "text/plain; charset=utf-8"
               upload_url = f"{upload_base}?name={urllib.parse.quote(name)}"
@@ -681,6 +1055,6 @@ jobs:
           uploaded_names = sorted(
               item["name"] for item in final_assets if item.get("state") == "uploaded" and item.get("size", 0) > 0
           )
-          assert len(uploaded_names) == 22, f"expected 22 uploaded assets, got {len(uploaded_names)}: {uploaded_names}"
+          assert len(uploaded_names) == 64, f"expected 64 uploaded assets, got {len(uploaded_names)}"
           print(f"published {final_rel['html_url']} with {len(uploaded_names)} verified assets")
           PY
