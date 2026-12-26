@@ -259,6 +259,10 @@ def shapeScene (m : Model) (s : Scene) : Except LayoutError Scene := do
       | _, _ => pure g
   pure { s with items := items }
 
+theorem outlineProject_layoutDump (m : Model) (s : Scene) :
+    ({ s with items := OutlinePorts.project m s s.items }).layoutDump = s.layoutDump :=
+  rfl
+
 theorem shapeScene_layoutDump {m : Model} {s s' : Scene} (h : shapeScene m s = .ok s') :
     s'.layoutDump = s.layoutDump := by
   unfold shapeScene at h
@@ -287,7 +291,8 @@ theorem decorate_layoutDump {m : Model} {s s' : Scene} (h : decorate m s = .ok s
     simp only [hs, Except.ok.injEq] at h
     subst h
     exact (placeIcons_layoutDump _ _).trans
-      ((Scene.projectCellAttachments_layoutDump _ _).trans (shapeScene_layoutDump hs))
+      ((Scene.projectCellAttachments_layoutDump _ _).trans
+      ((outlineProject_layoutDump m shaped).trans (shapeScene_layoutDump hs)))
 
 def family (m : Model) : Except LayoutFailure Layered.FamilyResult :=
   match sizes m with
