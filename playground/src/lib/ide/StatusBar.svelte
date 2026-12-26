@@ -72,6 +72,7 @@ const information = $derived(items.filter((item) => item.diagnostic.severity ===
     color: var(--emd-success);
   }
 
+  .engine-status[data-state='idle'] strong,
   .engine-status[data-state='loading'] strong,
   .counts span:last-child,
   .keyboard {
