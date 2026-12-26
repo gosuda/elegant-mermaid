@@ -23,7 +23,7 @@ This file fixes the `emd` command line: the subcommands, invocation, help, defau
 
 - cli-02: `emd` without a subcommand MUST print help to stderr and exit 2. [just go-check]
 - cli-03: `-h` and `--help` MUST print help to stdout and exit 0. [just go-check]
-- cli-04: `--version` MUST print `emd VERSION`, for example `emd 0.1.0`, to stdout and exit 0. [just parity]
+- cli-04: `--version` MUST print `emd VERSION`, for example `emd 0.2.0`, to stdout and exit 0. [just parity]
 - cli-05: Flags MAY come before or after positionals, and `--` MUST end flags. [just go-check]
 - cli-06: `render` MUST accept `-i INPUT`, listed in `emd render --help`; a positional `INPUT` and `-i INPUT` MUST be mutually exclusive, with the message `pass input either as INPUT or with -i, not both` and exit 2. [just go-check]
 - cli-07: `render` and `layout` without `INPUT`, or with `-`, MUST read stdin; when stdin is a terminal they MUST print `missing INPUT; pass a path or pipe Mermaid source` to stderr and exit 2. [just go-check]
