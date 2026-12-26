@@ -175,7 +175,10 @@ func wasmFix(source string, o wasmOptions) wasmResponse {
 }
 
 func wasmRenderSVG(source string, o wasmOptions) wasmResponse {
-	args := []string{"render", "-e", "svg", "-t", o.theme}
+	args := []string{"render", "-e", "svg"}
+	if o.theme != "" {
+		args = append(args, "-t", o.theme)
+	}
 	if o.background != "" {
 		args = append(args, "-b", o.background)
 	}
@@ -183,7 +186,10 @@ func wasmRenderSVG(source string, o wasmOptions) wasmResponse {
 }
 
 func wasmRenderText(source string, o wasmOptions) wasmResponse {
-	args := []string{"render", "-e", "text", "--charset", o.charset, "--color", "never", "-t", o.theme}
+	args := []string{"render", "-e", "text", "--charset", o.charset, "--color", "never"}
+	if o.theme != "" {
+		args = append(args, "-t", o.theme)
+	}
 	return wasmRender(wasmWidthArgs(args, o), source)
 }
 
@@ -210,7 +216,7 @@ func wasmRender(args []string, source string) wasmResponse {
 }
 
 func parseWasmOptions(text, op string) (wasmOptions, string) {
-	o := wasmOptions{theme: "elegant-light", charset: "unicode", profile: "vector", stage: "layout", max: "safe", width: -1}
+	o := wasmOptions{charset: "unicode", profile: "vector", stage: "layout", max: "safe", width: -1}
 	if strings.TrimSpace(text) == "" {
 		return o, ""
 	}

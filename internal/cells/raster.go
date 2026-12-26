@@ -26,7 +26,7 @@ func RenderBraille(s scene.Scene, opts Options) (Result, error) {
 	if s.Options.Profile != scene.ProfileVector {
 		return Result{}, &ProfileError{Want: scene.ProfileVector, Got: s.Options.Profile}
 	}
-	t, err := theme.Resolve(opts.Theme)
+	t, err := theme.ResolveConfigured(opts.Theme, s.Theme, s.ThemeVariables, opts.DefaultTheme)
 	if err != nil {
 		return Result{}, err
 	}

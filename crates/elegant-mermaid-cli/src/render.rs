@@ -201,7 +201,7 @@ fn encoded_output(
     environment: &crate::view::Environment,
 ) -> Result<Vec<u8>, CliError> {
     match options.format.as_str() {
-        "svg" => svg_output(scene, options, document, config).map(String::into_bytes),
+        "svg" => svg_output(scene, options, document, config, environment).map(String::into_bytes),
         "png" => png_output(scene, options).map_err(CliError::from),
         _ => text_output(scene, options, environment).map(String::into_bytes),
     }
@@ -211,6 +211,7 @@ fn svg_output(
     o: &options::Options,
     document: &elegant_mermaid::Document<'_>,
     config: &elegant_mermaid::config::EffectiveConfig,
+    environment: &crate::view::Environment,
 ) -> Result<String, CliError> {
     let model = document.resolved().ok_or(CliError::UnsupportedKind)?;
     let (title, description, kind) = model.accessibility();
@@ -218,7 +219,7 @@ fn svg_output(
     let paths = o.svg_text == "paths";
     let outlines = paths.then(raster::inter_outlines);
     let mut output = String::new();
-    svg::write(
+    svg::write_with_default(
         &mut output,
         scene,
         &svg::Options {
@@ -238,6 +239,7 @@ fn svg_output(
             font_family: config.font_family(),
             ..svg::Options::default()
         },
+        options::default_render_theme(o, environment),
     )?;
     Ok(output)
 }
@@ -259,13 +261,14 @@ fn text_output(
     } else {
         cells::Charset::Unicode
     };
-    cells::render(
+    cells::render::render_with_default(
         scene,
         &cells::render::Options {
             charset,
             color: options::depth(&o.color, environment),
             theme: o.theme.clone(),
         },
+        options::default_render_theme(o, environment),
     )
     .map(|r| r.text)
     .map_err(CliError::from)
