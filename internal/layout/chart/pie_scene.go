@@ -167,8 +167,10 @@ func measurePie(text string, role measure.Role, size int32, fontFamily string) (
 }
 
 func (p *piePlan) arrange() (*pieScene, error) {
-	if err := p.markCollisions(); err != nil {
-		return nil, err
+	if !p.cell {
+		if err := p.markCollisions(); err != nil {
+			return nil, err
+		}
 	}
 	s := &pieScene{p: p, g: p.geometry(), specs: p.labelSpecs()}
 	s.texts = make([]textBox, len(s.specs))
@@ -425,6 +427,7 @@ func layoutPie(m *chartmodel.Chart, o scene.Options) (scene.Scene, []diag.Diagno
 		return scene.Scene{}, nil, err
 	}
 	p.fontFamily = o.FontFamily
+	p.cell = o.Profile == scene.ProfileCell
 	s, err := p.arrange()
 	if err != nil {
 		return scene.Scene{}, nil, err
@@ -442,6 +445,7 @@ func layoutPie(m *chartmodel.Chart, o scene.Options) (scene.Scene, []diag.Diagno
 		return scene.Scene{}, nil, err
 	}
 	dump := scene.Dump{Stage: scene.StageLayout, Kind: string(m.Kind), Options: o, Canvas: s.canvas, Boxes: boxes, Labels: labels}
+	dump.Options.Profile = scene.ProfileVector
 	dump.Options.Direction = scene.DirectionTB
 	return scene.Scene{Dump: dump, Groups: groups}, nil, nil
 }

@@ -4,7 +4,9 @@ use crate::r#gen::styles::STYLES;
 use crate::r#gen::themes::THEMES;
 pub use crate::theme::{Colour as Rgb, Token};
 
-const DEFAULT_FG: &str = "\u{1b}[39m";
+pub(crate) const DEFAULT_FG: &str = "\u{1b}[39m";
+const MAX_PALETTE_ADJUST_DIST: i32 = 16384;
+const NEUTRAL_CHROMA_CEILING: i32 = 24;
 
 /// A colour mode of the text back end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +124,20 @@ fn squared_distance(a: Rgb, b: (i32, i32, i32)) -> i32 {
     dr * dr + dg * dg + db * db
 }
 
+fn rgb_distance(a: Rgb, b: Rgb) -> i32 {
+    squared_distance(a, (i32::from(b.r), i32::from(b.g), i32::from(b.b)))
+}
+
+fn is_neutral(c: Rgb) -> bool {
+    let hi = i32::from(c.r.max(c.g).max(c.b));
+    let lo = i32::from(c.r.min(c.g).min(c.b));
+    hi - lo <= NEUTRAL_CHROMA_CEILING
+}
+
+fn is_achromatic(c: Rgb) -> bool {
+    c.r == c.g && c.g == c.b
+}
+
 /// Returns the tmux 256-colour index of a colour.
 pub fn xterm_256(colour: Rgb) -> u8 {
     let qr = cube_index(colour.r);
@@ -173,6 +189,31 @@ const XTERM_16: [(i32, i32, i32); 16] = [
     (255, 255, 255),
 ];
 
+fn ansi16_rgb(index: u8) -> Rgb {
+    let (r, g, b) = XTERM_16[usize::from(index & 15)];
+    Rgb {
+        r: u8::try_from(r).unwrap_or(0),
+        g: u8::try_from(g).unwrap_or(0),
+        b: u8::try_from(b).unwrap_or(0),
+    }
+}
+
+fn ansi256_rgb(index: u8) -> Rgb {
+    if index >= 232 {
+        let g = 8u8.saturating_add(10u8.saturating_mul(index - 232));
+        return Rgb { r: g, g, b: g };
+    }
+    if index >= 16 {
+        let n = index - 16;
+        return Rgb {
+            r: cube_level(n / 36),
+            g: cube_level((n / 6) % 6),
+            b: cube_level(n % 6),
+        };
+    }
+    ansi16_rgb(index)
+}
+
 /// Returns the index of the nearest xterm default colour; the lowest index
 /// wins a tie.
 pub fn xterm_16(colour: Rgb) -> u8 {
@@ -188,8 +229,74 @@ pub fn xterm_16(colour: Rgb) -> u8 {
     u8::try_from(best).unwrap_or(0)
 }
 
-/// Returns the SGR sequence that selects a colour. `Fg` and `Bg` both select
-/// the terminal default foreground.
+fn target_contrast10(token: Token) -> i32 {
+    if token == Token::Muted { 45 } else { 30 }
+}
+
+fn contrast_xterm_256(colour: Rgb, fg: Rgb, bg: Rgb, token: Token) -> Option<u8> {
+    let idx = xterm_256(colour);
+    if !crate::theme::contrast(fg, bg, 30) {
+        return Some(idx);
+    }
+    let target = target_contrast10(token);
+    if crate::theme::contrast(ansi256_rgb(idx), bg, target) {
+        return Some(idx);
+    }
+    let neutral = is_neutral(colour);
+    let mut best: Option<u8> = None;
+    let mut best_dist = MAX_PALETTE_ADJUST_DIST + 1;
+    for j in 16u8..=255u8 {
+        let cand = ansi256_rgb(j);
+        if neutral && !is_achromatic(cand) {
+            continue;
+        }
+        let d = rgb_distance(colour, cand);
+        if d <= MAX_PALETTE_ADJUST_DIST && d < best_dist && crate::theme::contrast(cand, bg, target)
+        {
+            best = Some(j);
+            best_dist = d;
+        }
+    }
+    best
+}
+
+fn contrast_xterm_16(colour: Rgb, fg: Rgb, bg: Rgb, token: Token) -> Option<u8> {
+    let idx = xterm_16(colour);
+    if !crate::theme::contrast(fg, bg, 30) {
+        return Some(idx);
+    }
+    let target = target_contrast10(token);
+    if crate::theme::contrast(ansi16_rgb(idx), bg, target) {
+        return Some(idx);
+    }
+    let neutral = is_neutral(colour);
+    let mut best: Option<u8> = None;
+    let mut best_dist = MAX_PALETTE_ADJUST_DIST + 1;
+    for j in 0u8..16u8 {
+        let cand = ansi16_rgb(j);
+        if neutral && !is_achromatic(cand) {
+            continue;
+        }
+        let d = rgb_distance(colour, cand);
+        if d <= MAX_PALETTE_ADJUST_DIST && d < best_dist && crate::theme::contrast(cand, bg, target)
+        {
+            best = Some(j);
+            best_dist = d;
+        }
+    }
+    best
+}
+
+fn format_ansi16(index: u8) -> String {
+    if index < 8 {
+        format!("\u{1b}[3{index}m")
+    } else {
+        format!("\u{1b}[9{}m", index - 8)
+    }
+}
+
+/// Returns the SGR sequence that selects a colour without a background gate.
+/// `Fg` and `Bg` both select the terminal default foreground.
 pub fn sgr(colour: Rgb, token: Token, mode: ColorMode) -> String {
     if matches!(token, Token::Foreground | Token::Background) {
         return DEFAULT_FG.to_owned();
@@ -200,14 +307,29 @@ pub fn sgr(colour: Rgb, token: Token, mode: ColorMode) -> String {
             format!("\u{1b}[38;2;{};{};{}m", colour.r, colour.g, colour.b)
         }
         ColorMode::Ansi256 => format!("\u{1b}[38;5;{}m", xterm_256(colour)),
-        ColorMode::Ansi16 => {
-            let index = xterm_16(colour);
-            if index < 8 {
-                format!("\u{1b}[3{index}m")
-            } else {
-                format!("\u{1b}[9{}m", index - 8)
-            }
+        ColorMode::Ansi16 => format_ansi16(xterm_16(colour)),
+    }
+}
+
+/// Returns the SGR sequence that selects a colour while enforcing post-mapping
+/// contrast against `bg` when `(fg, bg)` represents a real theme pair.
+pub fn sgr_against(colour: Rgb, fg: Rgb, bg: Rgb, token: Token, mode: ColorMode) -> String {
+    if matches!(token, Token::Foreground | Token::Background) {
+        return DEFAULT_FG.to_owned();
+    }
+    match mode {
+        ColorMode::None => String::new(),
+        ColorMode::Truecolor => {
+            format!("\u{1b}[38;2;{};{};{}m", colour.r, colour.g, colour.b)
         }
+        ColorMode::Ansi256 => match contrast_xterm_256(colour, fg, bg, token) {
+            Some(index) => format!("\u{1b}[38;5;{index}m"),
+            None => DEFAULT_FG.to_owned(),
+        },
+        ColorMode::Ansi16 => match contrast_xterm_16(colour, fg, bg, token) {
+            Some(index) => format_ansi16(index),
+            None => DEFAULT_FG.to_owned(),
+        },
     }
 }
 
@@ -223,6 +345,8 @@ pub fn write_row(out: &mut String, cells: &[Painted], mode: ColorMode, theme: &s
         out.push('\n');
         return;
     }
+    let fg = theme_rgb(theme, Token::Foreground).unwrap_or(Rgb { r: 0, g: 0, b: 0 });
+    let bg = theme_rgb(theme, Token::Background).unwrap_or(fg);
     let mut current = Token::Foreground;
     for painted in cells {
         let token = normalise(painted.token);
@@ -230,8 +354,16 @@ pub fn write_row(out: &mut String, cells: &[Painted], mode: ColorMode, theme: &s
             && token != current
             && let Some(colour) = theme_rgb(theme, token)
         {
-            out.push_str(&sgr(colour, token, mode));
-            current = token;
+            let seq = sgr_against(colour, fg, bg, token, mode);
+            if seq == DEFAULT_FG {
+                if current != Token::Foreground {
+                    out.push_str(&seq);
+                    current = Token::Foreground;
+                }
+            } else {
+                out.push_str(&seq);
+                current = token;
+            }
         }
         out.push(painted.ch);
     }

@@ -41,6 +41,28 @@ describe('mergeDiagnostics', () => {
       { diagnostics: [diagnostic('a/x', 3, 5)], source: 's' },
     );
     expect(merged.map((item) => item.engine)).toEqual(['Go and Rust']);
+    expect(merged[0]?.disagreement).toBeUndefined();
+  });
+
+  it('attributes per-engine severities and fix ownership when equal code, span and message disagree', () => {
+    const goFix: Diagnostic['fixes'] = [
+      { title: 'Replace arrow', safety: 'safe', edits: [{ span: { start: 3, end: 5 }, new_text: '-->' }] },
+    ];
+    const merged = mergeDiagnostics(
+      { diagnostics: [diagnostic('a/x', 3, 5, 'bad arrow', 'warning', goFix)], source: 'A -> B' },
+      { diagnostics: [diagnostic('a/x', 3, 5, 'bad arrow', 'error', [])], source: 'A -> B' },
+    );
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.engine).toBe('Go and Rust');
+    expect(merged[0]?.diagnostic.severity).toBe('error');
+    expect(merged[0]?.diagnostic.fixes).toEqual(goFix);
+    expect(merged[0]?.disagreement).toEqual({
+      goSeverity: 'warning',
+      rustSeverity: 'error',
+      fixOwner: 'Go',
+      summary: 'Go: warning (fix) · Rust: error',
+    });
+    expect(merged[0] && accessibleName(merged[0])).toContain('(Go: warning (fix) · Rust: error)');
   });
 
   it('keeps diagnostics that differ in any of the three fields apart', () => {

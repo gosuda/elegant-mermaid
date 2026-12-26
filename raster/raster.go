@@ -82,7 +82,8 @@ func PNG(s *mermaid.Scene, o Options) ([]byte, error) {
 
 type RGBAOptions struct {
 	Options
-	Theme string
+	Theme        string
+	DefaultTheme string
 }
 
 // RGBA renders an owned pixel buffer for terminal compositing.
@@ -148,7 +149,7 @@ func newRenderer(s scene.Scene, o RGBAOptions) (*renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := theme.Resolve(o.Theme)
+	t, err := theme.ResolveConfigured(o.Theme, s.Theme, s.ThemeVariables, o.DefaultTheme)
 	if err != nil {
 		return nil, badConfig(err.Error())
 	}

@@ -119,7 +119,8 @@ impl Renderer {
     pub(super) fn fill_rule(&self, key: &str, name: &str, n: u8) -> Result<String, ConfigError> {
         let r = row(name)?;
         let mut s = format!(
-            ".emd-f-{key}{{fill:{}",
+            "{}.emd-f-{key}{{fill:{}",
+            self.scope,
             self.colour(r.fill, n, Paint::Fill)?
         );
         if r.tint == 1 {
@@ -132,7 +133,8 @@ impl Renderer {
     pub(super) fn sketch_rule(&self, key: &str, name: &str, n: u8) -> Result<String, ConfigError> {
         let r = row(name)?;
         let mut s = format!(
-            ".emd-h-{key}{{fill:none;stroke:{};stroke-linecap:round;stroke-linejoin:round",
+            "{}.emd-h-{key}{{fill:none;stroke:{};stroke-linecap:round;stroke-linejoin:round",
+            self.scope,
             self.colour(r.stroke, n, Paint::Stroke)?
         );
         if r.tint == 2 {

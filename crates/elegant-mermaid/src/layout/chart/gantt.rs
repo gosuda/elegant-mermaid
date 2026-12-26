@@ -4,7 +4,7 @@
 use crate::civil;
 use crate::geom::{GeomError, Rect, Size, floor_div};
 use crate::measure::{self, Metric, Role};
-use crate::model::chart::{Chart, Gantt, GanttRowKind};
+use crate::model::chart::{Chart, Gantt, GanttRowKind, GanttTask};
 use crate::scene::{
     Align, BoxRole, Direction, Dump, DumpOptions, Profile, Run, Scene, SceneBox, SceneLabel,
 };
@@ -166,6 +166,27 @@ pub(crate) fn box_id(kind: BoxKind, index: usize) -> String {
     }
 }
 
+fn task_label_text(task: &GanttTask, cell: bool) -> String {
+    if !cell || task.label.is_empty() {
+        return task.label.clone();
+    }
+    let mut flags = Vec::new();
+    if task.crit {
+        flags.push("crit");
+    }
+    if task.active {
+        flags.push("active");
+    }
+    if task.done {
+        flags.push("done");
+    }
+    if flags.is_empty() {
+        task.label.clone()
+    } else {
+        format!("{} [{}]", task.label, flags.join(", "))
+    }
+}
+
 impl<'a> GanttPlan<'a> {
     pub(crate) fn new(chart: &'a Chart, profile: Profile) -> Result<Self, LayoutError> {
         let g = chart.gantt.as_ref().ok_or(GeomError::Domain)?;
@@ -279,21 +300,23 @@ impl<'a> GanttPlan<'a> {
             kind: LabelKind::Title,
             index: 0,
         });
+        let cell = self.cell;
         let row_labels: Vec<GanttLabel> = self
             .boxes
             .iter()
             .filter_map(|b| {
                 let (text, kind) = match b.kind {
-                    BoxKind::Section => (self.g.sections.get(b.index)?, LabelKind::Section),
-                    BoxKind::Task | BoxKind::Vert => {
-                        (&self.g.tasks.get(b.index)?.label, LabelKind::Task)
-                    }
+                    BoxKind::Section => (self.g.sections.get(b.index)?.clone(), LabelKind::Section),
+                    BoxKind::Task | BoxKind::Vert => (
+                        task_label_text(self.g.tasks.get(b.index)?, cell),
+                        LabelKind::Task,
+                    ),
                     BoxKind::Plot => return None,
                 };
                 Some(GanttLabel {
                     id: format!("{}.label", b.id),
                     owner: b.id.clone(),
-                    text: text.clone(),
+                    text,
                     kind,
                     index: b.index,
                 })

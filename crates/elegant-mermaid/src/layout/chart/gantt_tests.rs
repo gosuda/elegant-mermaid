@@ -402,6 +402,29 @@ fn dense_daily_ticks_are_thinned_on_both_gantt_axes() -> Check {
 }
 
 #[test]
+fn vert_label_canvas_growth_keeps_multiline_dates_on_their_rows() -> Check {
+    let base = "gantt\n  dateFormat YYYY-MM-DD\n  axisFormat %d<br>%m<br>%Y\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n";
+    let packed = "gantt\n  dateFormat YYYY-MM-DD\n  axisFormat %d<br>%m<br>%Y\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n  Review :vert, v1, 2026-01-20, 0d\n  Launch :vert, v2, 2026-01-20, 0d\n";
+    let first_tick_y = |scene: &Scene| {
+        scene
+            .labels()
+            .iter()
+            .filter(|label| label.id.starts_with("x.t"))
+            .min_by_key(|label| label.rect.x)
+            .map(|label| label.rect.y)
+            .ok_or("no tick label")
+    };
+    let base_scene = scene_of(base, Profile::Cell)?;
+    let packed_scene = scene_of(packed, Profile::Cell)?;
+    assert_eq!(
+        first_tick_y(&packed_scene)?,
+        first_tick_y(&base_scene)? + 1,
+        "packed vertical labels must leave multiline dates on their expanded row"
+    );
+    Ok(())
+}
+
+#[test]
 fn weekly_gantt_ticks_all_remain_displayed() -> Check {
     let s = scene_of(
         "gantt\ndateFormat YYYY-MM-DD\nweekday monday\ntickInterval 1week\nOne :a, 2014-01-01, 30d\n",
@@ -409,5 +432,29 @@ fn weekly_gantt_ticks_all_remain_displayed() -> Check {
     )?;
     assert_eq!(label_texts(&s, "x.t").len(), 4);
     assert_eq!(displayed_tick_rects(&s, "x.t"), shown_tick_rects(&s, "x.t"));
+    Ok(())
+}
+
+#[test]
+fn same_date_and_edge_vert_labels_pack_onto_separate_rows() -> Check {
+    let single = "gantt\n  dateFormat YYYY-MM-DD\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n  Review :vert, v1, 2026-01-11, 0d\n";
+    let dual = "gantt\n  dateFormat YYYY-MM-DD\n  section Release\n  Build :a1, 2026-01-01, 2026-01-20\n  Review :vert, v1, 2026-01-11, 0d\n  Launch :vert, v2, 2026-01-11, 0d\n";
+    for profile in [Profile::Vector, Profile::Cell] {
+        let s_single = scene_of(single, profile)?;
+        let s_dual = scene_of(dual, profile)?;
+        assert_eq!(box_of(&s_single, "t0")?.rect, box_of(&s_dual, "t0")?.rect);
+        assert_eq!(box_of(&s_single, "t1")?.rect, box_of(&s_dual, "t1")?.rect);
+        assert_eq!(
+            box_of(&s_single, "t1")?.rect.x,
+            box_of(&s_dual, "t2")?.rect.x
+        );
+        let review_single = label_of(&s_single, "t1.label")?;
+        let review_dual = label_of(&s_dual, "t1.label")?;
+        let launch_dual = label_of(&s_dual, "t2.label")?;
+        assert_eq!(review_single.rect, review_dual.rect);
+        assert!(!review_dual.lines.is_empty() && !launch_dual.lines.is_empty());
+        assert!(launch_dual.rect.y >= review_dual.rect.y + review_dual.rect.h);
+        assert!(launch_dual.rect.y + launch_dual.rect.h <= s_dual.canvas().h);
+    }
     Ok(())
 }

@@ -106,7 +106,7 @@ func TestModelDumpMinLengthKey(t *testing.T) {
 		{agentflow, "e3", `{"id":"e3","from":"c","to":"d","orthogonal":true}`},
 	} {
 		if got := dumpRecord(t, want.dump, want.id); got != want.record {
-			t.Fatalf("got %s, want %s", got, want)
+			t.Fatalf("got %s, want %s", got, want.record)
 		}
 	}
 }
@@ -185,7 +185,7 @@ func TestModelDumpWritesAnAbsentTargetMarkerAsNone(t *testing.T) {
 		{flowchart, "e2", `{"id":"e2","from":"A","to":"D","orthogonal":true,"marker_end":"cross"}`},
 	} {
 		if got := dumpRecord(t, want.dump, want.id); got != want.record {
-			t.Fatalf("got %s, want %s", got, want)
+			t.Fatalf("got %s, want %s", got, want.record)
 		}
 	}
 }

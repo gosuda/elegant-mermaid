@@ -98,6 +98,7 @@ fn layout_configured(
         .input(profile, dump)
         .map_err(|_| RenderError::Overflow)?;
     let (mut scene, mut diagnostics) = crate::layout::families::layout(&input)?;
+    scene.set_theme_config(config.theme(), config.theme_variables());
     if input.kind == "treeview" {
         diagnostics.extend(
             crate::layout::treeview::place_icons(&input, &mut scene, &options.icon_packs).map_err(

@@ -71,6 +71,8 @@ impl Canvas {
         while end > 0 && self.cell(end - 1, y).is_some_and(|c| c.is_space(charset)) {
             end -= 1
         }
+        let fg = lookup(Token::Foreground);
+        let bg = lookup(Token::Background);
         let mut current = Token::Foreground;
         for x in 0..end {
             let Some(cell) = self.cell(x, y) else {
@@ -82,13 +84,21 @@ impl Canvas {
                 && cell.label != Label::Continuation
                 && token != current
             {
-                out.push_str(&colour::sgr(lookup(token), token, mode));
-                current = token
+                let seq = colour::sgr_against(lookup(token), fg, bg, token, mode);
+                if seq == colour::DEFAULT_FG {
+                    if current != Token::Foreground {
+                        out.push_str(&seq);
+                        current = Token::Foreground;
+                    }
+                } else {
+                    out.push_str(&seq);
+                    current = token;
+                }
             }
             cell.write_text(out, charset);
         }
         if mode != ColorMode::None && current != Token::Foreground {
-            out.push_str("\x1b[39m")
+            out.push_str(colour::DEFAULT_FG)
         }
         out.push('\n');
     }
@@ -120,7 +130,11 @@ mod tests {
                 } else {
                     "\u{1b}[39m"
                 };
-                let body = if ch == '\0' { "�" } else { "��" };
+                let body = if ch == '\0' {
+                    "\u{fffd}"
+                } else {
+                    "\u{fffd}\u{fffd}"
+                };
                 let out = canvas.serialise(Charset::Unicode, mode, |_| Rgb { r: 0, g: 0, b: 0 });
                 assert_eq!(out, format!("{prefix}{body}{suffix}\n"), "{ch:?} {mode:?}");
             }

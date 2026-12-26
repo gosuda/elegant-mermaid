@@ -306,6 +306,8 @@ pub struct Scene {
     canvas: Size,
     dump: Dump,
     items: Vec<Group>,
+    theme: String,
+    theme_variables: Vec<(String, String)>,
 }
 
 impl Scene {
@@ -315,6 +317,8 @@ impl Scene {
             canvas,
             dump,
             items,
+            theme: String::new(),
+            theme_variables: Vec::new(),
         }
     }
 
@@ -359,6 +363,20 @@ impl Scene {
 
     pub(crate) fn items_mut(&mut self) -> &mut [Group] {
         &mut self.items
+    }
+
+    pub(crate) fn set_theme_config(&mut self, theme: &str, vars: &[(String, String)]) {
+        self.theme.clear();
+        self.theme.push_str(theme);
+        self.theme_variables = vars.to_vec();
+    }
+
+    pub(crate) fn doc_theme(&self) -> &str {
+        &self.theme
+    }
+
+    pub(crate) fn theme_variables(&self) -> &[(String, String)] {
+        &self.theme_variables
     }
 
     /// The canonical layout dump of `spec/layout-dump.md`.

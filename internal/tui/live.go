@@ -275,10 +275,16 @@ func (session *liveSession) display(next State) {
 	old := session.state
 	next.Width = old.Width
 	next.Height = old.Height
-	next.OffsetX = old.OffsetX
-	next.OffsetY = old.OffsetY
+	if !next.MissingBlocks {
+		next.OffsetX = old.OffsetX
+		next.OffsetY = old.OffsetY
+	}
 	next.Zoom = old.Zoom
 	next.Fit = old.Fit
+	next.DiagIndex = old.DiagIndex
+	next.DiagScroll = old.DiagScroll
+	next.KeysIndex = old.KeysIndex
+	next.KeysScroll = old.KeysScroll
 	if !old.AutoPanel && !next.AutoPanel {
 		next.Panel = old.Panel
 		next.AutoPanel = false

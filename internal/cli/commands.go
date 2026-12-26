@@ -41,7 +41,7 @@ func (l *stringList) Set(value string) error {
 type commandOptions struct {
 	input, output, format, theme, background, charset, color, svgText, config string
 	artifacts                                                                 string
-	artifactsSet                                                              bool
+	artifactsSet, themeSet                                                    bool
 	width, scale                                                              int
 	iconPacks                                                                 stringList
 	site                                                                      syntax.ConfigValue
@@ -64,7 +64,10 @@ func commandFlags(command string, args []string) (commandOptions, []string, erro
 			return nil
 		})
 		fs.StringVar(&o.format, "e", "", "")
-		fs.StringVar(&o.theme, "t", "", "")
+		fs.Func("t", "", func(value string) error {
+			o.theme, o.themeSet = value, true
+			return nil
+		})
 		fs.StringVar(&o.background, "b", "", "")
 		fs.StringVar(&o.charset, "charset", "unicode", "")
 		fs.StringVar(&o.svgText, "svg-text", "font", "")
@@ -214,7 +217,7 @@ func renderInput(cfg Config, o commandOptions, path string) error {
 	if err = diag.RenderText(cfg.Stderr, path, src, ds, diag.FrameOptions{}); err != nil {
 		return err
 	}
-	return serializeScene(cfg, o, s, svgOptionsOf(o, m, effective))
+	return serializeScene(cfg, o, s, svgOptionsOf(cfg, o, m, effective))
 }
 
 func rejectInvalidSource(cfg Config, o commandOptions, f diag.FileDiagnostics) error {
@@ -241,12 +244,21 @@ func layoutDiagram(o commandOptions, m *layout.Diagram, effective syntax.Effecti
 	if err != nil {
 		return scene.Scene{}, nil, err
 	}
+	s.Theme = effective.Theme
+	s.ThemeVariables = effective.ThemeVariables
 	ds = append(ds, layout.PlaceIcons(&s, m.IconRefs(), o.packs)...)
 	return s, ds, nil
 }
 
-func svgOptionsOf(o commandOptions, m *layout.Diagram, effective syntax.EffectiveConfig) svg.Options {
-	return svg.Options{Theme: o.theme, Background: o.background, Text: svgTextMode(o.svgText), Outlines: o.outlines, Kind: m.Kind, Title: m.AccTitle, Description: m.AccDescr, Look: layout.SceneLook(effective.Look), FontFamily: effective.FontFamily, Links: m.Links()}
+func defaultRenderTheme(o commandOptions, cfg Config) string {
+	if o.format == "text" && darkBackground(cfg.Terminal.ColorFGBG) {
+		return "elegant-dark"
+	}
+	return "elegant-light"
+}
+
+func svgOptionsOf(cfg Config, o commandOptions, m *layout.Diagram, effective syntax.EffectiveConfig) svg.Options {
+	return svg.Options{Theme: o.theme, DefaultTheme: defaultRenderTheme(o, cfg), Background: o.background, Text: svgTextMode(o.svgText), Outlines: o.outlines, Kind: m.Kind, Title: m.AccTitle, Description: m.AccDescr, Look: layout.SceneLook(effective.Look), FontFamily: effective.FontFamily, Links: m.Links()}
 }
 
 func loadRenderInputs(o *commandOptions) error {
@@ -271,10 +283,11 @@ func loadRenderInputs(o *commandOptions) error {
 		o.packs = append(o.packs, pack)
 	}
 	if o.svgText == "paths" && o.format == "svg" {
-		var err error
-		if o.outlines, err = interOutlines(); err != nil {
+		outlines, err := interOutlines()
+		if err != nil {
 			return err
 		}
+		o.outlines = outlines
 	}
 	return nil
 }
@@ -305,6 +318,20 @@ func serializeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.
 	return err
 }
 
+func renderOutputColour(o commandOptions, cfg Config) cells.ColorMode {
+	destinationTerminal := o.output == "" && !o.artifactsSet && terminalWriter(cfg.Stdout)
+	if !ColourEnabled(o.color, destinationTerminal, cfg.Terminal) {
+		return cells.ColorNone
+	}
+	if slices.Contains([]string{"truecolor", "24bit"}, cfg.Terminal.ColorTerm) {
+		return cells.ColorTruecolor
+	}
+	if strings.HasSuffix(cfg.Terminal.Term, "256color") {
+		return cells.ColorANSI256
+	}
+	return cells.ColorANSI16
+}
+
 func encodeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.Options) ([]byte, error) {
 	switch o.format {
 	case "svg":
@@ -312,19 +339,19 @@ func encodeScene(cfg Config, o commandOptions, s scene.Scene, svgOptions svg.Opt
 		err := svg.Write(&out, s, svgOptions)
 		return out.Bytes(), err
 	case "png":
-		return encodePNG(o, s)
+		return encodePNG(cfg, o, s)
 	default:
-		r, err := cells.Render(s, cells.Options{Charset: renderCharset(o.charset), Color: renderColour(o.color, cfg), Theme: o.theme})
+		r, err := cells.Render(s, cells.Options{Charset: renderCharset(o.charset), Color: renderOutputColour(o, cfg), Theme: o.theme, DefaultTheme: defaultRenderTheme(o, cfg)})
 		return r.Text, err
 	}
 }
 
-func encodePNG(o commandOptions, s scene.Scene) ([]byte, error) {
+func encodePNG(cfg Config, o commandOptions, s scene.Scene) ([]byte, error) {
 	wrapped, ok := scenelink.NewScene(s).(*mermaid.Scene)
 	if !ok {
 		return nil, errors.New("cannot wrap the scene for rasterization")
 	}
-	pixels, err := raster.RGBA(wrapped, raster.RGBAOptions{Options: raster.Options{Scale: o.scale, Background: o.background}, Theme: o.theme})
+	pixels, err := raster.RGBA(wrapped, raster.RGBAOptions{Options: raster.Options{Scale: o.scale, Background: o.background}, Theme: o.theme, DefaultTheme: defaultRenderTheme(o, cfg)})
 	if err != nil {
 		return nil, err
 	}
@@ -394,12 +421,9 @@ func validateRenderValues(o commandOptions) error {
 	return nil
 }
 
-func resolveTheme(o *commandOptions, cfg Config) error {
-	if o.theme == "" {
-		o.theme = "elegant-light"
-		if o.format == "text" && darkBackground(cfg.Terminal.ColorFGBG) {
-			o.theme = "elegant-dark"
-		}
+func resolveTheme(o *commandOptions, _ Config) error {
+	if !o.themeSet {
+		return nil
 	}
 	return validateChoice(o.theme, "-t", themes.Names()...)
 }

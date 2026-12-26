@@ -944,6 +944,99 @@ pub(crate) const THEMES: &[Theme] = &[
         ],
     },
     Theme {
+        name: "glimmer",
+        tokens: &[
+            Token {
+                token: "accent",
+                value: "#e2cda0",
+            },
+            Token {
+                token: "bg",
+                value: "#0a0a0d",
+            },
+            Token {
+                token: "border",
+                value: "#b09a72",
+            },
+            Token {
+                token: "error",
+                value: "#ff949d",
+            },
+            Token {
+                token: "fg",
+                value: "#f2e6cf",
+            },
+            Token {
+                token: "line",
+                value: "#d4bc8a",
+            },
+            Token {
+                token: "muted",
+                value: "#d4bc8a",
+            },
+            Token {
+                token: "series0",
+                value: "#a6cee3",
+            },
+            Token {
+                token: "series1",
+                value: "#1f78b4",
+            },
+            Token {
+                token: "series10",
+                value: "#ffff99",
+            },
+            Token {
+                token: "series11",
+                value: "#b15928",
+            },
+            Token {
+                token: "series2",
+                value: "#b2df8a",
+            },
+            Token {
+                token: "series3",
+                value: "#33a02c",
+            },
+            Token {
+                token: "series4",
+                value: "#fb9a99",
+            },
+            Token {
+                token: "series5",
+                value: "#e31a1c",
+            },
+            Token {
+                token: "series6",
+                value: "#fdbf6f",
+            },
+            Token {
+                token: "series7",
+                value: "#ff7f00",
+            },
+            Token {
+                token: "series8",
+                value: "#cab2d6",
+            },
+            Token {
+                token: "series9",
+                value: "#6a3d9a",
+            },
+            Token {
+                token: "success",
+                value: "#71d083",
+            },
+            Token {
+                token: "surface",
+                value: "#312d2a",
+            },
+            Token {
+                token: "warning",
+                value: "#ffca16",
+            },
+        ],
+    },
+    Theme {
         name: "neo",
         tokens: &[
             Token {
@@ -1219,6 +1312,192 @@ pub(crate) const THEMES: &[Theme] = &[
             Token {
                 token: "warning",
                 value: "#666666",
+            },
+        ],
+    },
+    Theme {
+        name: "neutral-dark",
+        tokens: &[
+            Token {
+                token: "accent",
+                value: "#3b9eff",
+            },
+            Token {
+                token: "bg",
+                value: "#111113",
+            },
+            Token {
+                token: "border",
+                value: "#777b84",
+            },
+            Token {
+                token: "error",
+                value: "#ff949d",
+            },
+            Token {
+                token: "fg",
+                value: "#edeef0",
+            },
+            Token {
+                token: "line",
+                value: "#70b8ff",
+            },
+            Token {
+                token: "muted",
+                value: "#b0b4ba",
+            },
+            Token {
+                token: "series0",
+                value: "#a6cee3",
+            },
+            Token {
+                token: "series1",
+                value: "#1f78b4",
+            },
+            Token {
+                token: "series10",
+                value: "#ffff99",
+            },
+            Token {
+                token: "series11",
+                value: "#b15928",
+            },
+            Token {
+                token: "series2",
+                value: "#b2df8a",
+            },
+            Token {
+                token: "series3",
+                value: "#33a02c",
+            },
+            Token {
+                token: "series4",
+                value: "#fb9a99",
+            },
+            Token {
+                token: "series5",
+                value: "#e31a1c",
+            },
+            Token {
+                token: "series6",
+                value: "#fdbf6f",
+            },
+            Token {
+                token: "series7",
+                value: "#ff7f00",
+            },
+            Token {
+                token: "series8",
+                value: "#cab2d6",
+            },
+            Token {
+                token: "series9",
+                value: "#6a3d9a",
+            },
+            Token {
+                token: "success",
+                value: "#71d083",
+            },
+            Token {
+                token: "surface",
+                value: "#212225",
+            },
+            Token {
+                token: "warning",
+                value: "#ffca16",
+            },
+        ],
+    },
+    Theme {
+        name: "neutral-light",
+        tokens: &[
+            Token {
+                token: "accent",
+                value: "#0588f0",
+            },
+            Token {
+                token: "bg",
+                value: "#fcfcfd",
+            },
+            Token {
+                token: "border",
+                value: "#80838d",
+            },
+            Token {
+                token: "error",
+                value: "#ca244d",
+            },
+            Token {
+                token: "fg",
+                value: "#1c2024",
+            },
+            Token {
+                token: "line",
+                value: "#0d74ce",
+            },
+            Token {
+                token: "muted",
+                value: "#60646c",
+            },
+            Token {
+                token: "series0",
+                value: "#a6cee3",
+            },
+            Token {
+                token: "series1",
+                value: "#1f78b4",
+            },
+            Token {
+                token: "series10",
+                value: "#ffff99",
+            },
+            Token {
+                token: "series11",
+                value: "#b15928",
+            },
+            Token {
+                token: "series2",
+                value: "#b2df8a",
+            },
+            Token {
+                token: "series3",
+                value: "#33a02c",
+            },
+            Token {
+                token: "series4",
+                value: "#fb9a99",
+            },
+            Token {
+                token: "series5",
+                value: "#e31a1c",
+            },
+            Token {
+                token: "series6",
+                value: "#fdbf6f",
+            },
+            Token {
+                token: "series7",
+                value: "#ff7f00",
+            },
+            Token {
+                token: "series8",
+                value: "#cab2d6",
+            },
+            Token {
+                token: "series9",
+                value: "#6a3d9a",
+            },
+            Token {
+                token: "success",
+                value: "#2a7e3b",
+            },
+            Token {
+                token: "surface",
+                value: "#f9f9fb",
+            },
+            Token {
+                token: "warning",
+                value: "#ab6400",
             },
         ],
     },

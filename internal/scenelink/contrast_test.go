@@ -8,6 +8,17 @@ import (
 	"github.com/gosuda/elegant-mermaid/internal/theme"
 )
 
+func TestHighContrastInkUsesActualCanvasContrast(t *testing.T) {
+	canvas, err := theme.ParseHex("#a0a0a0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ink := highContrastInk(canvas)
+	if !theme.Contrast(ink, canvas, 30) {
+		t.Fatalf("fallback ink %s failed 3:1 against canvas %s", ink.Hex(), canvas.Hex())
+	}
+}
+
 func TestTintPlateFindsBranchCardAfterLeadingLine(t *testing.T) {
 	lane := &scene.Polyline{
 		Shape:  scene.Shape{Style: "series-line", Series: 0},
