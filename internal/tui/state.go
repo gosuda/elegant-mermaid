@@ -46,24 +46,19 @@ func (s *State) Clamp() {
 
 func (s *State) ClampPanel() {
 	inner := max(1, s.Width-4)
-	if len(s.Diagnostics) == 0 {
-		s.DiagIndex = 0
-		s.DiagScroll = 0
-	} else {
-		if s.DiagIndex < 0 {
-			s.DiagIndex = 0
-		}
-		if s.DiagIndex >= len(s.Diagnostics) {
-			s.DiagIndex = len(s.Diagnostics) - 1
-			s.DiagScroll = 0
-		}
-		maxScroll := max(0, utf8.RuneCountInString(s.Diagnostics[s.DiagIndex])-inner)
-		s.DiagScroll = max(0, min(s.DiagScroll, maxScroll))
+	clampListScroll(s.Diagnostics, &s.DiagIndex, &s.DiagScroll, inner)
+	clampListScroll(keysLines(), &s.KeysIndex, &s.KeysScroll, inner)
+}
+
+func clampListScroll(lines []string, index, scroll *int, inner int) {
+	if len(lines) == 0 {
+		*index = 0
+		*scroll = 0
+		return
 	}
-	keys := keysLines()
-	s.KeysIndex = max(0, min(s.KeysIndex, len(keys)-1))
-	maxKeysScroll := max(0, utf8.RuneCountInString(keys[s.KeysIndex])-inner)
-	s.KeysScroll = max(0, min(s.KeysScroll, maxKeysScroll))
+	*index = max(0, min(*index, len(lines)-1))
+	maxScroll := max(0, utf8.RuneCountInString(lines[*index])-inner)
+	*scroll = max(0, min(*scroll, maxScroll))
 }
 
 func (s *State) FitImage() {
@@ -159,17 +154,7 @@ func (s *State) panKey(key string) bool {
 
 func (s *State) zoomKey(key string) bool {
 	if key == "0" {
-		if s.panelNavKey(key) {
-			return true
-		}
-		if s.Mode.Pixel() {
-			s.Fit = true
-			s.FitImage()
-		} else {
-			s.OffsetX = 0
-			s.OffsetY = 0
-		}
-		return true
+		return s.zeroKey()
 	}
 	if key != "+" && key != "-" {
 		return false
@@ -182,6 +167,20 @@ func (s *State) zoomKey(key string) bool {
 		s.Zoom = min(800, s.Zoom*5/4)
 	} else {
 		s.Zoom = max(10, s.Zoom*4/5)
+	}
+	return true
+}
+
+func (s *State) zeroKey() bool {
+	if s.panelNavKey("0") {
+		return true
+	}
+	if s.Mode.Pixel() {
+		s.Fit = true
+		s.FitImage()
+	} else {
+		s.OffsetX = 0
+		s.OffsetY = 0
 	}
 	return true
 }
