@@ -4,8 +4,9 @@ const BROKEN_SOURCE = 'flowchart LR\n A[x --> B';
 
 async function openPlayground(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('#panel-svg [data-engine="rust"]')).toHaveAttribute('data-state', 'ready');
+  await page.getByRole('radio', { name: 'Compare' }).check();
+  await expect(page.locator('#panel-svg [data-engine="go"]')).toHaveAttribute('data-state', 'ready');
 }
 
 async function setSource(page: Page, text: string): Promise<void> {

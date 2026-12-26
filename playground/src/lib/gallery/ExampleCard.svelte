@@ -1,23 +1,45 @@
 <script lang="ts">
 import { onMount } from 'svelte';
 import type { GalleryExample } from './examples';
+import type { GalleryMode } from './state';
 
 interface Props {
   example: GalleryExample & { playgroundHref: string };
   mermaidVersion: string;
+  initialMode?: GalleryMode;
+  focusOpenLink?: boolean;
+  onstatechange?: (slug: string, mode: GalleryMode, openedPlayground: boolean) => void;
 }
 
-let { example, mermaidVersion }: Props = $props();
-let mode = $state<'svg' | 'versus' | 'text'>('svg');
+let { example, mermaidVersion, initialMode = 'svg', focusOpenLink = false, onstatechange }: Props = $props();
+let mode = $state<GalleryMode>('svg');
 let fit = $state(true);
 let hydrated = $state(false);
+let openLink = $state<HTMLAnchorElement>();
+
+$effect(() => {
+  const next = initialMode === 'versus' && example.mermaidSvg === null ? 'svg' : initialMode;
+  mode = next;
+});
+
+function selectMode(next: GalleryMode): void {
+  mode = next;
+  onstatechange?.(example.slug, next, false);
+}
+
+function rememberOpen(): void {
+  onstatechange?.(example.slug, mode, true);
+}
 
 onMount(() => {
   hydrated = true;
+  if (focusOpenLink) {
+    openLink?.focus();
+  }
 });
 </script>
 
-<article class="example" data-mode={mode} aria-labelledby="title-{example.slug}">
+<article class="example" data-slug={example.slug} data-mode={mode} aria-labelledby="title-{example.slug}">
   <header class="example-header">
     <p class="kind">{example.kind}</p>
     <h2 id="title-{example.slug}">{example.title}</h2>
@@ -26,17 +48,17 @@ onMount(() => {
 
   <div class="controls">
     <div class="view-toggle" role="group" aria-label="{example.title} view" aria-busy={!hydrated}>
-      <button type="button" disabled={!hydrated} aria-pressed={mode === 'svg'} onclick={() => (mode = 'svg')}>SVG</button>
+      <button type="button" disabled={!hydrated} aria-pressed={mode === 'svg'} onclick={() => selectMode('svg')}>SVG</button>
       {#if example.mermaidSvg !== null}
-        <button type="button" disabled={!hydrated} aria-pressed={mode === 'versus'} onclick={() => (mode = 'versus')}>Versus</button>
+        <button type="button" disabled={!hydrated} aria-pressed={mode === 'versus'} onclick={() => selectMode('versus')}>Versus</button>
       {/if}
-      <button type="button" disabled={!hydrated} aria-pressed={mode === 'text'} onclick={() => (mode = 'text')}>Text</button>
+      <button type="button" disabled={!hydrated} aria-pressed={mode === 'text'} onclick={() => selectMode('text')}>Text</button>
     </div>
     <div class="view-actions">
       {#if mode !== 'text'}
         <button type="button" disabled={!hydrated} aria-pressed={fit} onclick={() => (fit = !fit)}>Fit to card</button>
       {/if}
-      <a href={example.playgroundHref}>Open in playground</a>
+      <a bind:this={openLink} href={example.playgroundHref} onclick={rememberOpen}>Open in playground</a>
     </div>
   </div>
 

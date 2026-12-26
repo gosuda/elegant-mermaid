@@ -68,6 +68,7 @@ struct Renderer {
     fills: BTreeSet<String>,
     sketches: BTreeSet<String>,
     outlines: Option<GlyphOutlines>,
+    scope: String,
 }
 impl Renderer {
     fn new(theme: Theme, look: Look) -> Renderer {
@@ -78,6 +79,7 @@ impl Renderer {
             fills: BTreeSet::new(),
             sketches: BTreeSet::new(),
             outlines: None,
+            scope: String::new(),
         }
     }
 }
@@ -97,6 +99,7 @@ pub fn write(out: &mut String, scene: &Scene, opts: &Options<'_>) -> Result<(), 
         return Err(invalid("invalid ID prefix"));
     }
     let mut r = Renderer::new(theme::resolve(opts.theme)?, opts.look);
+    r.scope = style_scope(opts.id_prefix);
     r.outlines = outlines.cloned();
     let bg = if opts.background.is_empty() {
         r.theme.colour(Token::Background)
@@ -108,9 +111,12 @@ pub fn write(out: &mut String, scene: &Scene, opts: &Options<'_>) -> Result<(), 
     let w = geometry::number(i64::from(scene.canvas().w));
     let h = geometry::number(i64::from(scene.canvas().h));
     let mut result = header(opts, &w, &h);
-    result.push_str(&format!("<style>\n.emd-bg{{fill:{bg}}}\n"));
+    result.push_str(&format!("<style>\n{}.emd-bg{{fill:{bg}}}\n", r.scope));
     result.push_str(&r.styles()?);
-    result.push_str(".emd-t-title{font-weight:600}\n.emd-t-label{font-weight:600}\n.emd-t-body{font-weight:400}\n</style>\n");
+    result.push_str(&format!(
+        "{}.emd-t-title{{font-weight:600}}\n{}.emd-t-label{{font-weight:600}}\n{}.emd-t-body{{font-weight:400}}\n</style>\n",
+        r.scope, r.scope, r.scope
+    ));
     result.push_str(&format!(
         "<rect class='emd-bg' x='0' y='0' width='{w}' height='{h}'/>\n"
     ));
@@ -170,8 +176,30 @@ fn invalid(s: impl Into<String>) -> ConfigError {
 fn valid_prefix(s: &str) -> bool {
     s.is_empty()
         || s.bytes().enumerate().all(|(i, b)| {
-            b.is_ascii_alphabetic() || i > 0 && (b.is_ascii_digit() || b == b'_' || b == b'-')
+            b.is_ascii_alphabetic()
+                || i > 0 && (b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b':'))
         })
+}
+
+fn css_escape_ident(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '-') {
+            out.push(c);
+        } else {
+            out.push('\\');
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn style_scope(prefix: &str) -> String {
+    if prefix.is_empty() {
+        String::new()
+    } else {
+        format!("#{} ", css_escape_ident(&format!("{prefix}svg")))
+    }
 }
 fn escape(s: &str) -> String {
     s.chars()
@@ -204,11 +232,20 @@ fn header(o: &Options<'_>, w: &str, h: &str) -> String {
     } else {
         o.font_family
     };
-    let mut s = format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' width='{w}' height='{h}' font-family='{}' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='{}title'",
-        escape(font),
-        o.id_prefix
-    );
+    let mut s = if o.id_prefix.is_empty() {
+        format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' width='{w}' height='{h}' font-family='{}' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='{}title'",
+            escape(font),
+            o.id_prefix
+        )
+    } else {
+        format!(
+            "<svg id='{}svg' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' width='{w}' height='{h}' font-family='{}' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='{}title'",
+            o.id_prefix,
+            escape(font),
+            o.id_prefix
+        )
+    };
     if !o.description.is_empty() {
         s.push_str(&format!(" aria-describedby='{}desc'", o.id_prefix));
     }
@@ -323,7 +360,11 @@ impl Renderer {
         } else {
             self.theme.fill_token(r, n)
         };
-        let mut s = format!(".emd-s-{key}{{fill:{}", self.colour(fill, n, Paint::Fill)?);
+        let mut s = format!(
+            "{}.emd-s-{key}{{fill:{}",
+            self.scope,
+            self.colour(fill, n, Paint::Fill)?
+        );
         if r.class == 0 {
             s.push_str(&format!(
                 ";stroke:{}",

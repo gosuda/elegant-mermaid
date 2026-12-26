@@ -27,37 +27,42 @@ type Scene struct {
 func (s *Scene) Dump() []byte { return s.value.AppendJSON(nil) }
 
 func Layout(ctx context.Context, d *Document, o LayoutOptions) (*Scene, error) {
+	s, _, err := LayoutWithDiagnostics(ctx, d, o)
+	return s, err
+}
+
+func LayoutWithDiagnostics(ctx context.Context, d *Document, o LayoutOptions) (*Scene, []Diagnostic, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := sourceDocumentError(d); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	options, err := layoutOptions(o)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	config, err := documentConfig(d, o.Config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	in, err := documentLayoutInput(d, options, config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	in.IconPacks = iconPacks(o.IconPacks)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	value, _, err := layout.Layout(in)
+	value, ds, err := layout.Layout(in)
 	if cancelled := ctx.Err(); cancelled != nil {
-		return nil, cancelled
+		return nil, nil, cancelled
 	}
 	if err != nil {
-		return nil, renderError(err)
+		return nil, nil, renderError(err)
 	}
-	layout.PlaceIcons(&value, d.diagram.IconRefs(), in.IconPacks)
-	return &Scene{value: value, config: config}, nil
+	ds = append(ds, layout.PlaceIcons(&value, d.diagram.IconRefs(), in.IconPacks)...)
+	return &Scene{value: value, config: config}, publicDiagnostics(ds), nil
 }
 
 func documentConfig(d *Document, text []byte) (syntax.EffectiveConfig, error) {

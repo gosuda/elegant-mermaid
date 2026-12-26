@@ -81,7 +81,7 @@ const settledClean = $derived(!checking && !parityWarning && error === null && i
               <span class="position">{item.diagnostic.line}:{item.diagnostic.column}</span>
             </span>
             <span class="problem-message">{item.diagnostic.message}</span>
-            <span class="engine">{item.engine}</span>
+            <span class="engine">{item.disagreement ? `${item.engine} (${item.disagreement.summary})` : item.engine}</span>
           </button>
           {#if item.diagnostic.code === 'common/empty-source'}
             <p class="help">Start with <code>flowchart TD</code>, then add <code>A --&gt; B</code> on the next line.</p>
@@ -89,8 +89,12 @@ const settledClean = $derived(!checking && !parityWarning && error === null && i
             <p class="help">{item.diagnostic.help}</p>
           {/if}
           {#each safeFixesForItem(item) as fix, fixIndex (fix.title)}
+            {@const ownerSuffix =
+              item.disagreement?.fixOwner && item.disagreement.fixOwner !== 'Go and Rust'
+                ? ` (${item.disagreement.fixOwner})`
+                : ''}
             <button type="button" class="quick-fix" onclick={() => onquickfix(index, fixIndex)}>
-              Quick fix: {fix.title}
+              Quick fix{ownerSuffix}: {fix.title}
             </button>
           {/each}
           {#each item.diagnostic.fixes.filter((fix) => fix.safety === 'unsafe') as fix (fix.title)}
