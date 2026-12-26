@@ -110,11 +110,15 @@ pub(super) fn apply(input: &Input, scene: &mut Scene) {
     if matches!(
         input.kind,
         "sequence" | "gitgraph" | "railroad" | "treeview" | "timeline"
-    ) || !scene.routes().iter().any(corner)
-    {
+    ) {
+        return;
+    }
+    if !scene.routes().iter().any(corner) {
+        super::direct_straighten::straighten_vector_jogs(input, scene);
         return;
     }
     let Some(edge_start) = scene.items().iter().position(|g| g.role == GroupRole::Edge) else {
+        super::direct_straighten::straighten_vector_jogs(input, scene);
         return;
     };
     let (gap, port_gap) = match input.profile {
@@ -143,6 +147,7 @@ pub(super) fn apply(input: &Input, scene: &mut Scene) {
             channel.install(scene, i, line);
         }
     }
+    super::direct_straighten::straighten_vector_jogs(input, scene);
 }
 
 fn ends(scene: &Scene, route: &SceneRoute) -> Option<[Span; 2]> {
