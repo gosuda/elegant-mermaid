@@ -28,6 +28,10 @@ fn invoke_bytes(
 }
 #[test]
 fn command_contract() -> TestResult {
+    let theme_message = format!(
+        "invalid value bad for -t; expected one of: {}",
+        elegant_mermaid::theme::names().join(", ")
+    );
     for (args, code, message) in [
         (
             vec!["render", "-e", "gif"],
@@ -54,11 +58,7 @@ fn command_contract() -> TestResult {
             2,
             "pass input either as INPUT or with -i, not both",
         ),
-        (
-            vec!["render", "-t", "bad"],
-            2,
-            "invalid value bad for -t; expected one of: base, catppuccin-latte, catppuccin-mocha, dark, default, elegant-dark, elegant-light, forest, github-dark, github-light, glimmer, neo, neo-dark, neutral, neutral-dark, neutral-light, nord, redux, redux-color, redux-dark, redux-dark-color, solarized-dark, solarized-light",
-        ),
+        (vec!["render", "-t", "bad"], 2, theme_message.as_str()),
         (
             vec!["render", "-b", "red"],
             2,
