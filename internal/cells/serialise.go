@@ -34,17 +34,28 @@ func (c *Canvas) writeRow(out *strings.Builder, row int, charset Charset, mode C
 	for x := 0; x < end; x++ {
 		v := c.cells[row*c.W+x]
 		text := cellText(v, charset)
-		token := v.colourToken()
-		if mode != ColorNone && text != "" && text != " " && token != current {
-			out.WriteString(SGR(mode, token, lookup))
-			current = token
-		}
+		current = writeTokenTransition(out, mode, lookup, text, v.colourToken(), current)
 		out.WriteString(text)
 	}
 	if mode != ColorNone && current != TokenFG {
-		out.WriteString("\x1b[39m")
+		out.WriteString(defaultForegroundSGR)
 	}
 	out.WriteByte('\n')
+}
+
+func writeTokenTransition(out *strings.Builder, mode ColorMode, lookup ColourLookup, text string, token, current Token) Token {
+	if mode == ColorNone || text == "" || text == " " || token == current {
+		return current
+	}
+	seq := SGR(mode, token, lookup)
+	if seq != defaultForegroundSGR {
+		out.WriteString(seq)
+		return token
+	}
+	if current != TokenFG {
+		out.WriteString(seq)
+	}
+	return TokenFG
 }
 
 func (v Cell) colourToken() Token {

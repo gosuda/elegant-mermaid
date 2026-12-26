@@ -187,8 +187,24 @@ def assemble (m : Model) (inner : Int) (captions : List Caption) : Scene :=
     labels
     items := groups }
 
-private def moveCrowdedPercents (captions : List Caption) (fontFamily : Bool) :
-    Except LayoutError (List Caption) := do
+private def cellShareText (v total : Int) : String :=
+  let pct := Int.fdiv (200 * v + total) (2 * total)
+  if v > 0 && pct == 0 then "<1%" else toString pct ++ "%"
+
+private def moveCrowdedPercents (profile : Profile) (vs : List Int) (captions : List Caption)
+    (fontFamily : Bool) : Except LayoutError (List Caption) := do
+  if profile == .cell then
+    let total := vs.sum
+    return ← captions.filterMapM fun t => do
+      if t.kind == 1 then return none
+      if t.kind == 0 || total ≤ 0 then return some t
+      let v := vs.getD t.index 0
+      let text := t.source.text ++ " (" ++ cellShareText v total ++ ")"
+      let metric ← Measure.Role.label.metric fontFamily
+      let lines ← Kinds.Common.unwrapped metric text
+      let h := (lines.length : Int) * 1280
+      let rect := { t.rect with w := Kinds.Common.widest lines, h }
+      return some { t with source := { t.source with text }, lines, rect }
   let percents := captions.filter (fun t => t.kind == 1)
   let moved := percents.filter fun a =>
     percents.any fun b => a.index != b.index && decide (a.rect.meetsInterior b.rect)
@@ -240,7 +256,7 @@ def layout (m : Model) : Except LayoutError Scene := do
       else if kind = 2 then ⟨left + row, 0, w, h⟩
       else ⟨x - Int.fdiv w 2, y - Int.fdiv h 2, w, h⟩
     pure ({ source := l, lines, rect, kind, index } : Caption)
-  let captions ← moveCrowdedPercents captions m.options.fontFamily
+  let captions ← moveCrowdedPercents m.profile vs captions m.options.fontFamily
   let scene := assemble m inner (arrangeLegend captions)
   Radar.checkRange ([scene.canvas.w, scene.canvas.h] ++ scene.boxes.flatMap (fun b =>
     [b.rect.x, b.rect.y, b.rect.w, b.rect.h, b.rect.x + b.rect.w, b.rect.y + b.rect.h]) ++

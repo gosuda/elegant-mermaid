@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image"
+	"unicode/utf8"
 
 	"github.com/gosuda/elegant-mermaid/internal/termgfx"
 )
@@ -19,6 +20,8 @@ type State struct {
 	ColoredText                             []string
 	Color                                   int
 	ContentW, ContentH, OffsetX, OffsetY    int
+	DiagIndex, DiagScroll                   int
+	KeysIndex, KeysScroll                   int
 	Pixels                                  *image.RGBA
 	CellW, CellH                            int
 }
@@ -38,6 +41,24 @@ func (s *State) Clamp() {
 	w, h, vw, vh := s.Extent()
 	s.OffsetX = max(0, min(s.OffsetX, w-vw))
 	s.OffsetY = max(0, min(s.OffsetY, h-vh))
+	s.ClampPanel()
+}
+
+func (s *State) ClampPanel() {
+	inner := max(1, s.Width-4)
+	clampListScroll(s.Diagnostics, &s.DiagIndex, &s.DiagScroll, inner)
+	clampListScroll(keysLines(), &s.KeysIndex, &s.KeysScroll, inner)
+}
+
+func clampListScroll(lines []string, index, scroll *int, inner int) {
+	if len(lines) == 0 {
+		*index = 0
+		*scroll = 0
+		return
+	}
+	*index = max(0, min(*index, len(lines)-1))
+	maxScroll := max(0, utf8.RuneCountInString(lines[*index])-inner)
+	*scroll = max(0, min(*scroll, maxScroll))
 }
 
 func (s *State) FitImage() {
@@ -70,7 +91,47 @@ func (s *State) Key(key string) (bool, bool) {
 	return edit, false
 }
 
+func (s *State) panelNavKey(key string) bool {
+	if s.Panel == "" {
+		return false
+	}
+	inner := max(1, s.Width-4)
+	step := max(1, inner/2)
+	_, content := panelContent(*s)
+	index, scroll := &s.DiagIndex, &s.DiagScroll
+	if s.Panel == "keys" {
+		index, scroll = &s.KeysIndex, &s.KeysScroll
+	}
+	*index = max(0, min(*index, len(content)-1))
+	maxScroll := max(0, utf8.RuneCountInString(content[*index])-inner)
+	switch key {
+	case "up", "k":
+		if *index > 0 {
+			*index--
+			*scroll = 0
+		}
+	case "down", "j":
+		if *index+1 < len(content) {
+			*index++
+			*scroll = 0
+		}
+	case "left", "h":
+		*scroll = max(0, *scroll-step)
+	case "right", "l":
+		*scroll = min(maxScroll, *scroll+step)
+	case "0":
+		*index = 0
+		*scroll = 0
+	default:
+		return false
+	}
+	return true
+}
+
 func (s *State) panKey(key string) bool {
+	if s.panelNavKey(key) {
+		return true
+	}
 	dx, dy := 1, 1
 	if s.Mode.Pixel() {
 		dx = s.CellW
@@ -93,14 +154,7 @@ func (s *State) panKey(key string) bool {
 
 func (s *State) zoomKey(key string) bool {
 	if key == "0" {
-		if s.Mode.Pixel() {
-			s.Fit = true
-			s.FitImage()
-		} else {
-			s.OffsetX = 0
-			s.OffsetY = 0
-		}
-		return true
+		return s.zeroKey()
 	}
 	if key != "+" && key != "-" {
 		return false
@@ -113,6 +167,20 @@ func (s *State) zoomKey(key string) bool {
 		s.Zoom = min(800, s.Zoom*5/4)
 	} else {
 		s.Zoom = max(10, s.Zoom*4/5)
+	}
+	return true
+}
+
+func (s *State) zeroKey() bool {
+	if s.panelNavKey("0") {
+		return true
+	}
+	if s.Mode.Pixel() {
+		s.Fit = true
+		s.FitImage()
+	} else {
+		s.OffsetX = 0
+		s.OffsetY = 0
 	}
 	return true
 }

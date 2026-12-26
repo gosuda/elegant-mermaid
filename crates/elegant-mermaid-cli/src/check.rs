@@ -20,7 +20,10 @@ fn mermaid_source(path: &Path) -> bool {
 fn has_suffix(path: &Path, suffixes: &[&str]) -> bool {
     path.file_name()
         .map(|name| name.to_string_lossy())
-        .is_some_and(|name| suffixes.iter().any(|suffix| name.ends_with(suffix)))
+        .is_some_and(|name| {
+            let lower = name.to_ascii_lowercase();
+            suffixes.iter().any(|suffix| lower.ends_with(suffix))
+        })
 }
 
 fn check_input(path: &Path, bytes: &[u8]) -> Checked {
@@ -355,6 +358,7 @@ mod tests {
             term: String::new(),
             term_program: String::new(),
             auto_colour: false,
+            file_auto_colour: false,
             depth: elegant_mermaid::cells::ColorMode::None,
         }
     }

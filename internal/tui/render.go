@@ -15,19 +15,30 @@ import (
 )
 
 func markdown(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".md", ".markdown", ".mdx":
-		return true
+	base := strings.ToLower(filepath.Base(path))
+	for _, suffix := range []string{".md", ".markdown", ".mdx"} {
+		if strings.HasSuffix(base, suffix) {
+			return true
+		}
 	}
 	return false
 }
 
 func setSourceBlocks(s *State, src []byte) {
 	if !markdown(s.Path) {
+		s.Block = 0
+		s.Blocks = 0
 		return
 	}
 	s.Blocks = len(mermaid.MarkdownBlocks(src))
-	s.Block = max(1, min(s.Block, s.Blocks))
+	if s.Blocks == 0 {
+		s.Block = 0
+		return
+	}
+	if s.Block < 1 {
+		s.Block = 1
+	}
+	s.Block = min(s.Block, s.Blocks)
 }
 
 func Render(ctx context.Context, s State, src []byte) State {
@@ -39,24 +50,17 @@ func Render(ctx context.Context, s State, src []byte) State {
 	s.Diagnostics = nil
 	s.Empty = false
 	s.MissingBlocks = false
-	host := source.NewIndex(src)
-	var block *mermaid.Block
-	if markdown(s.Path) {
-		blocks := mermaid.MarkdownBlocks(src)
-		s.Blocks = len(blocks)
-		s.Block = max(1, min(s.Block, s.Blocks))
-		if len(blocks) == 0 {
-			return missingBlocks(s)
-		}
-		block = &blocks[s.Block-1]
-		src = block.Source
+	host, block, renderSrc, missing := markdownSource(&s, src)
+	if missing {
+		return missingBlocks(s)
 	}
-	d := mermaid.Parse(src)
+	d := mermaid.Parse(renderSrc)
 	s.Kind = "unknown"
 	if k, ok := d.Kind(); ok {
 		s.Kind = k.String()
 	}
 	unknown := collectDiagnostics(&s, d, host, block)
+	s.ClampPanel()
 	if s.Errors > 0 {
 		if !s.WatchLost && (unknown || s.FrameRev == 0 && !s.Empty) {
 			s.Panel = "diagnostics"
@@ -67,10 +71,45 @@ func Render(ctx context.Context, s State, src []byte) State {
 	return renderFrame(ctx, s, d)
 }
 
+func markdownSource(s *State, src []byte) (*source.Index, *mermaid.Block, []byte, bool) {
+	if !markdown(s.Path) {
+		s.Block = 0
+		s.Blocks = 0
+		return source.NewIndex(src), nil, src, false
+	}
+	host := source.NewIndex(src)
+	blocks := mermaid.MarkdownBlocks(src)
+	s.Blocks = len(blocks)
+	if len(blocks) == 0 {
+		s.Block = 0
+		return nil, nil, nil, true
+	}
+	if s.Block < 1 {
+		s.Block = 1
+	}
+	s.Block = min(s.Block, s.Blocks)
+	block := &blocks[s.Block-1]
+	return host, block, block.Source, false
+}
+
 func missingBlocks(s State) State {
 	s.Kind = "-"
+	s.Block = 0
+	s.Blocks = 0
 	s.Errors = 0
+	s.Warnings = 0
+	s.Diagnostics = nil
 	s.MissingBlocks = true
+	s.FrameRev = 0
+	s.Text = nil
+	s.ColoredText = nil
+	s.ContentW = 0
+	s.ContentH = 0
+	s.OffsetX = 0
+	s.OffsetY = 0
+	s.Pixels = nil
+	s.DiagIndex = 0
+	s.DiagScroll = 0
 	if s.AutoPanel {
 		s.Panel = ""
 		s.AutoPanel = false
@@ -147,6 +186,7 @@ func renderPixels(ctx context.Context, d *mermaid.Document, opts mermaid.LayoutO
 func renderFailure(s State, err error) State {
 	s.Errors++
 	s.Diagnostics = append(s.Diagnostics, err.Error())
+	s.ClampPanel()
 	if s.FrameRev == 0 && !s.WatchLost {
 		s.Panel = "diagnostics"
 		s.AutoPanel = true

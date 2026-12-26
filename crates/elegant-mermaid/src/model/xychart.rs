@@ -346,14 +346,18 @@ impl Resolver {
             xs: Vec::new(),
         };
         for index in 0..slots {
-            let source = (index < kept).then(|| {
-                let data = &statement.data.points[index];
-                PointSource {
-                    value: values[index],
+            let source = if index < kept
+                && let (Some(data), Some(&value)) =
+                    (statement.data.points.get(index), values.get(index))
+            {
+                Some(PointSource {
+                    value,
                     span: data.span,
                     label: data.label.as_ref().filter(|_| statement.line),
-                }
-            });
+                })
+            } else {
+                None
+            };
             points.push(point_from(statement.span, source));
             if band {
                 placed.names.push(self.model.x.categories[index].clone());

@@ -25,6 +25,7 @@ pub struct Environment {
     pub term: String,
     pub term_program: String,
     pub auto_colour: bool,
+    pub file_auto_colour: bool,
     pub depth: mermaid::cells::ColorMode,
 }
 
@@ -47,6 +48,10 @@ struct Viewer {
     depth: mermaid::cells::ColorMode,
 }
 impl Viewer {
+    fn install_source(&mut self, bytes: Vec<u8>) {
+        self.source = bytes;
+        self.state.set_source_blocks(&self.source);
+    }
     fn edited(&mut self) {
         self.scheduler = scheduler::step(self.scheduler, Event::Edited).0;
         debug_assert!(
@@ -68,7 +73,9 @@ impl Viewer {
     }
     fn display(&mut self, result: ResultFrame) {
         self.state.display(&result.revision);
-        if result.image.is_some() {
+        if result.revision.missing_blocks {
+            self.image = None;
+        } else if result.image.is_some() {
             self.image = result.image;
         }
     }
@@ -98,7 +105,7 @@ impl Viewer {
         if name == "r" && reload {
             match fs::read(&self.state.path) {
                 Ok(bytes) => {
-                    self.source = bytes;
+                    self.install_source(bytes);
                     self.state.watch_lost = false;
                 }
                 Err(_) => self.state.watch_lost = true,
@@ -148,40 +155,48 @@ fn render(
             image: None,
         });
     }
-    let blocks = mermaid::markdown::blocks(source);
-    let markdown = Path::new(&state.path)
-        .extension()
-        .is_some_and(|extension| matches!(extension.to_str(), Some("md" | "markdown" | "mdx")));
-    if markdown && blocks.is_empty() {
-        return Ok(ResultFrame {
-            revision: RevisionResult {
-                errors: 1,
-                diagnostics: vec![format!(
-                    "no Mermaid blocks found in {}; add a fenced code block labelled mermaid",
-                    state.path
-                )],
-                ..RevisionResult::new(number)
-            },
-            image: None,
-        });
-    }
-    let selected = usize::try_from(state.block.map_or(1, |block| block.0).max(1))?;
-    let (bytes, block) = if markdown {
+    let markdown = crate::check::markdown_host(Path::new(&state.path));
+    if markdown {
+        let (repaired, _) = mermaid::source::repair_utf8(source);
+        let blocks = mermaid::markdown::blocks(repaired.as_bytes());
+        if blocks.is_empty() {
+            return Ok(ResultFrame {
+                revision: RevisionResult {
+                    missing_blocks: true,
+                    ..RevisionResult::new(number)
+                },
+                image: None,
+            });
+        }
+        let selected = usize::try_from(state.block.map_or(1, |block| block.0).max(1))?;
         let index = selected.min(blocks.len());
-        let block = (u32::try_from(index)?, u32::try_from(blocks.len())?);
-        (blocks[index - 1].source.as_ref(), Some(block))
-    } else {
-        (source, None)
-    };
-    let document = mermaid::parse_bytes(bytes);
-    let revision = diagnose_revision(&document, number, block)?;
+        let block_meta = (u32::try_from(index)?, u32::try_from(blocks.len())?);
+        let host = mermaid::source::LineIndex::new(&repaired);
+        let chosen = &blocks[index - 1];
+        let document = mermaid::parse_bytes(&chosen.source);
+        let revision = diagnose_revision(&document, number, Some((block_meta, &host, chosen)))?;
+        return finish_render(&document, revision, options, state.mode, color, cancel);
+    }
+    let document = mermaid::parse_bytes(source);
+    let revision = diagnose_revision(&document, number, None)?;
+    finish_render(&document, revision, options, state.mode, color, cancel)
+}
+
+fn finish_render(
+    document: &mermaid::Document<'_>,
+    revision: RevisionResult,
+    options: &Options,
+    mode: Mode,
+    color: mermaid::ColorMode,
+    cancel: Cancel,
+) -> Result<ResultFrame, TryFromIntError> {
     if revision.errors != 0 {
         return Ok(ResultFrame {
             revision,
             image: None,
         });
     }
-    match render_content(&document, options, state.mode, color, cancel) {
+    match render_content(document, options, mode, color, cancel) {
         Ok((frame, image)) => Ok(ResultFrame {
             revision: RevisionResult {
                 frame: Some(frame),
@@ -207,18 +222,25 @@ fn render(
 fn diagnose_revision(
     document: &mermaid::Document<'_>,
     number: u64,
-    block: Option<(u32, u32)>,
+    host_block: Option<(
+        (u32, u32),
+        &mermaid::source::LineIndex,
+        &mermaid::markdown::Block,
+    )>,
 ) -> Result<RevisionResult, TryFromIntError> {
     let initial = RevisionResult {
         kind: Some(document.kind().map_or("unknown", |kind| kind.id()).into()),
-        block,
+        block: host_block.map(|(meta, _, _)| meta),
         ..RevisionResult::new(number)
     };
     document
         .diagnostics()
         .iter()
         .try_fold(initial, |mut revision, diagnostic| {
-            let position = document.position(diagnostic.span.start);
+            let position = match host_block {
+                Some((_, host, block)) => host.position(block.host_offset(diagnostic.span.start)),
+                None => document.position(diagnostic.span.start),
+            };
             let severity = match diagnostic.severity {
                 mermaid::Severity::Error => {
                     revision.errors += 1;
@@ -403,8 +425,10 @@ fn prepare(args: &[String], environment: &Environment) -> Result<String, ViewErr
     };
     mermaid::theme::resolve(&theme)?;
     let source = fs::read(&path).map_err(|source| input::read_error(&path, source))?;
+    let mut state = ViewState::new(&path, 80, 24, Mode::Cells);
+    state.set_source_blocks(&source);
     let mut viewer = Viewer {
-        state: ViewState::new(&path, 80, 24, Mode::Cells),
+        state,
         options: Options::new(&theme),
         source,
         image: None,
@@ -490,7 +514,8 @@ fn replay_source(
     } else {
         paths::join(&paths::directory(script), argument)
     };
-    viewer.source = fs::read(&path).map_err(|source| input::read_error(&path, source))?;
+    let bytes = fs::read(&path).map_err(|source| input::read_error(&path, source))?;
+    viewer.install_source(bytes);
     if verb == "file-create" {
         viewer.state.watch_lost = false;
     }
@@ -582,11 +607,42 @@ fn live(viewer: &mut Viewer, mode: &str, environment: &Environment) -> Result<()
 
 type RenderCompletion = (bool, Result<ResultFrame, TryFromIntError>);
 
-struct LiveSession {
-    worker: Option<std::thread::JoinHandle<()>>,
+struct WorkerJob {
+    source: Vec<u8>,
+    state: ViewState,
+    options: Options,
+    revision: u64,
+    color: mermaid::ColorMode,
     cancel: Cancel,
-    completion_sender: mpsc::SyncSender<RenderCompletion>,
-    completions: mpsc::Receiver<RenderCompletion>,
+}
+
+type WorkerSpawner =
+    fn(WorkerJob, mpsc::SyncSender<RenderCompletion>) -> std::thread::JoinHandle<()>;
+
+fn spawn_render_worker(
+    job: WorkerJob,
+    sender: mpsc::SyncSender<RenderCompletion>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let result = render(
+            &job.source,
+            &job.state,
+            &job.options,
+            job.revision,
+            job.color,
+            job.cancel.clone(),
+        );
+        let _ = sender.send((job.cancel.is_cancelled(), result));
+    })
+}
+
+struct LiveSession {
+    worker: Option<(
+        std::thread::JoinHandle<()>,
+        mpsc::Receiver<RenderCompletion>,
+    )>,
+    spawner: WorkerSpawner,
+    cancel: Cancel,
     watch_timing: WatchTiming,
     pending: Vec<u8>,
     escape_at: Option<Instant>,
@@ -595,12 +651,14 @@ struct LiveSession {
 
 impl LiveSession {
     fn new() -> Self {
-        let (completion_sender, completions) = mpsc::sync_channel(1);
+        Self::with_spawner(spawn_render_worker)
+    }
+
+    fn with_spawner(spawner: WorkerSpawner) -> Self {
         Self {
             worker: None,
+            spawner,
             cancel: Cancel::default(),
-            completion_sender,
-            completions,
             watch_timing: WatchTiming {
                 debounce: None,
                 poll: Instant::now(),
@@ -645,25 +703,35 @@ impl LiveSession {
     fn service_render(&mut self, viewer: &mut Viewer) -> Result<(), ViewError> {
         if self.worker.is_none() && viewer.scheduler.inflight != 0 {
             self.cancel = Cancel::new();
-            let flag = self.cancel.clone();
-            let source = viewer.source.clone();
-            let state = viewer.state.clone();
-            let options = viewer.options.clone();
-            let revision = viewer.scheduler.inflight;
-            let color = viewer.text_color();
-            let sender = self.completion_sender.clone();
-            self.worker = Some(std::thread::spawn(move || {
-                let result = render(&source, &state, &options, revision, color, flag.clone());
-                let _ = sender.send((flag.is_cancelled(), result));
-            }));
+            let job = WorkerJob {
+                source: viewer.source.clone(),
+                state: viewer.state.clone(),
+                options: viewer.options.clone(),
+                revision: viewer.scheduler.inflight,
+                color: viewer.text_color(),
+                cancel: self.cancel.clone(),
+            };
+            let (sender, receiver) = mpsc::sync_channel(1);
+            let handle = (self.spawner)(job, sender);
+            self.worker = Some((handle, receiver));
         }
         if viewer.scheduler.cancelled {
             self.cancel.cancel();
         }
-        let Ok((aborted, result)) = self.completions.try_recv() else {
+        let Some((_, receiver)) = &self.worker else {
             return Ok(());
         };
-        if let Some(handle) = self.worker.take() {
+        let (aborted, result) = match receiver.try_recv() {
+            Ok(completion) => completion,
+            Err(mpsc::TryRecvError::Empty) => return Ok(()),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                if let Some((handle, _)) = self.worker.take() {
+                    let _ = handle.join();
+                }
+                return Err(ViewError::WorkerFailed);
+            }
+        };
+        if let Some((handle, _)) = self.worker.take() {
             handle.join().map_err(|_| ViewError::WorkerFailed)?;
         }
         let event = if aborted && viewer.scheduler.cancelled {
@@ -697,7 +765,7 @@ impl LiveSession {
 impl Drop for LiveSession {
     fn drop(&mut self) {
         self.cancel.cancel();
-        if let Some(handle) = self.worker.take() {
+        if let Some((handle, _)) = self.worker.take() {
             let _ = handle.join();
         }
     }
@@ -730,7 +798,7 @@ impl WatchTiming {
             self.debounce = None;
             match fs::read(target) {
                 Ok(bytes) => {
-                    viewer.source = bytes;
+                    viewer.install_source(bytes);
                     viewer.state.watch_lost = false;
                     viewer.edited();
                 }
@@ -740,7 +808,7 @@ impl WatchTiming {
         if viewer.state.watch_lost && self.poll.elapsed() >= Duration::from_millis(500) {
             self.poll = Instant::now();
             if let Ok(bytes) = fs::read(target) {
-                viewer.source = bytes;
+                viewer.install_source(bytes);
                 viewer.state.watch_lost = false;
                 viewer.edited();
             }
@@ -902,15 +970,24 @@ fn terminal_text(viewer: &Viewer, output: &mut Vec<u8>) -> Result<(), ViewError>
     }
     let theme = mermaid::theme::resolve(&viewer.options.theme)?;
     let error = mermaid::theme::Token::Error;
-    let error_ink = mermaid::cells::colour::sgr(theme.colour(error), error, viewer.depth);
-    let show_cells = state.mode == Mode::Cells && state.panel == Panel::None && !state.empty;
+    let fg = theme.colour(mermaid::theme::Token::Foreground);
+    let bg = theme.colour(mermaid::theme::Token::Background);
+    let error_ink =
+        mermaid::cells::colour::sgr_against(theme.colour(error), fg, bg, error, viewer.depth);
+    let show_cells = state.mode == Mode::Cells
+        && state.panel == Panel::None
+        && !state.empty
+        && !state.missing_blocks;
     for (row, line) in plain.lines().enumerate() {
         if show_cells
             && row < state.viewport_rows()
             && let Some(source) = state.colored_text.get(state.offset_y + row)
         {
             output.extend_from_slice(colored_slice(source, state.offset_x, state.width).as_bytes());
-        } else if state.panel == Panel::Diagnostics && line.contains("error ") {
+        } else if state.panel == Panel::Diagnostics
+            && line.contains("error ")
+            && error_ink != DEFAULT_INK
+        {
             write!(output, "{error_ink}{line}\x1b[39m")?;
         } else {
             output.extend_from_slice(line.as_bytes());
@@ -953,11 +1030,16 @@ fn composite(viewer: &Viewer, image: &Image) -> Result<Vec<u8>, ViewError> {
 }
 
 fn draw(viewer: &Viewer) -> Result<(), ViewError> {
-    let mut output = b"\x1b[H".to_vec();
+    let mut output = Vec::new();
+    if viewer.state.mode.is_pixel() && (viewer.image.is_some() || viewer.state.missing_blocks) {
+        output.extend_from_slice(b"\x1b_Ga=d,d=A,q=2\x1b\\");
+    }
+    output.extend_from_slice(b"\x1b[H");
     terminal_text(viewer, &mut output)?;
     if viewer.state.mode.is_pixel()
         && viewer.state.panel == Panel::None
         && !viewer.state.empty
+        && !viewer.state.missing_blocks
         && let Some(image) = &viewer.image
     {
         draw_image(viewer, image, &mut output)?;
