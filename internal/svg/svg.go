@@ -22,7 +22,7 @@ const (
 )
 
 type Options struct {
-	Theme, Background                              string
+	Theme, DefaultTheme, Background                string
 	Text                                           TextMode
 	IDPrefix, Title, Description, Kind, FontFamily string
 	Look                                           scene.Look
@@ -51,7 +51,7 @@ func Write(w io.Writer, s scene.Scene, opts Options) error {
 	if !validPrefix(opts.IDPrefix) {
 		return &ConfigError{"invalid ID prefix"}
 	}
-	r, bg, err := prepare(opts)
+	r, bg, err := prepare(opts, s)
 	if err != nil {
 		return err
 	}
@@ -275,8 +275,8 @@ func xmlRune(c rune) rune {
 	return c
 }
 
-func prepare(opts Options) (renderer, string, error) {
-	t, err := theme.Resolve(opts.Theme)
+func prepare(opts Options, s scene.Scene) (renderer, string, error) {
+	t, err := theme.ResolveConfigured(opts.Theme, s.Theme, s.ThemeVariables, opts.DefaultTheme)
 	if err != nil {
 		return renderer{}, "", err
 	}

@@ -110,10 +110,30 @@ fn theme_roundtrip_and_contrast_oracle() {
     assert_eq!(worst, 4);
 }
 #[test]
+fn primary_colour_fallback_text_contrast() {
+    let vars = vec![("primaryColor".to_string(), "#808080".to_string())];
+    let th = resolve_configured("", "", &vars, "").unwrap();
+    assert_eq!(th.colour(Token::Foreground), Colour::default());
+    assert!(contrast(
+        th.colour(Token::Foreground),
+        th.colour(Token::Surface),
+        45
+    ));
+
+    let mut explicit = vars.clone();
+    explicit.push(("primaryTextColor".to_string(), "#123456".to_string()));
+    let th = resolve_configured("", "", &explicit, "").unwrap();
+    assert_eq!(th.colour(Token::Foreground), c("#123456"));
+}
+
+#[test]
 fn built_in_theme_contrast() {
     for name in [
         "elegant-light",
         "elegant-dark",
+        "neutral-light",
+        "neutral-dark",
+        "glimmer",
         "github-light",
         "github-dark",
         "catppuccin-latte",
@@ -309,6 +329,9 @@ fn theme_specified_fallbacks() {
         ("elegant-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
         ("github-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
         ("elegant-dark", &[9][..], &[][..]),
+        ("neutral-light", &[0, 2, 4, 6, 7, 8, 10][..], &[][..]),
+        ("neutral-dark", &[9][..], &[][..]),
+        ("glimmer", &[1, 5, 9, 11][..], &[][..]),
         ("github-dark", &[9][..], &[][..]),
         ("catppuccin-mocha", &[9][..], &[][..]),
     ] {

@@ -34,11 +34,37 @@ func ratio(a, b theme.Colour) float64 {
 	return (math.Max(x, y) + .05) / (math.Min(x, y) + .05)
 }
 
+func TestPrimaryColorFallbackTextContrast(t *testing.T) {
+	vars := [][2]string{{"primaryColor", "#808080"}}
+	th, err := theme.ResolveConfigured("", "", vars, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := th.Colour(theme.Foreground); got != (theme.Colour{}) {
+		t.Fatalf("mid-gray foreground = %s, want black fallback", got.Hex())
+	}
+	if !theme.Contrast(th.Colour(theme.Foreground), th.Colour(theme.Surface), 45) {
+		t.Fatal("fallback foreground does not meet node text contrast")
+	}
+
+	vars = append(vars, [2]string{"primaryTextColor", "#123456"})
+	th, err = theme.ResolveConfigured("", "", vars, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := th.Colour(theme.Foreground); got != colour(t, "#123456") {
+		t.Fatalf("explicit primaryTextColor = %s, want preserved override", got.Hex())
+	}
+}
+
 func TestBuiltInThemeContrast(t *testing.T) {
-	names := []string{"elegant-light", "elegant-dark", "github-light", "github-dark", "catppuccin-latte", "catppuccin-mocha", "nord", "solarized-light", "solarized-dark"}
+	names := []string{"elegant-light", "elegant-dark", "neutral-light", "neutral-dark", "glimmer", "github-light", "github-dark", "catppuccin-latte", "catppuccin-mocha", "nord", "solarized-light", "solarized-dark"}
 	expected := map[string][10]float64{
 		"elegant-light": {15.98, 14.62, 5.79, 5.29, 4.64, 4.25, 3.69, 3.37, 3.53, 3.23},
 		"elegant-dark":  {16.24, 12.81, 9.05, 7.14, 8.97, 7.07, 4.44, 3.50, 6.75, 5.32},
+		"neutral-light": {15.98, 15.58, 5.79, 5.64, 4.64, 4.53, 3.69, 3.59, 3.53, 3.45},
+		"neutral-dark":  {16.24, 13.70, 9.05, 7.63, 8.97, 7.56, 4.44, 3.75, 6.75, 5.69},
+		"glimmer":       {16.00, 11.04, 10.69, 7.37, 10.69, 7.37, 7.26, 5.00, 12.68, 8.75},
 	}
 	for _, name := range names {
 		th, err := theme.Resolve(name)

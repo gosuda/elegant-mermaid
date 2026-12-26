@@ -28,6 +28,14 @@ struct Ink {
 }
 
 pub fn render_braille(scene: &Scene, options: &Options) -> Result<RenderResult, RenderError> {
+    render_braille_with_default(scene, options, "")
+}
+
+pub fn render_braille_with_default(
+    scene: &Scene,
+    options: &Options,
+    default_theme: &str,
+) -> Result<RenderResult, RenderError> {
     if scene.profile() != Profile::Vector {
         return Err(ProfileError {
             want: Profile::Vector,
@@ -35,7 +43,12 @@ pub fn render_braille(scene: &Scene, options: &Options) -> Result<RenderResult, 
         }
         .into());
     }
-    let theme = theme::resolve(&options.theme)?;
+    let theme = theme::resolve_configured(
+        &options.theme,
+        scene.doc_theme(),
+        scene.theme_variables(),
+        default_theme,
+    )?;
     let size = scene.canvas();
     let mut canvas = Canvas::new_braille(size.w, size.h)?;
     let mut labels = Vec::new();

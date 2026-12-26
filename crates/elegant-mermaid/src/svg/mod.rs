@@ -88,6 +88,16 @@ impl Renderer {
 /// Only the scene canvas and display list are read. Callers supply a vector scene;
 /// cell-only symbols are rejected. No host resources or fonts are accessed.
 pub fn write(out: &mut String, scene: &Scene, opts: &Options<'_>) -> Result<(), ConfigError> {
+    write_with_default(out, scene, opts, "")
+}
+
+/// Append one complete SVG document with the host default beneath document config.
+pub fn write_with_default(
+    out: &mut String,
+    scene: &Scene,
+    opts: &Options<'_>,
+    default_theme: &str,
+) -> Result<(), ConfigError> {
     let outlines = match opts.text {
         TextMode::Font => None,
         TextMode::Paths => Some(
@@ -98,7 +108,15 @@ pub fn write(out: &mut String, scene: &Scene, opts: &Options<'_>) -> Result<(), 
     if !valid_prefix(opts.id_prefix) {
         return Err(invalid("invalid ID prefix"));
     }
-    let mut r = Renderer::new(theme::resolve(opts.theme)?, opts.look);
+    let mut r = Renderer::new(
+        theme::resolve_configured(
+            opts.theme,
+            scene.doc_theme(),
+            scene.theme_variables(),
+            default_theme,
+        )?,
+        opts.look,
+    );
     r.scope = style_scope(opts.id_prefix);
     r.outlines = outlines.cloned();
     let bg = if opts.background.is_empty() {

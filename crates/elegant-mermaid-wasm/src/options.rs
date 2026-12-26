@@ -69,6 +69,7 @@ impl Key {
     }
 }
 
+#[derive(Default)]
 pub struct Options {
     pub theme: String,
     pub background: String,
@@ -78,21 +79,6 @@ pub struct Options {
     pub unsafe_fixes: bool,
     pub width: u32,
     pub lint: LintConfig,
-}
-
-impl Default for Options {
-    fn default() -> Options {
-        Options {
-            theme: "elegant-light".to_owned(),
-            background: String::new(),
-            ascii: false,
-            cell: false,
-            model: false,
-            unsafe_fixes: false,
-            width: 0,
-            lint: LintConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -145,7 +131,7 @@ fn member(scanner: &mut Scanner<'_>, op: Op, options: &mut Options) -> Result<()
 
 fn apply(key: Key, raw: &str, options: &mut Options) -> bool {
     match key {
-        Key::Theme => store(&mut options.theme, json::string(raw)),
+        Key::Theme => store(&mut options.theme, nullable(raw)),
         Key::Background => store(&mut options.background, nullable(raw)),
         Key::Charset => store(&mut options.ascii, either(raw, "unicode", "ascii")),
         Key::Profile => store(&mut options.cell, either(raw, "vector", "cell")),
