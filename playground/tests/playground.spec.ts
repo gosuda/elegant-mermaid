@@ -907,6 +907,27 @@ test.describe('radar legend action', () => {
   });
 });
 
+test.describe('themes and document precedence', () => {
+  test('exposes From document, built-in themes, and upstream themes and surfaces active overrides', async ({
+    page,
+  }) => {
+    await openPlayground(page);
+    await setSource(page, '---\nconfig:\n  theme: dark\n---\nflowchart LR\n  A --> B\n');
+    await expect(page.getByTestId('theme-source')).toHaveText('Overrides document (dark)');
+
+    const themeSelect = page.getByLabel('Theme');
+    await themeSelect.selectOption('');
+    await expect(page.getByTestId('theme-source')).toHaveText('Document: dark');
+    await expect.poll(() => svgText(page, 'rust')).toContain('.emd-bg{fill:#333333}');
+    await expect(comparison(page)).toHaveText(IDENTICAL);
+
+    for (const candidate of ['neutral-light', 'neutral-dark', 'glimmer', 'forest']) {
+      await themeSelect.selectOption(candidate);
+      await expect(comparison(page)).toHaveText(IDENTICAL);
+    }
+  });
+});
+
 test.describe('share links', () => {
   test('copies a link that restores source and options', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);

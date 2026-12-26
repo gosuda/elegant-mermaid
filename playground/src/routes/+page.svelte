@@ -4,7 +4,16 @@ import { resolve } from '$app/paths';
 import { BUILD_VERSION, ENGINE_URLS, engineUrl } from '../lib/assets';
 import { boundedExcerpt, type Comparison, compare, type EngineAnswers } from '../lib/compare';
 import { debounce } from '../lib/debounce';
-import { CHARSETS, type Charset, DEFAULT_SOURCE, EMPTY_MESSAGE, INVALID_LINK_MESSAGE, THEMES } from '../lib/defaults';
+import {
+  BUILTIN_THEMES,
+  CHARSETS,
+  type Charset,
+  DEFAULT_SOURCE,
+  EMPTY_MESSAGE,
+  FROM_DOCUMENT_THEME,
+  INVALID_LINK_MESSAGE,
+  UPSTREAM_THEMES,
+} from '../lib/defaults';
 import {
   diagnosticsMatch,
   editorRanges,
@@ -14,6 +23,7 @@ import {
   mergeDiagnostics,
   selectionLabel,
 } from '../lib/diagnostics';
+import { formatThemeSourceNotice } from '../lib/doc-theme';
 import Editor from '../lib/Editor.svelte';
 import EnginePane from '../lib/EnginePane.svelte';
 import {
@@ -108,6 +118,7 @@ const currentInput = $derived(
     issued.maxWidth === maxWidth,
 );
 const sampleKind = $derived(samples.find((entry) => entry.source === source)?.kind ?? '');
+const themeNotice = $derived(formatThemeSourceNotice(theme, source));
 const inferredKind = $derived.by(() => {
   if (sampleKind !== '') {
     return sampleKind;
@@ -793,11 +804,22 @@ onMount(() => {
     <label>
       Theme
       <select value={theme} onchange={(event) => changeOption(() => (theme = event.currentTarget.value))}>
-        {#each THEMES as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
+        <option value={FROM_DOCUMENT_THEME}>From document</option>
+        <optgroup label="Built-in (contrast-tested)">
+          {#each BUILTIN_THEMES as name (name)}
+            <option value={name}>{name}</option>
+          {/each}
+        </optgroup>
+        <optgroup label="Mermaid upstream">
+          {#each UPSTREAM_THEMES as name (name)}
+            <option value={name}>{name}</option>
+          {/each}
+        </optgroup>
       </select>
     </label>
+    {#if themeNotice !== null}
+      <span class="theme-notice" data-testid="theme-source">{themeNotice}</span>
+    {/if}
     <button type="button" onclick={copyLink}>Copy link</button>
   </div>
 
@@ -1155,6 +1177,12 @@ onMount(() => {
   .toolbar select,
   .charset-control select {
     max-width: 100%;
+  }
+
+  .theme-notice {
+    align-self: center;
+    font-size: 0.875rem;
+    color: var(--emd-muted);
   }
 
   .status-area {
