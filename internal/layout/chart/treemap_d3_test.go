@@ -524,7 +524,7 @@ func TestD3ToleranceBoundaryAndMissingDependencies(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(emptyRepo, "corpus"), 0o755))
 	require.NoError(t, os.WriteFile(
 		filepath.Join(emptyRepo, "corpus", "d3-check-exceptions.txt"),
-		[]byte("# documented sort tie\ncpus/sankey/example.mmd"[0:24]+"corpus/sankey/example.mmd n2=1280 n3=1281\n"[0:0]),
+		[]byte("# documented sort tie\ncorpus/sankey/example.mmd n2=1280 n3=1281\n"),
 		0o644,
 	))
 	loaded, err := loadD3Exceptions(emptyRepo)
