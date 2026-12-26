@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -21,9 +23,9 @@ import (
 const defaultKinds = "flowchart,class,state,er,requirement,usecase,c4,agentflow,swimlane"
 
 type options struct {
-	emd, kinds  string
-	jobs        int
-	write, list bool
+	emd, baseEMD, baseRoot, kinds string
+	jobs                          int
+	write, list, nativeOnly       bool
 }
 type metric struct {
 	Schema    int   `json:"schema"`
@@ -36,6 +38,14 @@ type metric struct {
 	Length    int64 `json:"total_route_length"`
 	Area      int64 `json:"canvas_area"`
 	Cost      int64 `json:"soft_cost"`
+}
+type costTerms struct {
+	Crossings int64
+	Bends     int64
+	Against   int64
+	Length    int64
+	Area      int64
+	Total     int64
 }
 type score struct {
 	Crossings int64 `json:"crossings"`
@@ -90,6 +100,8 @@ func parseFlags(args []string, out io.Writer) (options, error) {
 	f := flag.NewFlagSet("quality", flag.ContinueOnError)
 	f.SetOutput(out)
 	f.StringVar(&o.emd, "emd", "bin/emd-go", "metric scoring executable")
+	f.StringVar(&o.baseEMD, "base-emd", "", "optional base executable for full per-fixture comparison")
+	f.StringVar(&o.baseRoot, "base-root", "", "base checkout for -base-emd (default: parent of the executable's bin directory)")
 	f.StringVar(&o.kinds, "kinds", defaultKinds, "comma-separated layered kinds")
 	f.IntVar(&o.jobs, "jobs", runtime.NumCPU(), "maximum concurrent fixtures")
 	f.BoolVar(&o.write, "write", false, "rewrite the committed fixture list and quality record (parent only)")
@@ -115,12 +127,12 @@ func selectedKinds(text string) ([]string, error) {
 	return kinds, nil
 }
 
-func fixturePaths(kinds string) ([]string, error) {
+func fixturePaths(root, kinds string) ([]string, error) {
 	selected, err := selectedKinds(kinds)
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile("corpus/verdicts.json")
+	data, err := os.ReadFile(filepath.Join(root, "corpus/verdicts.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +172,7 @@ func compareFile(path string, expected []byte, write bool) (bool, error) {
 }
 
 func prepareFixtures(o options, out, errOut io.Writer) ([]string, bool, error) {
-	paths, err := fixturePaths(o.kinds)
+	paths, err := fixturePaths(".", o.kinds)
 	if err != nil {
 		return nil, false, err
 	}
@@ -181,18 +193,93 @@ func prepareFixtures(o options, out, errOut io.Writer) ([]string, bool, error) {
 	return paths, listOK, nil
 }
 
-func run(o options, out, errOut io.Writer) (bool, error) {
-	paths, listOK, err := prepareFixtures(o, out, errOut)
+func baseCheckoutRoot(o options) (string, error) {
+	if o.baseRoot != "" {
+		return filepath.Abs(o.baseRoot)
+	}
+	abs, err := filepath.Abs(o.baseEMD)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	if o.list {
-		return true, nil
+	if filepath.Base(filepath.Dir(abs)) != "bin" {
+		return "", errors.New("base executable is not in a checkout bin directory; pass -base-root")
 	}
-	fixtures, err := collect(o, paths)
+	return filepath.Dir(filepath.Dir(abs)), nil
+}
+
+func executablePath(path string) (string, error) {
+	if !strings.ContainsRune(path, os.PathSeparator) {
+		return path, nil
+	}
+	return filepath.Abs(path)
+}
+
+type baseInputs struct {
+	fixtures []fixture
+	hashes   map[string]string
+	refs     map[string]string
+}
+
+func collectBaseInputs(o options) (baseInputs, error) {
+	var out baseInputs
+	if o.baseEMD == "" {
+		return out, nil
+	}
+	baseRoot, err := baseCheckoutRoot(o)
 	if err != nil {
-		return false, err
+		return out, err
 	}
+	basePaths, err := fixturePaths(baseRoot, o.kinds)
+	if err != nil {
+		return out, err
+	}
+	out.refs, err = pinnedReferenceVersions(filepath.Join(baseRoot, "tools/upstream-oracle/package.json"))
+	if err != nil {
+		return out, err
+	}
+	out.hashes, err = hashFixtureFiles(baseRoot, basePaths)
+	if err != nil {
+		return out, err
+	}
+	baseExec, err := executablePath(o.baseEMD)
+	if err != nil {
+		return out, err
+	}
+	baseOpts := o
+	baseOpts.emd = baseExec
+	baseOpts.nativeOnly = true
+	out.fixtures, err = collect(baseOpts, baseRoot, basePaths)
+	return out, err
+}
+
+func emitBaseComparison(base baseInputs, candidate []fixture, errOut io.Writer) error {
+	candRefs, err := pinnedReferenceVersions("tools/upstream-oracle/package.json")
+	if err != nil {
+		return err
+	}
+	candHashes, err := hashFixtureFiles(".", pathsOfFixtures(candidate))
+	if err != nil {
+		return err
+	}
+	lines, err := compareBaseCandidate(base.fixtures, candidate, base.hashes, candHashes, base.refs, candRefs)
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		_, _ = fmt.Fprintln(errOut, line)
+	}
+	return nil
+}
+
+func pathsOfFixtures(fixtures []fixture) []string {
+	paths := make([]string, len(fixtures))
+	for i, f := range fixtures {
+		paths[i] = f.Path
+	}
+	return paths
+}
+
+func finishRun(o options, fixtures []fixture, listOK bool, out, errOut io.Writer) (bool, error) {
 	computed, data, err := measureRecord(fixtures)
 	if err != nil {
 		return false, err
@@ -206,6 +293,30 @@ func run(o options, out, errOut io.Writer) (bool, error) {
 		return false, err
 	}
 	return listOK && checks[0] && ratchetOK, nil
+}
+
+func run(o options, out, errOut io.Writer) (bool, error) {
+	paths, listOK, err := prepareFixtures(o, out, errOut)
+	if err != nil {
+		return false, err
+	}
+	if o.list {
+		return true, nil
+	}
+	base, err := collectBaseInputs(o)
+	if err != nil {
+		return false, err
+	}
+	fixtures, err := collect(o, ".", paths)
+	if err != nil {
+		return false, err
+	}
+	if o.baseEMD != "" {
+		if err := emitBaseComparison(base, fixtures, errOut); err != nil {
+			return false, err
+		}
+	}
+	return finishRun(o, fixtures, listOK, out, errOut)
 }
 
 func checkRecord(write bool, computed record, data []byte, errOut io.Writer) (bool, error) {
@@ -223,14 +334,194 @@ func checkRecord(write bool, computed record, data []byte, errOut io.Writer) (bo
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", recordPath, err)
 	}
+	sharedLines, hasWorseOutlier := sharedExceptionChanges(committed, computed)
+	for _, line := range sharedLines {
+		_, _ = fmt.Fprintf(errOut, "%s: %s\n", recordPath, line)
+	}
 	problems := regressions(committed, computed)
 	for _, problem := range problems {
 		_, _ = fmt.Fprintf(errOut, "%s: %s\n", recordPath, problem)
 	}
 	if len(problems) == 0 {
-		_, _ = fmt.Fprintf(errOut, "%s: the layouts improve on the record; tighten it with go run ./tools/quality -write\n", recordPath)
+		if hasWorseOutlier {
+			_, _ = fmt.Fprintf(errOut, "%s: aggregate totals hold, but shared exceptions worsened; reviewer decision required before tightening with go run ./tools/quality -write\n", recordPath)
+		} else {
+			_, _ = fmt.Fprintf(errOut, "%s: the layouts improve on the record; tighten it with go run ./tools/quality -write\n", recordPath)
+		}
 	}
 	return len(problems) == 0, nil
+}
+
+func sharedExceptionChanges(committed, computed record) ([]string, bool) {
+	baseByPath := make(map[string]exception, len(committed.Exceptions))
+	for _, e := range committed.Exceptions {
+		baseByPath[e.Path] = e
+	}
+	var lines []string
+	worseOutlier := false
+	for _, cur := range computed.Exceptions {
+		prev, ok := baseByPath[cur.Path]
+		if !ok || prev.Ours == cur.Ours {
+			continue
+		}
+		dc := cur.Ours.Crossings - prev.Ours.Crossings
+		ds := cur.Ours.Cost - prev.Ours.Cost
+		worse := dc > 0 || ds > 0
+		if worse {
+			worseOutlier = true
+		}
+		note := ""
+		if worse {
+			note = " (worse outlier; reviewer decision required)"
+		}
+		lines = append(lines, fmt.Sprintf("shared exception %s: crossings %d -> %d (%+d), soft_cost %d -> %d (%+d)%s",
+			cur.Path, prev.Ours.Crossings, cur.Ours.Crossings, dc, prev.Ours.Cost, cur.Ours.Cost, ds, note))
+	}
+	return lines, worseOutlier
+}
+
+func pinnedReferenceVersions(pkgPath string) (map[string]string, error) {
+	raw, err := os.ReadFile(pkgPath)
+	if err != nil {
+		return nil, err
+	}
+	var pkg struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, 2)
+	for _, dep := range []string{"@dagrejs/dagre", "elkjs"} {
+		ver, ok := pkg.Dependencies[dep]
+		if !ok || ver == "" {
+			return nil, fmt.Errorf("%s: missing pinned dependency %s", pkgPath, dep)
+		}
+		out[dep] = ver
+	}
+	return out, nil
+}
+
+func hashFixtureFiles(root string, paths []string) (map[string]string, error) {
+	out := make(map[string]string, len(paths))
+	for _, p := range paths {
+		raw, err := os.ReadFile(filepath.Join(root, p))
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(raw)
+		out[p] = hex.EncodeToString(sum[:])
+	}
+	return out, nil
+}
+
+func checkBaseReferenceVersions(baseRefs, candRefs map[string]string) error {
+	for _, dep := range []string{"@dagrejs/dagre", "elkjs"} {
+		if baseRefs[dep] == "" || baseRefs[dep] != candRefs[dep] {
+			return fmt.Errorf("pinned reference version mismatch for %s (%q vs %q)", dep, baseRefs[dep], candRefs[dep])
+		}
+	}
+	return nil
+}
+
+func baseComparisonLine(path string, inputChanged bool, b, c metric) string {
+	cause := "layout changed"
+	if inputChanged {
+		cause = "input changed"
+	}
+	dc := c.Crossings - b.Crossings
+	ds := c.Cost - b.Cost
+	note := ""
+	if !inputChanged && (dc > 0 || ds > 0) {
+		note = " (worse outlier; reviewer decision required)"
+	}
+	return fmt.Sprintf("compare %s [%s]: crossings %d -> %d (%+d), soft_cost %d -> %d (%+d)%s",
+		path, cause, b.Crossings, c.Crossings, dc, b.Cost, c.Cost, ds, note)
+}
+
+func sameLayoutMetrics(b, c metric) bool {
+	return b.Crossings == c.Crossings && b.Cost == c.Cost && b.Bends == c.Bends && b.Against == c.Against && b.Length == c.Length && b.Area == c.Area
+}
+
+func compareBaseCandidate(base, candidate []fixture, baseHashes, candHashes, baseRefs, candRefs map[string]string) ([]string, error) {
+	if len(base) != len(candidate) {
+		return nil, fmt.Errorf("fixture list length changed (%d vs %d)", len(base), len(candidate))
+	}
+	if err := checkBaseReferenceVersions(baseRefs, candRefs); err != nil {
+		return nil, err
+	}
+	var lines []string
+	for i := range candidate {
+		if base[i].Path != candidate[i].Path {
+			return nil, fmt.Errorf("fixture order mismatch at %d (%s vs %s)", i, base[i].Path, candidate[i].Path)
+		}
+		path := candidate[i].Path
+		inputChanged := baseHashes[path] != candHashes[path]
+		b, c := base[i].Ours, candidate[i].Ours
+		if !inputChanged && sameLayoutMetrics(b, c) {
+			continue
+		}
+		lines = append(lines, baseComparisonLine(path, inputChanged, b, c))
+	}
+	return lines, nil
+}
+
+func decomposeCost(m metric) costTerms {
+	nodes := max(int64(1), m.Nodes)
+	mean := max(int64(1), m.Mean)
+
+	lenTerm := m.Length / mean
+
+	var areaNum, denom, areaQuot big.Int
+	areaNum.SetInt64(m.Area)
+	denom.SetInt64(mean)
+	denom.Mul(&denom, big.NewInt(mean))
+	denom.Mul(&denom, big.NewInt(nodes))
+	areaQuot.Div(&areaNum, &denom)
+	areaTerm := areaQuot.Int64()
+
+	crossTerm := 10 * m.Crossings
+	bendTerm := 2 * m.Bends
+	againstTerm := 5 * m.Against
+	return costTerms{
+		Crossings: crossTerm,
+		Bends:     bendTerm,
+		Against:   againstTerm,
+		Length:    lenTerm,
+		Area:      areaTerm,
+		Total:     crossTerm + bendTerm + againstTerm + lenTerm + areaTerm,
+	}
+}
+
+func diffCostTerms(ours, ref metric) (costTerms, string, int64) {
+	o := decomposeCost(ours)
+	r := decomposeCost(ref)
+	diff := costTerms{
+		Crossings: o.Crossings - r.Crossings,
+		Bends:     o.Bends - r.Bends,
+		Against:   o.Against - r.Against,
+		Length:    o.Length - r.Length,
+		Area:      o.Area - r.Area,
+		Total:     o.Total - r.Total,
+	}
+	terms := []struct {
+		name  string
+		delta int64
+	}{
+		{"crossings", diff.Crossings},
+		{"bends", diff.Bends},
+		{"against_flow", diff.Against},
+		{"route_length", diff.Length},
+		{"area", diff.Area},
+	}
+	bestName := "none"
+	bestVal := int64(0)
+	for _, term := range terms {
+		if term.delta > bestVal {
+			bestName, bestVal = term.name, term.delta
+		}
+	}
+	return diff, bestName, bestVal
 }
 
 func readRecord(data []byte, schema int) (record, error) {
@@ -306,7 +597,7 @@ func regressions(committed, computed record) []string {
 	return problems
 }
 
-func collect(o options, paths []string) ([]fixture, error) {
+func collect(o options, root string, paths []string) ([]fixture, error) {
 	fixtures := make([]fixture, len(paths))
 	errs := make([]error, len(paths))
 	jobs := make(chan int)
@@ -314,7 +605,7 @@ func collect(o options, paths []string) ([]fixture, error) {
 	for range min(o.jobs, len(paths)) {
 		workers.Go(func() {
 			for index := range jobs {
-				fixtures[index], errs[index] = readFixture(o.emd, paths[index])
+				fixtures[index], errs[index] = readFixture(root, o.emd, paths[index], o.nativeOnly)
 			}
 		})
 	}
@@ -331,16 +622,19 @@ func collect(o options, paths []string) ([]fixture, error) {
 	return fixtures, nil
 }
 
-func readFixture(emd, path string) (fixture, error) {
+func readFixture(root, emd, path string, nativeOnly bool) (fixture, error) {
 	f := fixture{Path: path}
 	targets := []*metric{&f.Ours, &f.Dagre, &f.ELK}
 	engines := []string{"", "dagre", "elk"}
+	if nativeOnly {
+		engines = engines[:1]
+	}
 	for index, engine := range engines {
-		args, err := metricArgs(path, engine)
+		args, err := metricArgs(root, path, engine)
 		if err != nil {
 			return f, err
 		}
-		m, err := readMetric(emd, args)
+		m, err := readMetric(root, emd, args)
 		if err != nil {
 			return f, fmt.Errorf("%s (%s): %w", path, engine, err)
 		}
@@ -349,19 +643,20 @@ func readFixture(emd, path string) (fixture, error) {
 	return f, nil
 }
 
-func metricArgs(path, engine string) ([]string, error) {
+func metricArgs(root, path, engine string) ([]string, error) {
 	if engine == "" {
 		return []string{"layout", "--metrics", path}, nil
 	}
 	dump := filepath.Join("corpus/.cache/quality", path+"."+engine+".json")
-	if _, err := os.Stat(dump); err != nil {
+	if _, err := os.Stat(filepath.Join(root, dump)); err != nil {
 		return nil, fmt.Errorf("baseline %s: %w", dump, err)
 	}
 	return []string{"layout", "--metrics", "--dump", dump}, nil
 }
 
-func readMetric(emd string, args []string) (metric, error) {
+func readMetric(root, emd string, args []string) (metric, error) {
 	cmd := exec.Command(emd, args...)
+	cmd.Dir = root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()
@@ -468,13 +763,25 @@ func evaluate(fixtures []fixture) [4]bool {
 	return checks
 }
 
-func printReport(out io.Writer, fixtures []fixture, checks [4]bool, ratchetOK bool) error {
-	for _, f := range fixtures {
-		_, err := fmt.Fprintf(out, "%s ours=%d/%d dagre=%d/%d elk=%d/%d exception=%t\n", f.Path, f.Ours.Crossings, f.Ours.Cost, f.Dagre.Crossings, f.Dagre.Cost, f.ELK.Crossings, f.ELK.Cost, isException(f))
-		if err != nil {
-			return err
-		}
-	}
+func addCostTerms(sum *costTerms, m metric) {
+	terms := decomposeCost(m)
+	sum.Crossings += terms.Crossings
+	sum.Bends += terms.Bends
+	sum.Against += terms.Against
+	sum.Length += terms.Length
+	sum.Area += terms.Area
+	sum.Total += terms.Total
+}
+
+func printExceptionTerms(out io.Writer, f fixture) error {
+	bestName, bestMetric := bestBaseline(f)
+	diff, largestName, largestVal := diffCostTerms(f.Ours, bestMetric)
+	_, err := fmt.Fprintf(out, "  terms(%s vs %s): crossings=%+d bends=%+d against_flow=%+d route_length=%+d area=%+d total=%+d largest_excess=%s(%+d)\n",
+		f.Path, bestName, diff.Crossings, diff.Bends, diff.Against, diff.Length, diff.Area, diff.Total, largestName, largestVal)
+	return err
+}
+
+func printVerdicts(out io.Writer, checks [4]bool, ratchetOK bool) error {
 	verdicts := []struct {
 		name string
 		pass bool
@@ -496,4 +803,35 @@ func printReport(out io.Writer, fixtures []fixture, checks [4]bool, ratchetOK bo
 		}
 	}
 	return nil
+}
+
+func printReport(out io.Writer, fixtures []fixture, checks [4]bool, ratchetOK bool) error {
+	var sumOurs, sumBest costTerms
+	for _, f := range fixtures {
+		exc := isException(f)
+		_, err := fmt.Fprintf(out, "%s ours=%d/%d dagre=%d/%d elk=%d/%d exception=%t\n", f.Path, f.Ours.Crossings, f.Ours.Cost, f.Dagre.Crossings, f.Dagre.Cost, f.ELK.Crossings, f.ELK.Cost, exc)
+		if err != nil {
+			return err
+		}
+		_, bestMetric := bestBaseline(f)
+		addCostTerms(&sumOurs, f.Ours)
+		addCostTerms(&sumBest, bestMetric)
+		if exc {
+			if err := printExceptionTerms(out, f); err != nil {
+				return err
+			}
+		}
+	}
+	if len(fixtures) > 0 {
+		if _, err := fmt.Fprintf(out, "term deltas vs best baseline: crossings=%+d bends=%+d against_flow=%+d route_length=%+d area=%+d total=%+d\n",
+			sumOurs.Crossings-sumBest.Crossings,
+			sumOurs.Bends-sumBest.Bends,
+			sumOurs.Against-sumBest.Against,
+			sumOurs.Length-sumBest.Length,
+			sumOurs.Area-sumBest.Area,
+			sumOurs.Total-sumBest.Total); err != nil {
+			return err
+		}
+	}
+	return printVerdicts(out, checks, ratchetOK)
 }

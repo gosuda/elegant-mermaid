@@ -50,7 +50,11 @@ fn dispatch_text(args: &[OsString]) -> (String, String, i32) {
         return (USAGE.into(), String::new(), 0);
     }
     if command == "--version" {
-        return ("emd 0.1.0\n".into(), String::new(), 0);
+        return (
+            format!("emd {}\n", env!("CARGO_PKG_VERSION")),
+            String::new(),
+            0,
+        );
     }
     if wants_help(args) && command != "kernel-eval" {
         return help(&command);

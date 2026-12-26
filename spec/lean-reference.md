@@ -75,7 +75,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
 
 ## Random diagrams (`tools/randgraph`)
 
-- lean-reference-29: Each file in `corpus/.cache/random/` MUST be Mermaid source of one kind, and Go, Rust, and Lean MUST accept every file. [just lean-parity]
+- lean-reference-29: Each file in `corpus/.cache/random/` MUST be Mermaid source of one kind, all 14000 generated files across the seven families MUST have pairwise-distinct source bytes, and Go, Rust, and Lean MUST accept every file. [just lean-parity]
 - lean-reference-30: `tools/randgraph` MUST be a Go program of `package main` with no flags, and it MUST write cases 0 to 1999 for each family in this order: `layered`, `sequence`, `grid`, `tree`, `lanes`, `chart`, `railroad`. [just lean-parity]
 - lean-reference-31: The program MUST overwrite a file of the same name, MUST delete nothing, and MUST also write `corpus/.cache/random/<F>.txt`, the list of that family's paths in case order, which the gate recipes take through `FILES`. [just lean-parity]
 - lean-reference-32: The draw rules of each family MUST live in the Go package `tools/randgraph/gen`, which Go tests import. [just go-check]
@@ -94,7 +94,7 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
 - lean-reference-36: For family `F` and case `i`, the stream state MUST start as `s = i + 1` in 32 bits, and a draw MUST run `s ^= s << 13`, then `s ^= s >> 17`, then `s ^= s << 5`, each step in 32 bits, where `>>` is a logical shift; the draw MUST return the new `s`, the stream MUST depend on `i` only, and the state MUST never become 0. [just go-check]
 - lean-reference-37: `draw(lo, hi)` MUST return `lo + floor_mod(s, hi - lo + 1)` on the unsigned value of the stream, with `lo <= hi`, and each draw of a family rule MUST be one call made in the order written. [just go-check]
 - lean-reference-38: The fixed list `WORDS` MUST hold these 16 words at indices 0 to 15: `amber`, `birch`, `cedar`, `delta`, `ember`, `fjord`, `garnet`, `harbor`, `iris`, `juniper`, `kelp`, `lumen`, `maple`, `nectar`, `onyx`, `pine`. [just go-check]
-- lean-reference-39: `label(k)` MUST call `draw(0, 15)` to get `w` and MUST return `WORDS[w]` followed by the decimal `k`, with no space, where `k` is the 0-based index of the element in its file, so a label holds only ASCII letters and digits. [just go-check]
+- lean-reference-39: For case `i`, `label(k)` MUST call `draw(0, 15)` to get `w` and MUST return `WORDS[w]` followed by the decimal `2000 * i + k`, with no space, where `k` is the 0-based index of the element in its file, so a label holds only ASCII letters and digits. [just go-check]
 - lean-reference-40: Each file MUST use LF line endings, ASCII only, and one final LF, with no blank line, no tab, and no trailing space, each statement on one line, and at most 30 nodes or items. [just lean-parity]
 - lean-reference-41: A file of the `layered` family MUST draw `n = draw(2, 30)`, then `L_i = label(i)` for `i` from 0 to `n - 1`, then `e = draw(1, n)`, then for `j` from 0 to `e - 1`, `a_j = draw(0, n - 2)` and `b_j = draw(a_j + 1, n - 1)`. Its lines MUST be `flowchart TD`, then `n{i}[{L_i}]` for each `i`, then `n{a_j} --> n{b_j}` for each `j`. Every edge MUST run from a lower index to a higher one, so the graph MUST hold no cycle, self-loop, subgraph, or edge label, and a repeated edge MUST be kept. [just lean-parity]
 - lean-reference-42: Each example in this section MUST illustrate its diagram family. It does not specify the output of case 0. [just go-check]
@@ -143,18 +143,18 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     ```
 
 - lean-reference-49: A file of the `lanes` family MUST draw `t = draw(3, 30)`, then for `q` from 0 to `t - 1` a value `r = draw(0, 9)` followed by the action for `r`. [just go-check]
-- lean-reference-50: The state of the `lanes` family MUST be: the branch list starts with `main`, whose head is none, and `current` is `main`. A commit MUST record the branch that was `current` when it was made, and a branch head MUST be its latest commit, or none. [just go-check]
-- lean-reference-51: For `r` from 0 to 4, and for every fallback of the rules below, the action MUST be a commit: add a commit to `current`, set its head, and emit `commit`. [just go-check]
+- lean-reference-50: The state of the `lanes` family MUST be: the branch list starts with `main`, whose head is none, `current` is `main`, and the commit count `c` starts at 0. A commit MUST record the branch that was `current` when it was made, and a branch head MUST be its latest commit, or none. [just go-check]
+- lean-reference-51: For case `i`, for `r` from 0 to 4, and for every fallback of the rules below, the action MUST be a commit: add 1 to `c`, add commit `c` to `current`, set its head, and emit `commit id: "c{2000 * i + c}"`. [just go-check]
 - lean-reference-52: For `r` equal to 5, the action MUST be: when the list holds fewer than 4 branches and `head(current)` is set, draw `w = draw(0, 15)`, name the new branch `WORDS[w]` followed by the number of branches in the list, append it with head `head(current)`, make it `current`, and emit `branch {name}`. Otherwise the action MUST be a commit. [just go-check]
 - lean-reference-53: For `r` equal to 6, the action MUST be: let `others` be the branches other than `current` in list order. When `others` is not empty, draw `j = draw(0, len(others) - 1)`, make `others[j]` `current`, and emit `checkout {name}`. Otherwise commit. [just go-check]
-- lean-reference-54: For `r` from 7 to 9, the action MUST be: let `eligible` be the branches `B` other than `current`, in list order, where `head(B)` is set, `head(current)` is set, `head(B)` differs from `head(current)`, and the branch of `head(current)` is not `B`. When `eligible` is not empty, draw `j = draw(0, len(eligible) - 1)`, emit `merge {name}` for `B = eligible[j]`, and add a commit to `current`. Otherwise commit. [just go-check]
+- lean-reference-54: For `r` from 7 to 9, the action MUST be: let `eligible` be the branches `B` other than `current`, in list order, where `head(B)` is set, `head(current)` is set, `head(B)` differs from `head(current)`, and the branch of `head(current)` is not `B`. When `eligible` is not empty, draw `j = draw(0, len(eligible) - 1)`, emit `merge {name}` for `B = eligible[j]`, add 1 to `c`, and add commit `c` to `current`. Otherwise commit. [just go-check]
 - lean-reference-55: The lines of a `lanes` file MUST be `gitGraph`, then one line per action, in order. Mermaid's `branch` MUST make the new branch current. [just lean-parity]
 
     ```
     gitGraph
-    commit
+    commit id: "c1"
     branch birch1
-    commit
+    commit id: "c2"
     checkout main
     merge birch1
     ```
@@ -170,15 +170,15 @@ This file fixes the scope, project layout, gates, proof hygiene, fuel scheme, wo
     line [30, 3, 88]
     ```
 
-- lean-reference-58: A file of the `railroad` family MUST draw `R = draw(1, 3)`, then for `i` from 0 to `R - 1` a value `k = draw(0, 7)` followed by the body that the rules below fix. [just go-check]
+- lean-reference-58: A file of the `railroad` family MUST draw `R = draw(1, 3)`, then for `m` from 0 to `R - 1` a value `k = draw(0, 7)` followed by the body that the rules below fix. [just go-check]
 - lean-reference-59: For `k` from 0 to 2 the body MUST be one leaf of kind `k`, for `k` equal to 3 or 4 it MUST be a `sequence` for 3 or a `choice` for 4 with `c = draw(2, 3)` leaf children, and for `k` from 5 to 7 it MUST be `optional` for 5, `oneOrMore` for 6, or `zeroOrMore` for 7 with one leaf child. [just go-check]
-- lean-reference-60: A leaf child MUST first draw its kind `q = draw(0, 2)`, then its payload: `terminal('{WORDS[draw(0, 15)]}')` for kind 0, `nonterminal('r{draw(0, R - 1)}')` for kind 1, and `special('{WORDS[draw(0, 15)]}')` for kind 2, where railroad words carry no index. [just go-check]
-- lean-reference-61: The lines of a `railroad` file MUST be `railroad-beta`, then `r{i} = {body} ;` for each `i`. Each body MUST hold at most 4 nodes, and a file MUST hold at most 12. [just lean-parity]
+- lean-reference-60: For case `i`, a leaf child MUST first draw its kind `q = draw(0, 2)`, then its payload: `terminal('{WORDS[draw(0, 15)]}')` for kind 0, `nonterminal('r{2000 * i}r{draw(0, R - 1)}')` for kind 1, and `special('{WORDS[draw(0, 15)]}')` for kind 2, where railroad words carry no index. [just go-check]
+- lean-reference-61: For case `i`, the lines of a `railroad` file MUST be `railroad-beta`, then `r{2000 * i}r{m} = {body} ;` for `m` from 0 to `R - 1`. Each body MUST hold at most 4 nodes, and a file MUST hold at most 12. [just lean-parity]
 
     ```
     railroad-beta
-    r0 = sequence(terminal('amber'), nonterminal('r1')) ;
-    r1 = optional(special('birch')) ;
+    r0r0 = sequence(terminal('amber'), nonterminal('r0r1')) ;
+    r0r1 = optional(special('birch')) ;
     ```
 
 ## Proof hygiene

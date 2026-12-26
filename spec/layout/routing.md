@@ -63,8 +63,8 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
     They do not lie beyond the top or bottom rank, because a route there would cross the interior ranks.
 - routing-25: `R` MUST be `max over every node v of the component's proper graph (real, dummy, label, and border nodes) of (xr_v + E_v)`, where `E_v` is the loop extent (0 for a node without loops). [just lean-parity]
     No loop of `v` reaches past `xr_v + E_v`. Here `xr_v = x_v - floor_div(w_v, 2) + w_v` is the right border of node `v`, where `x_v` is its centre.
-- routing-26: `max_lw` MUST be the widest label among the reversed edges of the component, or 0 when none is labelled, and the lane of the `i`-th unreserved reversed edge in declaration order (0-based) MUST be `lane_i = R + slot + i * (2 * slot + max_lw)`. [just lean-parity]
-    A label box of width `max_lw`, with one `slot` of clearance on each side, fits between lane `i` and lane `i + 1`.
+- routing-26: Let `lw_j` be the measured width of the label stack on the `j`-th unreserved reversed edge of the component in declaration order (0-based), or 0 when that edge has no label. The lane of the `i`-th unreserved reversed edge in declaration order MUST be `lane_i = R + slot + sum_{j=0}^{i-1} (2 * slot + lw_j)`. [just lean-parity]
+    A label stack of width `lw_i`, with one `slot` of clearance on each side, fits between lane `i` and lane `i + 1`, and uniform widths `lw_j = W` reproduce `R + slot + i * (2 * slot + W)`. Reserved lanes inside regions and self-loop extents remain separate.
 - routing-27: A reversed label MUST start at `left = lane_i + slot`. Its preferred top is `top0 = floor_div(cs + ct, 2) - floor_div(lh_i, 2)`. Use this top if it clears all crossing lines. Otherwise use the nearest clear top, breaking ties upward. [just lean-parity]
     For each end of each reversed edge `j`, let `x` be that end's port column and `y` its slot line. Include `y` when `min(x, lane_j) < left + lw_i` and `left <= max(x, lane_j)`.
     Let `c = floor_div(slot, 2)`. A line `y` blocks exactly the integer tops in `[y - lh_i - c + 1, y + c + 1)`.
@@ -87,7 +87,7 @@ This file defines the ports, the orthogonal routing with slot assignment, the re
 
 ## Final connections
 
-These rules construct the candidate paths. After placing boxes and labels, apply the clear-channel rule in `spec/scene.md`. It can replace a detour, including an exterior return, without changing the direction, box placement or label reservation. A labelled return keeps its lane.
+These rules construct the candidate paths. After placing boxes and labels, apply the clear-channel rule in `spec/scene.md`. It can replace a detour, including an exterior return, without changing the direction, box placement or label reservation. A labelled return keeps its lane. In the vector profile on layered kinds, interior six-point orthogonal U-jogs and rectangular endpoint stubs whose painted wire endpoints match their dump endpoints are also collapsed when clear of boxes, group headings, labels, and new collinear route overlaps, strictly reducing bends without increasing crossings or Manhattan length.
 
 ## Tie-breaks
 

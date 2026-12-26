@@ -13,6 +13,7 @@ use crate::geom::{GeomError as LayoutError, Point, Rect, Size};
 use crate::model::swimlane::Model;
 use crate::scene::{self, BoxRole, DumpOptions, GroupRole, Item, PathCommand, Profile, Scene};
 
+mod boundary;
 mod ends;
 mod proximity;
 mod routing;
@@ -294,9 +295,10 @@ fn pin_bands(
     spans: &pipeline::LabelSpans,
 ) -> Result<Scene, LayoutError> {
     let axis = cross_axis(input.direction);
+    let slot = i64::from(constant(input.profile, "slot")?);
     let title = i64::from(constant(input.profile, "line_h")?);
     let clear = i64::from(constant(input.profile, "cluster_pad")?)
-        .checked_add(i64::from(constant(input.profile, "slot")?))
+        .checked_add(slot)
         .ok_or(LayoutError::Overflow)?;
     let lanes: Vec<&str> = input
         .groups
@@ -375,7 +377,7 @@ fn pin_bands(
     let mut labels = plan_labels(&dump, headings);
     routing::Router {
         axis,
-        slot: i64::from(constant(input.profile, "slot")?),
+        slot,
         bend: i64::from(constant(input.profile, "rank_gap")?),
     }
     .run(&mut dump, &mut items, (&bands, &original), &labels.fixed)?;
@@ -400,6 +402,14 @@ fn pin_bands(
         },
     };
     ends::attach_lane_ends(&mut dump, &mut items, axis, &frames)?;
+    let bctx = boundary::BoundaryContext {
+        input,
+        canvas,
+        axis,
+        slot,
+        headings: &labels.fixed[..heading_count],
+    };
+    boundary::shorten_boundaries(&bctx, &mut dump, &mut items);
     proximity::improve_labels(
         &mut dump,
         &mut items,

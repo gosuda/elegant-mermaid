@@ -6,7 +6,9 @@ import Elegant.Layered.BoxRouteIdsDisjoint
 import ElegantGeometry.Validator
 
 set_option autoImplicit false
-/-! Both flowchart candidates must come from an admitted family execution. Restoring the authored direction transports hard constraints through route reversal. -/
+/-! Both flowchart candidates must come from an admitted family execution, and any reciprocal-hub
+port refinement is gated by the executable hard-constraint validator. Restoring the authored
+direction transports hard constraints through route reversal. -/
 
 namespace Elegant
 namespace Kinds
@@ -57,6 +59,39 @@ theorem flowchart_layout_spec {m : Model} {r : Layered.FamilyResult}
     obtain ⟨fixed, res, hs, hadm, hf, hd⟩ := flowchart_family_spec he
     exact ⟨fixed, base, res, rfl, hs, hadm, hf, hd, (Except.ok.inj h).symm⟩
 
+private theorem flowchart_chooseFeedback_valid {m : Model} {base : Layered.FamilyResult}
+    (hbase : HardConstraints base.scene.layoutDump) :
+    HardConstraints (Flowchart.chooseFeedback m base).scene.layoutDump := by
+  unfold Flowchart.chooseFeedback
+  dsimp only
+  split
+  · exact hbase
+  · split
+    · exact hbase
+    · split
+      · exact hbase
+      · rename_i alternative ha
+        dsimp only
+        split
+        · exact Layered.orientFeedbackRoute_valid (Flowchart.feedbackIds m).contains
+            (flowchart_family_valid ha)
+        · exact hbase
+
+private theorem flowchart_chooseHub_valid {m : Model} {best : Layered.FamilyResult}
+    (hbest : HardConstraints best.scene.layoutDump) :
+    HardConstraints (Flowchart.chooseHub m best).scene.layoutDump := by
+  unfold Flowchart.chooseHub
+  dsimp only
+  split
+  · exact hbest
+  · split
+    · exact hbest
+    · dsimp only
+      split
+      · rename_i hc
+        exact (Validator.check_iff _).mp hc.1
+      · exact hbest
+
 theorem flowchart_valid_of_seams
     {m : Model} {r : Layered.FamilyResult}
     (h : Flowchart.layout m = .ok r) :
@@ -66,18 +101,7 @@ theorem flowchart_valid_of_seams
   unfold Flowchart.choose
   split
   · exact hbase
-  · dsimp only
-    split
-    · exact hbase
-    · split
-      · exact hbase
-      · split
-        · exact hbase
-        · rename_i alternative ha
-          dsimp only
-          split
-          · exact Layered.orientFeedbackRoute_valid (Flowchart.feedbackIds m).contains
-              (flowchart_family_valid ha)
-          · exact hbase
+  · exact flowchart_chooseHub_valid (flowchart_chooseFeedback_valid hbase)
+
 end Kinds
 end Elegant

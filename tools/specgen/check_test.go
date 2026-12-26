@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -100,6 +101,42 @@ func TestRequirementRejectsLineWithoutID(t *testing.T) {
 	problems := checkRequirementLines("The header MUST match [just go-check]\n", "spec/detection.md", seen)
 	require.Len(t, problems, 1)
 	require.Contains(t, problems[0], "no ID")
+}
+
+func TestJustfileRecipeInventoryResolvesAliasesAndExcludesPrivateHelpers(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "Justfile"), strings.Join([]string{
+		`set shell := ["bash", "-euo", "pipefail", "-c"]`,
+		`go-check PKG='./...':`,
+		`    go test ./...`,
+		`[private]`,
+		`secret-helper:`,
+		`    true`,
+		`_underscore-helper FILE:`,
+		`    true`,
+		`d3-target:`,
+		`    true`,
+		`alias d3-check := d3-target`,
+		`alias broken-private := _underscore-helper`,
+	}, "\n")+"\n")
+	writeFile(t, filepath.Join(root, "spec", "charts.md"), strings.Join([]string{
+		"Prose mention of `just deleted-recipe` outside a requirement line is harmless.",
+		"- charts-01: Valid public recipe passes. [just go-check]",
+		"- charts-02: Valid alias resolves to public target. [just d3-check]",
+		"- charts-03: Renamed or deleted recipe fails. [just quality-d3]",
+		"- charts-04: Underscore helper is excluded. [just _underscore-helper]",
+		"- charts-05: Attribute-private helper is excluded. [just secret-helper]",
+		"- charts-06: Alias to private helper is excluded. [just broken-private]",
+	}, "\n")+"\n")
+
+	problems, err := checkSpecRequirements(root)
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		`spec/charts.md:4: unknown recipe "quality-d3"`,
+		`spec/charts.md:5: unknown recipe "_underscore-helper"`,
+		`spec/charts.md:6: unknown recipe "secret-helper"`,
+		`spec/charts.md:7: unknown recipe "broken-private"`,
+	}, problems)
 }
 
 func TestCheckDetectsHandEditedGeneratedFile(t *testing.T) {

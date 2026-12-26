@@ -3,6 +3,7 @@ import Elegant.Kinds.OutlinePorts
 import Elegant.Layered.LayeredAdmission
 import Elegant.Layered.StatePipeline
 import Elegant.Kinds.StateRegions
+import Elegant.Kinds.StateBoundary
 
 set_option autoImplicit false
 
@@ -154,7 +155,8 @@ def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
         m.options) with
   | .error e => .error e
   | .ok result =>
-    match decorate m (result.scene.projectCellAttachments (routeMarkers m)) with
+    let refined := refineStateGroupBoundaries m result.scene
+    match decorate m (refined.projectCellAttachments (routeMarkers m)) with
     | .error e => .error (.geometry e)
     | .ok scene =>
       match StateRegions.paintRegions m scene with

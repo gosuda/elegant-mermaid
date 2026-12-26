@@ -2,6 +2,7 @@ package gen
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -32,11 +33,12 @@ var familyCases = []struct {
 }
 
 type stream struct {
-	s uint32
+	s         uint32
+	caseIndex int
 }
 
 func newStream(i int) *stream {
-	return &stream{s: uint32(i) + 1}
+	return &stream{s: uint32(i) + 1, caseIndex: i}
 }
 
 func (r *stream) next() uint32 {
@@ -51,7 +53,7 @@ func (r *stream) draw(lo, hi int) int {
 }
 
 func (r *stream) label(k int) string {
-	return words[r.draw(0, 15)] + strconv.Itoa(k)
+	return words[r.draw(0, 15)] + strconv.Itoa(r.caseIndex*CaseCount+k)
 }
 
 func Families() []string {
@@ -188,7 +190,7 @@ func lanesCase(r *stream) []string {
 func (st *laneState) apply(r *stream, action int) {
 	switch {
 	case action <= 4:
-		st.commit()
+		st.commit(r)
 	case action == 5:
 		st.maybeBranch(r)
 	case action == 6:
@@ -205,9 +207,9 @@ func (st *laneState) advance() {
 	cur.headOwner = st.current
 }
 
-func (st *laneState) commit() {
+func (st *laneState) commit(r *stream) {
 	st.advance()
-	st.lines = append(st.lines, "commit")
+	st.lines = append(st.lines, fmt.Sprintf("commit id: \"c%d\"", r.caseIndex*CaseCount+st.commits))
 }
 
 func (st *laneState) headSet() bool {
@@ -216,7 +218,7 @@ func (st *laneState) headSet() bool {
 
 func (st *laneState) maybeBranch(r *stream) {
 	if len(st.branches) >= 4 || !st.headSet() {
-		st.commit()
+		st.commit(r)
 		return
 	}
 	name := words[r.draw(0, 15)] + strconv.Itoa(len(st.branches))
@@ -242,7 +244,7 @@ func (st *laneState) otherIndices() []int {
 func (st *laneState) maybeCheckout(r *stream) {
 	others := st.otherIndices()
 	if len(others) == 0 {
-		st.commit()
+		st.commit(r)
 		return
 	}
 	st.current = others[r.draw(0, len(others)-1)]
@@ -267,7 +269,7 @@ func (st *laneState) eligible() []int {
 func (st *laneState) maybeMerge(r *stream) {
 	eligible := st.eligible()
 	if len(eligible) == 0 {
-		st.commit()
+		st.commit(r)
 		return
 	}
 	target := eligible[r.draw(0, len(eligible)-1)]
@@ -321,9 +323,13 @@ func railroadCase(r *stream) []string {
 	lines := make([]string, 0, rules+1)
 	lines = append(lines, "railroad-beta")
 	for i := range rules {
-		lines = append(lines, "r"+strconv.Itoa(i)+" = "+railroadBody(r, rules, r.draw(0, 7))+" ;")
+		lines = append(lines, railroadRuleName(r, i)+" = "+railroadBody(r, rules, r.draw(0, 7))+" ;")
 	}
 	return lines
+}
+
+func railroadRuleName(r *stream, index int) string {
+	return "r" + strconv.Itoa(r.caseIndex*CaseCount) + "r" + strconv.Itoa(index)
 }
 
 func railroadBody(r *stream, rules, kind int) string {
@@ -347,7 +353,7 @@ func railroadLeaf(r *stream, rules, kind int) string {
 	case 0:
 		return "terminal('" + words[r.draw(0, 15)] + "')"
 	case 1:
-		return "nonterminal('r" + strconv.Itoa(r.draw(0, rules-1)) + "')"
+		return "nonterminal('" + railroadRuleName(r, r.draw(0, rules-1)) + "')"
 	default:
 		return "special('" + words[r.draw(0, 15)] + "')"
 	}
