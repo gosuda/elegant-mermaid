@@ -83,7 +83,11 @@ func parseSankeySVGStyleRules(stylesheet string) map[string]map[string]string {
 		if !ok {
 			continue
 		}
-		rules[strings.TrimPrefix(strings.TrimSpace(selector), ".")] = parseSankeySVGStyleProperties(body)
+		selector = strings.TrimSpace(selector)
+		if i := strings.LastIndexByte(selector, ' '); i >= 0 {
+			selector = selector[i+1:]
+		}
+		rules[strings.TrimPrefix(selector, ".")] = parseSankeySVGStyleProperties(body)
 	}
 	return rules
 }

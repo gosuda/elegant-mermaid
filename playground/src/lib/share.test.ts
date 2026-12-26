@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SOURCE } from './defaults';
+import { BUILTIN_THEMES, DEFAULT_SOURCE, FROM_DOCUMENT_THEME, THEMES, UPSTREAM_THEMES } from './defaults';
 import { compressionSupported, decodeShare, encodeShare, fragmentPayload, type SharePayload, shareUrl } from './share';
 
 const payload: SharePayload = {
@@ -158,6 +158,19 @@ describe('share link codec', () => {
     const suffix = new TextEncoder().encode('","opt":{}}');
     const encoded = await encodeBytes(new Uint8Array([...prefix, 0xff, ...suffix]));
     expect(await decodeShare(encoded)).toBeNull();
+  });
+
+  it('round-trips every built-in theme, upstream theme, and From document mode', async () => {
+    expect(BUILTIN_THEMES).toHaveLength(12);
+    expect(UPSTREAM_THEMES).toHaveLength(11);
+    expect(THEMES).toHaveLength(23);
+    for (const theme of [FROM_DOCUMENT_THEME, ...THEMES]) {
+      const value: SharePayload = {
+        src: 'flowchart LR\n  A --> B\n',
+        opt: { theme, background: null, charset: 'unicode', max_width: null },
+      };
+      expect(await decodeShare(await encodeShare(value))).toEqual(value);
+    }
   });
 
   it('fills absent option keys with defaults', async () => {

@@ -8,8 +8,10 @@ methods) in its box label, joined by blank lines. If a member contains a blank r
 supplies the physical row counts. Otherwise the last two blank lines delimit the compartments.
 The adapter measures each compartment as styled text (the heading as a
 label, the members as body text), sizes the box as a compartment table (class-051, class-052),
-runs the layered family with those sizes, and replaces each class group's drawing by the table
-drawing. Every other node box is a note. -/
+runs the layered family with those sizes (excluding `<route>.start` and `<route>.end` endpoint
+multiplicities from the center-label stack while reserving minimum edge length two when present),
+replaces each class group's drawing by the table drawing, and places endpoint multiplicities
+beside their authored source and target endpoints. -/
 
 namespace Elegant
 namespace Kinds
@@ -191,16 +193,28 @@ def classSizes (m : Model) : Except LayoutError (List (String × Size)) :=
 def sceneMarker (name : String) : String :=
   if name == "none" then "" else name
 
-def edgeOptions (r : ModelRoute) : Layered.EdgeOptions :=
-  ⟨sceneMarker r.markerStart, sceneMarker r.markerEnd, r.stroke, 1⟩
+def isMultLabel (routes : List ModelRoute) (l : ModelLabel) : Bool :=
+  routes.any fun r =>
+    l.owner == r.id && (l.id == r.id ++ ".start" || l.id == r.id ++ ".end")
+
+def routeHasMult (labels : List ModelLabel) (routeId : String) : Bool :=
+  labels.any fun l =>
+    l.owner == routeId && (l.id == routeId ++ ".start" || l.id == routeId ++ ".end")
+
+def hasAnyMult (m : Model) : Bool :=
+  m.labels.any (isMultLabel m.routes)
+
+def edgeOptions (labels : List ModelLabel) (r : ModelRoute) : Layered.EdgeOptions :=
+  let minLen : Int := if routeHasMult labels r.id then 2 else 1
+  ⟨sceneMarker r.markerStart, sceneMarker r.markerEnd, r.stroke, minLen⟩
 
 def input (m : Model) (sizes : List (String × Size)) : Layered.Input :=
   { kind := m.kind
     boxes := m.boxes
     routes := m.routes
     texts := m.boxes.map (modelBoxText m)
-    edges := m.routes.map edgeOptions
-    labels := m.labels
+    edges := m.routes.map (edgeOptions m.labels)
+    labels := if hasAnyMult m then m.labels.filter (fun l => !isMultLabel m.routes l) else m.labels
     fixedSizes := sizes }
 
 /-! ### Drawing -/
@@ -242,6 +256,16 @@ def noteStyle : Primitive → Primitive
   | .rect r paint => .rect r { paint with style := "note" }
   | item => item
 
+private def whitespaceChar (c : Char) : Bool :=
+  match c.val.toNat with
+  | 9 | 10 | 11 | 12 | 13 | 32 | 133 | 160 | 1680
+  | 8192 | 8193 | 8194 | 8195 | 8196 | 8197 | 8198 | 8199 | 8200 | 8201 | 8202
+  | 8232 | 8233 | 8239 | 8287 | 12288 => true
+  | _ => false
+
+private def blankText (text : String) : Bool :=
+  text.toList.all whitespaceChar
+
 /-- Replace the drawing of one class box and restyle note frames. -/
 def decorateGroup (m : Model) (s : Scene) (group : Group) : Except LayoutError Group :=
   match m.boxes.find? (fun b => b.id == group.owner),
@@ -267,6 +291,179 @@ def decorate (m : Model) (s : Scene) : Except LayoutError Scene :=
   | .error e => .error e
   | .ok items => .ok { s with items := items }
 
+/-! ### Endpoint multiplicities -/
+
+private def multCandidates (profile : Profile) (tip adj : Point) (marker : String) (tw th : Int) :
+    List (Int × Int) :=
+  let hasMarker := !marker.isEmpty
+  match profile with
+  | .vector =>
+    let baseAlong : Int := if !hasMarker then 256 else if marker == "lollipop" then 896 else 640
+    let stepAlong : Int := 512
+    if adj.y == tip.y then
+      let rightward := decide (adj.x ≥ tip.x)
+      ([0, 1, 2, 3] : List Int).flatMap fun k =>
+        let off := baseAlong + k * stepAlong
+        let x := if rightward then tip.x + off else tip.x - off - tw
+        [(x, tip.y - 256 - th), (x, tip.y + 256), (x, tip.y - 512 - th), (x, tip.y + 512)]
+    else
+      let downward := decide (adj.y ≥ tip.y)
+      ([0, 1, 2, 3] : List Int).flatMap fun k =>
+        let off := baseAlong + k * stepAlong
+        let y := if downward then tip.y + off else tip.y - off - th
+        [(tip.x + 256, y), (tip.x - 256 - tw, y), (tip.x + 512, y), (tip.x - 512 - tw, y)]
+  | .cell =>
+    let baseAlong : Int := if hasMarker then 1 else 0
+    let stepAlong : Int := 1
+    if adj.y == tip.y then
+      let rightward := decide (adj.x ≥ tip.x)
+      ([0, 1, 2, 3] : List Int).flatMap fun k =>
+        let off := baseAlong + k * stepAlong
+        let x := if rightward then tip.x + off else tip.x - off - tw
+        [(x, tip.y - th), (x, tip.y + 1), (x, tip.y - 1 - th), (x, tip.y + 2)]
+    else
+      let downward := decide (adj.y ≥ tip.y)
+      ([0, 1, 2, 3] : List Int).flatMap fun k =>
+        let off := baseAlong + k * stepAlong
+        let y := if downward then tip.y + off else tip.y - off - th
+        [(tip.x + 1, y), (tip.x - 1 - tw, y), (tip.x + 2, y), (tip.x - 2 - tw, y)]
+
+private def multHardOk (boxes : List Box) (labels : List SceneLabel)
+    (x y w h pad : Int) : Bool :=
+  decide (0 ≤ x ∧ 0 ≤ y ∧ 0 ≤ w ∧ 0 ≤ h ∧ x + w ≤ I32_MAX ∧ y + h ≤ I32_MAX) &&
+  boxes.all (fun b =>
+    let bx := b.rect.x; let by_ := b.rect.y; let bw := b.rect.w; let bh := b.rect.h
+    let disj := decide (x + w ≤ bx ∨ bx + bw ≤ x ∨ y + h ≤ by_ ∨ by_ + bh ≤ y)
+    if b.exclusive then disj
+    else if b.role == "group" then
+      disj || decide (bx < x ∧ x + w < bx + bw ∧ by_ < y ∧ y + h < by_ + bh)
+    else true) &&
+  labels.all (fun l =>
+    if decide (l.rect.w ≤ 0 ∨ l.rect.h ≤ 0) then true
+    else
+      let lx := l.rect.x; let ly := l.rect.y; let lw := l.rect.w; let lh := l.rect.h
+      decide (x + w + pad ≤ lx ∨ lx + lw + pad ≤ x ∨ y + h ≤ ly ∨ ly + lh ≤ y))
+
+private def multLabelCollision (l : SceneLabel) (x y w h pad : Int) : Bool :=
+  let lx := l.rect.x; let ly := l.rect.y; let lw := l.rect.w; let lh := l.rect.h
+  decide !(x + w + pad ≤ lx ∨ lx + lw + pad ≤ x ∨ y + h ≤ ly ∨ ly + lh ≤ y)
+
+private def multFallbackY (boxes : List Box) (labels : List SceneLabel)
+    (fx tw th pad : Int) : Nat → Int → Option Int
+  | 0, _ => none
+  | fuel + 1, fy =>
+    if multHardOk boxes labels fx fy tw th pad then some fy
+    else
+      let bottoms := labels.filterMap fun l =>
+        if l.rect.w ≤ 0 ∨ l.rect.h ≤ 0 ∨ !multLabelCollision l fx fy tw th pad then none
+        else
+          let bottom := l.rect.y + l.rect.h
+          if fy < bottom then some bottom else none
+      match bottoms with
+      | [] => none
+      | first :: rest => multFallbackY boxes labels fx tw th pad fuel (rest.foldl max first)
+
+private def multWireOk (profile : Profile) (routes : List Route) (x y w h : Int) : Bool :=
+  if decide (w ≤ 0 ∨ h ≤ 0) then true
+  else
+    let x1 := if profile == .cell then x + w - 1 else x + w
+    let y1 := if profile == .cell then y + h - 1 else y + h
+    routes.all fun rt =>
+      (rt.points.zip rt.points.tail).all fun (a, b) =>
+        let sx0 := min a.x b.x; let sx1 := max a.x b.x
+        let sy0 := min a.y b.y; let sy1 := max a.y b.y
+        decide (sx1 < x ∨ x1 < sx0 ∨ sy1 < y ∨ y1 < sy0)
+
+private def chooseMultRect (profile : Profile) (canvas : Size) (boxes : List Box)
+    (routes : List Route) (labels : List SceneLabel) (tip adj : Point) (marker : String)
+    (tw th pad : Int) : Except LayoutError Rect :=
+  let cands := multCandidates profile tip adj marker tw th
+  match cands.find? (fun c => multHardOk boxes labels c.1 c.2 tw th pad &&
+      multWireOk profile routes c.1 c.2 tw th) with
+  | some c => .ok ⟨c.1, c.2, tw, th⟩
+  | none =>
+    match cands.find? (fun c => multHardOk boxes labels c.1 c.2 tw th pad) with
+    | some c => .ok ⟨c.1, c.2, tw, th⟩
+    | none =>
+      let maxRight := boxes.foldl (fun m b => max m (b.rect.x + b.rect.w)) canvas.w
+      let fx := maxRight + pad
+      match multFallbackY boxes labels fx tw th pad (labels.length + 1) (max 0 tip.y) with
+      | some fy => .ok (Rect.mk fx fy tw th)
+      | none => .error .overflow
+
+private def appendEdgeText (routeId : String) (textItem : Primitive) (groups : List Group) :
+    List Group :=
+  groups.map fun g =>
+    if g.role == .edge && g.owner == routeId then { g with items := g.items ++ [textItem] }
+    else g
+
+def placeOneMult (m : Model) (metric : Measure.Metric) (lineH pad : Int) (baseCanvas : Size) (s : Scene)
+    (l : ModelLabel) : Except LayoutError Scene :=
+  match m.routes.find? (fun r => l.owner == r.id &&
+      (l.id == r.id ++ ".start" || l.id == r.id ++ ".end")) with
+  | none => .ok s
+  | some mr =>
+    if blankText l.text then .ok s
+    else
+      match Common.unwrapped metric l.text with
+      | .error e => .error e
+      | .ok measured =>
+        if measured.isEmpty then .ok s
+        else
+          let tw := Common.widest measured
+          let th := (max 1 measured.length : Int) * lineH
+          match s.routes.find? (fun r => r.id == mr.id) with
+          | none => .ok s
+          | some pr =>
+            if pr.points.length < 2 then .ok s
+            else
+              let isStart := l.id == mr.id ++ ".start"
+              let last := pr.points.length - 1
+              let tip := if isStart then pr.points.getD 0 default else pr.points.getD last default
+              let adj := if isStart then pr.points.getD 1 default else pr.points.getD (last - 1) default
+              let marker := sceneMarker (if isStart then mr.markerStart else mr.markerEnd)
+              match chooseMultRect m.options.profile baseCanvas s.boxes s.routes s.labels
+                  tip adj marker tw th pad with
+              | .error e => .error e
+              | .ok chosen =>
+                let cw := max s.canvas.w (chosen.x + chosen.w + pad)
+                let ch := max s.canvas.h (chosen.y + chosen.h + pad)
+                if I32_MAX < cw ∨ I32_MAX < ch then .error .overflow
+                else
+                  let newLabel : SceneLabel := {
+                    id := l.id, owner := l.owner, text := l.text, rect := chosen,
+                    lines := measured.map (fun ml => String.ofList ml.text) }
+                  let newText : Primitive := .text {
+                    rect := chosen, role := .label, size := 14, align := .middle, style := "text",
+                    lines := measured.map (fun ml => [⟨String.ofList ml.text, false, false⟩]) }
+                  .ok { s with
+                    canvas := ⟨cw, ch⟩
+                    labels := s.labels ++ [newLabel]
+                    items := appendEdgeText mr.id newText s.items }
+
+def placeMultList (m : Model) (metric : Measure.Metric) (lineH pad : Int) (baseCanvas : Size) :
+    Scene → List ModelLabel → Except LayoutError Scene
+  | s, [] => .ok s
+  | s, l :: rest =>
+    match placeOneMult m metric lineH pad baseCanvas s l with
+    | .error e => .error e
+    | .ok s1 => placeMultList m metric lineH pad baseCanvas s1 rest
+
+def checkedMult (s : Scene) : Except LayoutError Scene :=
+  if Validator.check s.layoutDump then .ok s else .error .domain
+
+def placeMultiplicities (m : Model) (s : Scene) : Except LayoutError Scene :=
+  if hasAnyMult m then
+    match Common.labelMetric m.options.profile m.options.fontFamily with
+    | .error e => .error e
+    | .ok metric =>
+      let lineH := LayoutConst.line_h.get m.options.profile
+      let pad : Int := if m.options.profile == .cell then 1 else 256
+      match placeMultList m metric lineH pad s.canvas s m.labels with
+      | .error e => .error e
+      | .ok placed => checkedMult placed
+  else .ok s
+
 def routeMarkers (m : Model) : List RouteMarkers :=
   m.routes.map fun r => ⟨r.id, sceneMarker r.markerStart, sceneMarker r.markerEnd⟩
 
@@ -282,7 +479,10 @@ def layout (m : Model) : Except LayoutFailure Layered.FamilyResult :=
     | .ok result =>
       match decorate m (result.scene.projectCellAttachments (routeMarkers m)) with
       | .error e => .error (.geometry e)
-      | .ok scene => .ok { result with scene := scene }
+      | .ok decorated =>
+        match placeMultiplicities m decorated with
+        | .error e => .error (.geometry e)
+        | .ok scene => .ok { result with scene := scene }
 
 end Class
 end Kinds

@@ -25,9 +25,19 @@ func Layout(in Input) (scene.Scene, []diag.Diagnostic, error) {
 }
 
 func layoutFlowchart(in Input) (scene.Scene, []diag.Diagnostic, error) {
-	s, budget, ignored, err := layoutLayered(in)
+	sized, err := flowchartWithSizes(in)
+	if err != nil {
+		return scene.Scene{}, nil, err
+	}
+	s, budget, ignored, err := layoutLayered(sized)
 	if err == nil {
-		s, budget = layoutFlowchartFamily(in, s, budget)
+		s, budget = layoutFlowchartFamily(sized, s, budget)
+	}
+	if err == nil {
+		err = flowchartShapeScene(sized, &s)
+	}
+	if err == nil {
+		err = outlinePorts(sized, &s)
 	}
 	var ds []diag.Diagnostic
 	if budget {

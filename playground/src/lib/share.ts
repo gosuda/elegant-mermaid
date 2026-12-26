@@ -1,4 +1,4 @@
-import { CHARSETS, type Charset, THEMES } from './defaults';
+import { CHARSETS, type Charset, FROM_DOCUMENT_THEME, THEMES } from './defaults';
 
 export interface ShareOptions {
   theme: string;
@@ -112,11 +112,11 @@ function parseOptions(value: unknown): ShareOptions | null {
   if (Object.keys(record).some((key) => !known.has(key))) {
     return null;
   }
-  const theme = record.theme ?? 'elegant-light';
+  const theme = record.theme === undefined ? 'elegant-light' : record.theme;
   const background = record.background ?? null;
   const charset = record.charset ?? 'unicode';
   const maxWidth = record.max_width ?? null;
-  if (typeof theme !== 'string' || !(THEMES as readonly string[]).includes(theme)) {
+  if (typeof theme !== 'string' || (theme !== FROM_DOCUMENT_THEME && !(THEMES as readonly string[]).includes(theme))) {
     return null;
   }
   if (

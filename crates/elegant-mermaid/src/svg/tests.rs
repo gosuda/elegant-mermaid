@@ -265,8 +265,8 @@ fn svg_escaping_theme() {
     };
     let a = output(&s, &o);
     assert!(
-        a.contains("&lt;&amp;&quot;&apos; &gt;�"),
-        "svg escaping theme: contract a.contains(\"&lt;&amp;&quot;&apos; &gt;�\") failed; observed predicate=false"
+        a.contains("&lt;&amp;&quot;&apos; &gt;\u{fffd}"),
+        "svg escaping theme: contract a.contains(\"&lt;&amp;&quot;&apos; &gt;\\u{{fffd}}\") failed; observed predicate=false"
     );
     let b = output(
         &s,
@@ -375,4 +375,43 @@ fn corpus_svg_titles() -> Result<(), Box<dyn std::error::Error>> {
     assert!(accepted > 0, "no accepted corpus fixtures");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
+}
+
+#[test]
+fn prefixed_svgs_scope_styles_and_escape_css_selectors() {
+    let doc = crate::parse(
+        "flowchart LR\n  accTitle: Pipeline\n  accDescr: Scoped\n  A[Build] --> B[Deploy]\n",
+    );
+    let unprefixed = crate::render_svg(&doc, &crate::SvgOptions::default()).unwrap();
+    assert!(!unprefixed.starts_with("<svg id="));
+    assert!(unprefixed.contains("\n.emd-bg{"));
+
+    let light = crate::render_svg(
+        &doc,
+        &crate::SvgOptions {
+            layout: crate::LayoutOptions {
+                theme: "elegant-light".into(),
+                ..crate::LayoutOptions::default()
+            },
+            id_prefix: "doc:1.".into(),
+            ..crate::SvgOptions::default()
+        },
+    )
+    .unwrap();
+    let dark = crate::render_svg(
+        &doc,
+        &crate::SvgOptions {
+            layout: crate::LayoutOptions {
+                theme: "elegant-dark".into(),
+                ..crate::LayoutOptions::default()
+            },
+            id_prefix: "fig_2-".into(),
+            ..crate::SvgOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(light.starts_with("<svg id='doc:1.svg' "));
+    assert!(light.contains("\n#doc\\:1\\.svg .emd-bg{fill:#fcfcfd}\n"));
+    assert!(dark.starts_with("<svg id='fig_2-svg' "));
+    assert!(dark.contains("\n#fig_2-svg .emd-bg{fill:#111113}\n"));
 }

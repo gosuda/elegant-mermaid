@@ -133,7 +133,9 @@ pub(super) fn apply(input: &Input, scene: &mut Scene) {
     };
     channel.exchange(input, scene);
     for i in 0..scene.routes().len() {
-        let route = &scene.routes()[i];
+        let Some(route) = scene.routes().get(i) else {
+            continue;
+        };
         if corner(route)
             && let Some(line) = tips(&route.points)
             && channel.clear(scene, line, [i, i])
@@ -187,7 +189,9 @@ fn clear_headings(scene: &Scene, line: Span, gap: i64) -> bool {
 
 impl Channel {
     fn clear(&self, scene: &Scene, line: [Point; 2], [i, j]: [usize; 2]) -> bool {
-        let r = &scene.routes()[i];
+        let (Some(r), Some(peer)) = (scene.routes().get(i), scene.routes().get(j)) else {
+            return false;
+        };
         let span = Span::path(&line);
         if i == j && !ends(scene, r).is_some_and(|pair| pair.iter().all(|b| b.faces(span))) {
             return false;
@@ -199,7 +203,7 @@ impl Channel {
             if l.rect.w > 0
                 && l.rect.h > 0
                 && (l.owner == r.id
-                    || l.owner == scene.routes()[j].id
+                    || l.owner == peer.id
                     || span.near(Span::occupied(l.rect), self.port_gap))
             {
                 return false;
@@ -214,37 +218,40 @@ impl Channel {
     }
 
     fn install(&self, scene: &mut Scene, i: usize, line: [Point; 2]) {
-        let Some(original) = tips(&scene.routes()[i].points) else {
+        let Some(original) = scene.routes().get(i).and_then(|r| tips(&r.points)) else {
             return;
         };
         let [first, last] = line;
         let preserve_outline = scene.profile() == Profile::Vector && line == original;
-        for item in &mut scene.items_mut()[self.edge_start + i].items {
-            match item {
-                Item::Polyline(wire) if wire.shape.style == ShapeStyle::Edge => {
-                    let painted =
-                        if preserve_outline && let [start, .., end] = wire.points.as_slice() {
-                            [*start, *end]
-                        } else {
-                            line
-                        };
-                    wire.points.clear();
-                    wire.points.extend_from_slice(&painted);
+        if let Some(group) = scene.items_mut().get_mut(self.edge_start + i) {
+            for item in &mut group.items {
+                match item {
+                    Item::Polyline(wire) if wire.shape.style == ShapeStyle::Edge => {
+                        let painted =
+                            if preserve_outline && let [start, .., end] = wire.points.as_slice() {
+                                [*start, *end]
+                            } else {
+                                line
+                            };
+                        wire.points.clear();
+                        wire.points.extend_from_slice(&painted);
+                    }
+                    Item::MarkerRef(marker) if marker.at == original[0] => {
+                        marker.at = first;
+                        marker.axis = marker_axis(last, first);
+                    }
+                    Item::MarkerRef(marker) if marker.at == original[1] => {
+                        marker.at = last;
+                        marker.axis = marker_axis(first, last);
+                    }
+                    _ => {}
                 }
-                Item::MarkerRef(marker) if marker.at == original[0] => {
-                    marker.at = first;
-                    marker.axis = marker_axis(last, first);
-                }
-                Item::MarkerRef(marker) if marker.at == original[1] => {
-                    marker.at = last;
-                    marker.axis = marker_axis(first, last);
-                }
-                _ => {}
             }
         }
-        let points = &mut scene.routes_mut()[i].points;
-        points.clear();
-        points.extend_from_slice(&line);
+        if let Some(route) = scene.routes_mut().get_mut(i) {
+            route.points.clear();
+            route.points.extend_from_slice(&line);
+        }
     }
 
     fn exchange(&self, input: &Input, scene: &mut Scene) {
@@ -257,7 +264,12 @@ impl Channel {
         let mut adjacent: HashMap<_, _> = input
             .boxes
             .iter()
-            .filter(|b| matches!(b.shape.as_str(), "" | "rect" | "squareRect" | "roundedRect"))
+            .filter(|b| {
+                matches!(
+                    b.shape.as_str(),
+                    "" | "rect" | "squareRect" | "roundedRect" | "rounded"
+                )
+            })
             .map(|b| (b.id.as_str(), Incident::default()))
             .collect();
         for (i, r) in scene.routes().iter().enumerate() {
@@ -273,7 +285,9 @@ impl Channel {
             }
         }
         for i in 0..scene.routes().len() {
-            let r = &scene.routes()[i];
+            let Some(r) = scene.routes().get(i) else {
+                continue;
+            };
             let Some(pair) = adjacent.get(r.from.as_str()) else {
                 continue;
             };
@@ -284,7 +298,9 @@ impl Channel {
     }
 
     fn pair(&self, scene: &mut Scene, i: usize, j: usize) {
-        let (a, b) = (&scene.routes()[i], &scene.routes()[j]);
+        let (Some(a), Some(b)) = (scene.routes().get(i), scene.routes().get(j)) else {
+            return;
+        };
         if !reciprocal(a, b) {
             return;
         }

@@ -167,7 +167,7 @@ func (s *State) blockKey(key string) bool {
 }
 
 func (s *State) nextTheme() {
-	themes := [...]string{"elegant-light", "elegant-dark", "github-light", "github-dark", "catppuccin-latte", "catppuccin-mocha", "nord", "solarized-light", "solarized-dark"}
+	themes := [...]string{"elegant-light", "elegant-dark", "neutral-light", "neutral-dark", "glimmer", "github-light", "github-dark", "catppuccin-latte", "catppuccin-mocha", "nord", "solarized-light", "solarized-dark"}
 	next := 0
 	for i, theme := range themes {
 		if theme == s.Theme {

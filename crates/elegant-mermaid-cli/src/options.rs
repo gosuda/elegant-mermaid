@@ -8,6 +8,7 @@ pub struct Options {
     pub artefact_dir: Option<String>,
     pub format: String,
     pub theme: String,
+    pub theme_set: bool,
     pub background: String,
     pub charset: String,
     pub color: String,
@@ -146,7 +147,10 @@ fn set(o: &mut Options, name: &str, value: &str) -> Result<(), UsageError> {
             return Ok(());
         }
         "e" | "output-format" => &mut o.format,
-        "t" => &mut o.theme,
+        "t" => {
+            o.theme_set = true;
+            &mut o.theme
+        }
         "b" => &mut o.background,
         "c" => &mut o.config,
         "charset" => &mut o.charset,
@@ -176,7 +180,7 @@ fn set(o: &mut Options, name: &str, value: &str) -> Result<(), UsageError> {
     value.clone_into(target);
     Ok(())
 }
-pub fn resolve(o: &mut Options, environment: &crate::view::Environment) -> Result<(), UsageError> {
+pub fn resolve(o: &mut Options, _environment: &crate::view::Environment) -> Result<(), UsageError> {
     if o.format.is_empty() {
         o.format = infer(&o.output)?;
     }
@@ -190,15 +194,10 @@ pub fn resolve(o: &mut Options, environment: &crate::view::Environment) -> Resul
     choice(&o.charset, "--charset", &["unicode", "ascii"])?;
     choice(&o.color, "--color", &["auto", "always", "never"])?;
     choice(&o.svg_text, "--svg-text", &["font", "paths"])?;
-    if o.theme.is_empty() {
-        o.theme = if o.format == "text" && dark_background(&environment.colorfgbg) {
-            "elegant-dark"
-        } else {
-            "elegant-light"
-        }
-        .into();
+    if o.theme_set {
+        choice(&o.theme, "-t", &elegant_mermaid::theme::names())?;
     }
-    choice(&o.theme, "-t", &elegant_mermaid::theme::names())
+    Ok(())
 }
 fn infer(output: &str) -> Result<String, UsageError> {
     if output.is_empty() {
@@ -269,6 +268,14 @@ pub fn depth(
         environment.depth
     } else {
         elegant_mermaid::cells::ColorMode::None
+    }
+}
+
+pub fn default_render_theme(o: &Options, environment: &crate::view::Environment) -> &'static str {
+    if o.format == "text" && dark_background(&environment.colorfgbg) {
+        "elegant-dark"
+    } else {
+        "elegant-light"
     }
 }
 

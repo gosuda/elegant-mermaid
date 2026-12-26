@@ -17,11 +17,11 @@ Each kind adapter below answers `.error (.geometry .domain)` unless the layered
 nonempty, no box id names a route id, every fixed-size box is exclusive, and every
 fixed size has positive width and height. The guard is parity-neutral on real inputs
 (engine-built models never hit it). `Layered.PipelineImpl.layoutFamily_valid_of_seams`
-proves family validity directly; only the C4 adapter goes through
-`layoutFamily_check_of_seams`, its `Validator.check` form. Each `*_valid_of_seams`
-theorem below derives the admission fact (`layeredAdmissibleB _ = true`) from a
-successful adapter run via `Layered.admit_ok`, derives its input premises with
-`Layered.layeredAdmissibleB_spec`. -/
+proves family validity directly; only the C4 and Class multiplicity post-passes go
+through `layoutFamily_check_of_seams`, its `Validator.check` form. Each
+`*_valid_of_seams` theorem below derives the admission fact
+(`layeredAdmissibleB _ = true`) from a successful adapter run via `Layered.admit_ok`,
+derives its input premises with `Layered.layeredAdmissibleB_spec`. -/
 
 namespace Elegant
 namespace Kinds
@@ -40,16 +40,17 @@ theorem layoutFamily_check_of_seams :
     (Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj h)
 
 /-- A successful Class layout ran the family on an admissible
-input, so `Layered.layeredAdmissibleB_spec` supplies the family premises and the scene satisfies
-the hard constraints. -/
+input and placed any endpoint multiplicities under the validator guard, so the
+scene satisfies the hard constraints. -/
 theorem class_valid_of_seams
     {m : Model} {r : Layered.FamilyResult}
     (h : Class.layout m = .ok r) :
     HardConstraints r.scene.layoutDump := by
-  obtain ⟨sizes, res, hs, hadm, hf, hd, _⟩ := Class.layout_spec h
+  obtain ⟨sizes, res, decorated, _, hadm, hf, _, hd, hp, _, _, _⟩ := Class.layout_spec h
   obtain ⟨hids, hdisj, hfix, _⟩ := Layered.layeredAdmissibleB_spec hadm m.options
-  rw [hd]
-  exact Layered.PipelineImpl.layoutFamily_valid_of_seams hids hfix hdisj hf
+  have hres := layoutFamily_check_of_seams _ _ _ hids hfix hdisj hf
+  rw [← hd] at hres
+  exact (Validator.check_iff _).mp ((Class.placeMultiplicities_spec hp).1 hres)
 
 /-- A successful ER layout ran the family on an admissible
 input, so `Layered.layeredAdmissibleB_spec` supplies the family premises and the scene satisfies

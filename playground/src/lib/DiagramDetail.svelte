@@ -5,14 +5,16 @@ interface Props {
   name: string;
   src: string;
   revision: number;
+  alt?: string;
 }
 
-let { name, src, revision }: Props = $props();
+let { name, src, revision, alt = '' }: Props = $props();
 let dialog: HTMLDialogElement;
 let viewport: HTMLElement;
 let active = $state(false);
 const sizes = ['fit', 1, 2] as const;
 let scale = $state<(typeof sizes)[number]>(1);
+const resolvedAlt = $derived(alt !== '' ? alt : `${name} SVG for revision ${revision}`);
 
 function enlarge(trigger: HTMLButtonElement): void {
   trigger.focus({ preventScroll: true });
@@ -57,7 +59,7 @@ function resize(next: (typeof sizes)[number]): void {
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div bind:this={viewport} class="viewport" class:fit={scale === 'fit'} dir="ltr" role="region" aria-label="{name} diagram canvas" tabindex="0">
     {#if active}
-      <img {src} alt="{name} SVG for revision {revision}" class:magnified={scale === 2} />
+      <img {src} alt={resolvedAlt} class:magnified={scale === 2} />
     {/if}
   </div>
 </dialog>

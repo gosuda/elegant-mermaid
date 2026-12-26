@@ -1,9 +1,12 @@
 use crate::termgfx::Mode;
 
 pub const DEFAULT_THEME: &str = "elegant-light";
-pub const BUILTIN_THEMES: [&str; 9] = [
+pub const BUILTIN_THEMES: [&str; 12] = [
     "elegant-light",
     "elegant-dark",
+    "neutral-light",
+    "neutral-dark",
+    "glimmer",
     "github-light",
     "github-dark",
     "catppuccin-latte",

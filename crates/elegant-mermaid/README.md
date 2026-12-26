@@ -453,7 +453,7 @@ classDiagram
 ```text
  ┌───────────────┐            ┌───────────────────────┐              ┌──────────────────┐
  │ Customer      │            │ Invoice               │              │ Payment          │
- ├───────────────┤            ├───────────────────────┤              ├──────────────────┤
+ ├───────────────┤1      0..* ├───────────────────────┤1        0..* ├──────────────────┤
  │ +string email ├────────────▶ +int id               ├──────────────▶ +Money amount    │
  │ +string name  │  receives  │ +Money total          │  settled by  │ +DateTime paidAt │
  ├───────────────┤            │ +InvoiceStatus status │              ├──────────────────┤

@@ -95,6 +95,9 @@ pub(crate) struct FlowCenterline {
 pub struct Theme {
     name: &'static str,
     colours: [Colour; 22],
+    strokes: [Token; 22],
+    text: [TextChoice; 12],
+    custom_variables: bool,
 }
 pub fn resolve(name: &str) -> Result<Theme, ThemeError> {
     let name = if name.is_empty() {
@@ -117,8 +120,41 @@ pub fn resolve(name: &str) -> Result<Theme, ThemeError> {
     Ok(Theme {
         name: row.name,
         colours,
+        strokes: Token::ALL,
+        text: [TextChoice::Foreground; 12],
+        custom_variables: false,
     })
 }
+
+/// Apply explicit > document config > format default precedence, including
+/// themeVariables derivation when no explicit theme overrides the document.
+pub fn resolve_configured(
+    explicit_theme: &str,
+    doc_theme: &str,
+    vars: &[(String, String)],
+    default_theme: &str,
+) -> Result<Theme, ThemeError> {
+    if !explicit_theme.is_empty() {
+        return resolve(explicit_theme);
+    }
+    let mut chosen = if default_theme.is_empty() {
+        "elegant-light"
+    } else {
+        default_theme
+    };
+    if !vars.is_empty() {
+        chosen = "base";
+    }
+    if !doc_theme.is_empty() {
+        chosen = doc_theme;
+    }
+    let mut theme = resolve(chosen)?;
+    if !vars.is_empty() {
+        theme.apply_variables(vars);
+    }
+    Ok(theme)
+}
+
 pub fn names() -> Vec<&'static str> {
     crate::r#gen::themes::THEMES
         .iter()
@@ -144,6 +180,9 @@ impl Theme {
         self.colours[token as usize]
     }
     pub fn stroke(&self, token: Token) -> Token {
+        if self.custom_variables {
+            return self.strokes[token as usize];
+        }
         if crate::r#gen::strokeok::STROKE_OK
             .iter()
             .any(|row| row.theme == self.name && row.token == token.id() && row.ok == 0)
@@ -161,6 +200,151 @@ impl Theme {
             row.fill
         }
     }
+    fn apply_variables(&mut self, vars: &[(String, String)]) {
+        use std::collections::HashMap;
+        let lookup: HashMap<&str, &str> = vars
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        let parse_opt = |key: &str| {
+            lookup
+                .get(key)
+                .and_then(|value| Colour::parse_hex(value).ok())
+        };
+
+        let mut has_bg = false;
+        if let Some(bg) = parse_opt("background") {
+            self.colours[Token::Background as usize] = bg;
+            has_bg = true;
+        }
+        let mut dark = is_dark(self.colours[Token::Background as usize]);
+        let mut has_dark = false;
+        if let Some(raw_dark) = lookup.get("darkMode") {
+            match *raw_dark {
+                "true" => {
+                    dark = true;
+                    has_dark = true;
+                }
+                "false" => {
+                    dark = false;
+                    has_dark = true;
+                }
+                _ => {}
+            }
+        }
+        let mk_border = |colour: Colour| {
+            if dark {
+                mk_border_dark(colour)
+            } else {
+                mk_border_light(colour)
+            }
+        };
+
+        if let Some(primary) = parse_opt("primaryColor") {
+            self.colours[Token::Surface as usize] = primary;
+            self.colours[Token::Border as usize] = mk_border(primary);
+            self.colours[Token::Foreground as usize] = invert(primary);
+        }
+        if let Some(secondary) = parse_opt("secondaryColor") {
+            self.colours[Token::Accent as usize] = mk_border(secondary);
+        }
+        if let Some(tertiary) = parse_opt("tertiaryColor") {
+            self.colours[Token::Success as usize] = tertiary;
+        }
+        if (has_bg || has_dark) && self.name == "base" {
+            self.colours[Token::Line as usize] = invert(self.colours[Token::Background as usize]);
+        }
+
+        for (key, token) in [
+            ("mainBkg", Token::Surface),
+            ("nodeBkg", Token::Surface),
+            ("primaryTextColor", Token::Foreground),
+            ("nodeTextColor", Token::Foreground),
+            ("secondaryTextColor", Token::Muted),
+            ("primaryBorderColor", Token::Border),
+            ("nodeBorder", Token::Border),
+            ("arrowheadColor", Token::Line),
+            ("lineColor", Token::Line),
+            ("secondaryBorderColor", Token::Accent),
+            ("errorBkgColor", Token::Error),
+            ("noteBkgColor", Token::Warning),
+        ] {
+            if let Some(colour) = parse_opt(key) {
+                self.colours[token as usize] = colour;
+            }
+        }
+
+        for i in 0..12usize {
+            let token = Token::ALL[Token::Series0 as usize + i];
+            if let Some(colour) = parse_opt(&format!("git{i}")) {
+                self.colours[token as usize] = colour;
+            }
+            if let Some(colour) = parse_opt(&format!("cScale{i}")) {
+                self.colours[token as usize] = colour;
+            }
+            if i == 11
+                && let Some(colour) = parse_opt("cScale12")
+                && parse_opt("cScale11").is_none()
+            {
+                self.colours[token as usize] = colour;
+            }
+            if let Some(colour) = parse_opt(&format!("pie{}", i + 1)) {
+                self.colours[token as usize] = colour;
+            }
+        }
+
+        self.custom_variables = true;
+        self.recompute_choices();
+    }
+
+    fn recompute_choices(&mut self) {
+        let bg = self.colours[Token::Background as usize];
+        let surface = self.colours[Token::Surface as usize];
+        let fg = self.colours[Token::Foreground as usize];
+        self.strokes = Token::ALL;
+        for token in [
+            Token::Error,
+            Token::Warning,
+            Token::Success,
+            Token::Series0,
+            Token::Series1,
+            Token::Series2,
+            Token::Series3,
+            Token::Series4,
+            Token::Series5,
+            Token::Series6,
+            Token::Series7,
+            Token::Series8,
+            Token::Series9,
+            Token::Series10,
+            Token::Series11,
+        ] {
+            let colour = self.colours[token as usize];
+            if !contrast(colour, bg, 30) || !contrast(colour, surface, 30) {
+                self.strokes[token as usize] = Token::Line;
+            }
+        }
+        let y_fg = luminance(fg) + 3277;
+        let y_bg = luminance(bg) + 3277;
+        for i in 0..12usize {
+            let fill = self.colours[Token::Series0 as usize + i];
+            let y_fill = luminance(fill) + 3277;
+            let fg_ok = contrast(fg, fill, 45);
+            let bg_ok = contrast(bg, fill, 45);
+            let num_fg = y_fg.max(y_fill);
+            let den_fg = y_fg.min(y_fill);
+            let num_bg = y_bg.max(y_fill);
+            let den_bg = y_bg.min(y_fill);
+            self.text[i] = if fg_ok && (!bg_ok || num_fg * den_bg > num_bg * den_fg) {
+                TextChoice::Foreground
+            } else if bg_ok && (!fg_ok || num_bg * den_fg > num_fg * den_bg) {
+                TextChoice::Background
+            } else {
+                TextChoice::Plate
+            };
+        }
+    }
+
     pub(crate) fn tint_plate(
         &self,
         group: &crate::scene::Group,
@@ -252,14 +436,15 @@ impl Theme {
             if contrast(foreground, bg, 30) {
                 (ShapeStyle::InkLine, 0, foreground, false)
             } else {
-                let fallback = if is_dark(bg) {
+                let l = luminance(bg) + 3277;
+                let fallback = if l * l >= 3277 * (65536 + 3277) {
+                    Colour::default()
+                } else {
                     Colour {
                         r: 255,
                         g: 255,
                         b: 255,
                     }
-                } else {
-                    Colour::default()
                 };
                 (ShapeStyle::InkLine, 0, fallback, true)
             }
@@ -288,6 +473,9 @@ impl Theme {
         })
     }
     pub fn series_text(&self, index: u8) -> TextChoice {
+        if self.custom_variables {
+            return self.text[usize::from(index % 12)];
+        }
         match crate::r#gen::seriestext::SERIES_TEXT
             .iter()
             .find(|row| row.theme == self.name && row.series == index % 12)

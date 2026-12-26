@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 declare const process: { env: Record<string, string | undefined> };
 
 const basePath = process.env.BASE_PATH ?? '';
-const IDENTICAL = 'Layout: identical · Text: identical';
+const IDENTICAL = 'Layout: identical · Text: identical · SVG: identical';
 
 type Engine = 'go' | 'rust';
 
@@ -45,6 +45,25 @@ test.describe('example gallery', () => {
     }
   });
 
+  test('keeps independently selected card views when another card changes', async ({ page }) => {
+    await page.goto('./gallery');
+    const pipeline = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'CI pipeline' }) });
+    const release = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'Korean release timeline' }) });
+
+    await pipeline.getByRole('button', { name: 'Text', exact: true }).click();
+    await expect(pipeline.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await release.getByRole('button', { name: 'Versus', exact: true }).click();
+
+    await expect(pipeline.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(pipeline.locator('.text-output')).toBeVisible();
+    await expect(release.getByRole('button', { name: 'Versus', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(release.locator('.stage-scroll.compare')).toBeVisible();
+  });
+
   test('expands the Mermaid source and toggles the SVG fit', async ({ page }) => {
     await page.goto('./gallery');
     const card = page.locator('article.example').first();
@@ -58,19 +77,43 @@ test.describe('example gallery', () => {
     await expect(fit).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('round-trips a gallery source through its playground link', async ({ page }) => {
+  test('round-trips a gallery source through its playground link and restores gallery card and view on Back', async ({
+    page,
+  }) => {
     await page.goto('./gallery');
     const card = page
       .locator('article.example')
       .filter({ has: page.getByRole('heading', { name: 'Korean release timeline' }) });
+    await card.getByRole('button', { name: 'Versus', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Versus', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(page.url()).toContain('view=versus#title-');
+
     const link = card.getByRole('link', { name: 'Open in playground' });
     expect(await link.getAttribute('href')).toMatch(new RegExp(`^${basePath}/#s=`));
     await link.click();
-    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+    await expect(pane(page, 'go')).toHaveCount(0);
     await expect(page.locator('.cm-content')).toContainText('timeline');
     await expect(page.locator('.cm-content')).toContainText('제품 출시 계획 🚀');
+    await page.getByRole('radio', { name: 'Compare' }).check();
+    await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(page.locator('[data-testid="comparison"]')).toHaveText(IDENTICAL);
+
+    await page.goBack();
+    const restoredCard = page
+      .locator('article.example')
+      .filter({ has: page.getByRole('heading', { name: 'Korean release timeline' }) });
+    await expect(restoredCard.getByRole('button', { name: 'Versus', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(restoredCard.getByRole('link', { name: 'Open in playground' })).toBeFocused();
+  });
+
+  test('keeps the gallery usable when loaded with an unknown card anchor', async ({ page }) => {
+    await page.goto('./gallery?view=text#title-unknown-diagram');
+    await expect(page.locator('article.example')).toHaveCount(11);
+    await expect(page.locator('article.example').first().locator('.render-stage img')).toBeVisible();
   });
 
   test('reports the measurement host and npx timing boundary', async ({ page }) => {

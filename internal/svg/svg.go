@@ -5,7 +5,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/gosuda/elegant-mermaid/internal/gen"
 	"github.com/gosuda/elegant-mermaid/internal/interaction"
@@ -23,7 +22,7 @@ const (
 )
 
 type Options struct {
-	Theme, Background                              string
+	Theme, DefaultTheme, Background                string
 	Text                                           TextMode
 	IDPrefix, Title, Description, Kind, FontFamily string
 	Look                                           scene.Look
@@ -42,6 +41,7 @@ type renderer struct {
 	look     scene.Look
 	sketched sketchedClasses
 	outlines *scenelink.Outlines
+	scope    string
 }
 
 func Write(w io.Writer, s scene.Scene, opts Options) error {
@@ -51,7 +51,7 @@ func Write(w io.Writer, s scene.Scene, opts Options) error {
 	if !validPrefix(opts.IDPrefix) {
 		return &ConfigError{"invalid ID prefix"}
 	}
-	r, bg, err := prepare(opts)
+	r, bg, err := prepare(opts, s)
 	if err != nil {
 		return err
 	}
@@ -141,11 +141,11 @@ func (r *renderer) flowCenterline(ribbonItem scene.Primitive, center *scenelink.
 func (r *renderer) document(s scene.Scene, opts Options, bg, body string) error {
 	width, height := number(int64(s.Canvas.W)), number(int64(s.Canvas.H))
 	r.header(opts, width, height)
-	r.WriteString("<style>\n.emd-bg{fill:" + bg + "}\n")
+	r.WriteString("<style>\n" + r.scope + ".emd-bg{fill:" + bg + "}\n")
 	if err := r.styles(); err != nil {
 		return err
 	}
-	r.WriteString(".emd-t-title{font-weight:600}\n.emd-t-label{font-weight:600}\n.emd-t-body{font-weight:400}\n")
+	r.WriteString(r.scope + ".emd-t-title{font-weight:600}\n" + r.scope + ".emd-t-label{font-weight:600}\n" + r.scope + ".emd-t-body{font-weight:400}\n")
 	r.WriteString("</style>\n")
 	fmt.Fprintf(&r.Builder, "<rect class='emd-bg' x='0' y='0' width='%s' height='%s'/>\n", width, height)
 	r.WriteString(body)
@@ -162,7 +162,11 @@ func (r *renderer) header(opts Options, width, height string) {
 	if font == "" {
 		font = "Inter, 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Noto Sans CJK SC', 'Noto Sans Coptic', 'Noto Emoji', 'Helvetica Neue', Arial, sans-serif"
 	}
-	fmt.Fprintf(&r.Builder, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 %s %s' width='%s' height='%s' font-family='%s' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='%stitle'", width, height, width, height, escape(font), opts.IDPrefix)
+	if opts.IDPrefix != "" {
+		fmt.Fprintf(&r.Builder, "<svg id='%ssvg' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 %s %s' width='%s' height='%s' font-family='%s' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='%stitle'", opts.IDPrefix, width, height, width, height, escape(font), opts.IDPrefix)
+	} else {
+		fmt.Fprintf(&r.Builder, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 %s %s' width='%s' height='%s' font-family='%s' role='graphics-document document' aria-roledescription='diagram' aria-labelledby='%stitle'", width, height, width, height, escape(font), opts.IDPrefix)
+	}
 	if opts.Description != "" {
 		fmt.Fprintf(&r.Builder, " aria-describedby='%sdesc'", opts.IDPrefix)
 	}
@@ -173,16 +177,51 @@ func (r *renderer) header(opts Options, width, height string) {
 	}
 }
 
+func asciiAlpha(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+}
+
+func asciiDigit(c byte) bool {
+	return c >= '0' && c <= '9'
+}
+
+func validPrefixTail(c byte) bool {
+	return asciiAlpha(c) || asciiDigit(c) || c == '_' || c == '-' || c == '.' || c == ':'
+}
+
 func validPrefix(s string) bool {
 	if s == "" {
 		return true
 	}
-	for i, c := range s {
-		if c > 127 || !unicode.IsLetter(c) && (i == 0 || !unicode.IsDigit(c) && c != '_' && c != '-') {
+	if !asciiAlpha(s[0]) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if !validPrefixTail(s[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+func cssEscapeIdent(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' {
+			b.WriteRune(c)
+		} else {
+			b.WriteByte('\\')
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+func styleScope(prefix string) string {
+	if prefix == "" {
+		return ""
+	}
+	return "#" + cssEscapeIdent(prefix+"svg") + " "
 }
 
 func number(v int64) string {
@@ -236,8 +275,8 @@ func xmlRune(c rune) rune {
 	return c
 }
 
-func prepare(opts Options) (renderer, string, error) {
-	t, err := theme.Resolve(opts.Theme)
+func prepare(opts Options, s scene.Scene) (renderer, string, error) {
+	t, err := theme.ResolveConfigured(opts.Theme, s.Theme, s.ThemeVariables, opts.DefaultTheme)
 	if err != nil {
 		return renderer{}, "", err
 	}
@@ -249,7 +288,7 @@ func prepare(opts Options) (renderer, string, error) {
 		}
 		bg = c
 	}
-	return renderer{theme: t, bg: bg, used: make(map[string]bool)}, bg.Hex(), nil
+	return renderer{theme: t, bg: bg, used: make(map[string]bool), scope: styleScope(opts.IDPrefix)}, bg.Hex(), nil
 }
 
 func class(style string, n uint8) string {
@@ -443,7 +482,7 @@ func (r *renderer) styleRule(key string, row gen.Style, n uint8) error {
 	if e != nil {
 		return e
 	}
-	fmt.Fprintf(&r.Builder, ".emd-s-%s{fill:%s", key, f)
+	fmt.Fprintf(&r.Builder, "%s.emd-s-%s{fill:%s", r.scope, key, f)
 	if row.Class == 0 {
 		s, e := r.strokeColour(row.Stroke, n)
 		if e != nil {
