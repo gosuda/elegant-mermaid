@@ -573,7 +573,8 @@ private theorem checkedMult_spec {s s' : Scene} (h : checkedMult s = .ok s') :
   · cases h
 
 private theorem placeOneMult_boxes_routes {m : Model} {metric : Measure.Metric} {lineH pad : Int}
-    {s s' : Scene} {l : ModelLabel} (h : placeOneMult m metric lineH pad s l = .ok s') :
+    {s s' : Scene} {l : ModelLabel} {baseCanvas : Size}
+    (h : placeOneMult m metric lineH pad baseCanvas s l = .ok s') :
     s'.boxes = s.boxes ∧ s'.routes = s.routes := by
   unfold placeOneMult at h
   split at h
@@ -589,30 +590,28 @@ private theorem placeOneMult_boxes_routes {m : Model} {metric : Measure.Metric} 
           · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
           · split at h
             · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
-            · dsimp only at h
-              split at h
+            · split at h
               · cases h
-              · dsimp only at h
-                split at h
+              · split at h
                 · cases h
                 · simp only [Except.ok.injEq] at h; subst h; exact ⟨rfl, rfl⟩
 
 private theorem placeMultList_boxes_routes {m : Model} {metric : Measure.Metric} {lineH pad : Int} :
-    ∀ (ls : List ModelLabel) (s s' : Scene),
-      placeMultList m metric lineH pad s ls = .ok s' →
+    ∀ (baseCanvas : Size) (ls : List ModelLabel) (s s' : Scene),
+      placeMultList m metric lineH pad baseCanvas s ls = .ok s' →
       s'.boxes = s.boxes ∧ s'.routes = s.routes
-  | [], s, s', h => by
+  | baseCanvas, [], s, s', h => by
     simp only [placeMultList, Except.ok.injEq] at h
     subst h
     exact ⟨rfl, rfl⟩
-  | l :: rest, s, s', h => by
+  | baseCanvas, l :: rest, s, s', h => by
     unfold placeMultList at h
-    cases h1 : placeOneMult m metric lineH pad s l with
+    cases h1 : placeOneMult m metric lineH pad baseCanvas s l with
     | error e => simp [h1] at h
     | ok s1 =>
       simp only [h1] at h
       obtain ⟨hb1, hr1⟩ := placeOneMult_boxes_routes h1
-      obtain ⟨hb2, hr2⟩ := placeMultList_boxes_routes rest s1 s' h
+      obtain ⟨hb2, hr2⟩ := placeMultList_boxes_routes baseCanvas rest s1 s' h
       exact ⟨hb2.trans hb1, hr2.trans hr1⟩
 
 theorem placeMultiplicities_spec {m : Model} {s s' : Scene}
@@ -622,7 +621,7 @@ theorem placeMultiplicities_spec {m : Model} {s s' : Scene}
   unfold placeMultiplicities at h
   cases hb : hasAnyMult m with
   | false =>
-    simp only [hb, Except.ok.injEq] at h
+    simp [hb] at h
     subst h
     exact ⟨id, rfl, rfl⟩
   | true =>
@@ -630,14 +629,16 @@ theorem placeMultiplicities_spec {m : Model} {s s' : Scene}
     cases hm : Common.labelMetric m.options.profile m.options.fontFamily with
     | error e => simp [hm] at h
     | ok metric =>
-      simp only [hm] at h
+      rw [hm] at h
       cases hp : placeMultList m metric (LayoutConst.line_h.get m.options.profile)
-          (if m.options.profile == .cell then 1 else 256) s m.labels with
-      | error e => simp [hp] at h
+          (if m.options.profile == .cell then 1 else 256) s.canvas s m.labels with
+      | error e =>
+        simp at hp
+        simp [hp] at h
       | ok placed =>
         simp only [hp] at h
         obtain ⟨hchk, rfl⟩ := checkedMult_spec h
-        obtain ⟨hbox, hroute⟩ := placeMultList_boxes_routes m.labels s s' hp
+        obtain ⟨hbox, hroute⟩ := placeMultList_boxes_routes s.canvas m.labels s s' hp
         exact ⟨fun _ => hchk, hbox, hroute⟩
 
 /-- The adapter's scene preserves the family's boxes, routes, and budget flag while decorating
