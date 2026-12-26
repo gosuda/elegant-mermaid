@@ -108,7 +108,7 @@ playground-build: build playground-wasm
 playground-e2e: playground-build
     pnpm --dir playground install --frozen-lockfile
     pnpm --dir playground exec playwright test
-    PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'
+    PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'starts with Rust only and loads Go lazily'
 
 # Verify built Pages WASM bundles exist before upload
 pages-preflight:

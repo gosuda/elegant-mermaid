@@ -80,7 +80,7 @@ private def rerouteOneBoundary (m : Model) (axis : Layered.LaneBands.Axis)
     (baseObstacles : List Layered.LaneBands.Obstacle)
     (slot gutter bendWeight crossWeight : Int)
     (state : Scene × Bool) (idx : Nat) : Scene × Bool :=
-  let (trial, changed) := state
+  let (trial, _) := state
   match trial.routes[idx]? with
   | none => state
   | some r =>
@@ -112,7 +112,7 @@ private def rerouteOneBoundary (m : Model) (axis : Layered.LaneBands.Axis)
               (curBends : Int) * bendWeight + DirectStraighten.manhattanLen r.points
             let (bestPtsOpt, _, _) := ([gutter, 2 * gutter, 0] : List Int).foldl
               (fun best inflate =>
-                let (bPts, bCross, bScore) := best
+                let (_, bCross, bScore) := best
                 let grid := boundarySlotGrid baseObstacles reserved inflate slot entry exit
                 let startV := grid.vertex entry
                 let goalV := grid.vertex exit

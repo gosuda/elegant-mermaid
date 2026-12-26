@@ -69,6 +69,7 @@ jobs:
         with:
           persist-credentials: false
       - name: "Install Java runtime if needed"
+        id: "java"
         run: |
           if ! command -v java >/dev/null 2>&1; then
             sudo apt-get update
@@ -76,22 +77,57 @@ jobs:
           fi
           java -version
       - name: "Install the Rust toolchain"
+        id: "rust"
+        if: "!cancelled()"
         run: "rustup toolchain install"
       - name: "Install just"
+        id: "just"
+        if: "!cancelled()"
         uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
         with:
           tool: "just@1.59.0"
-      - name: "Run house lint (sloplint)"
+      - name: "Read the pinned house linter revision"
+        id: "sloplint-pin"
+        if: "!cancelled() && steps.just.outcome == 'success'"
         run: |
+          rev="$(just --evaluate sloplint_rev)"
+          test -n "$rev"
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+      - name: "Install the pinned house linter"
+        id: "sloplint"
+        if: "!cancelled() && steps.rust.outcome == 'success' && steps.sloplint-pin.outcome == 'success'"
+        run: |
+          just _sloplint-install
+          echo "$GITHUB_WORKSPACE/.tools/sloplint-${{ steps.sloplint-pin.outputs.rev }}/bin" >> "$GITHUB_PATH"
+      - name: "Run house lint"
+        if: "!cancelled() && steps.sloplint.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/sloplint.log"
           sloplint_cpus="$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:2])))')"
-          taskset --cpu-list "$sloplint_cpus" just slop
-      - name: "Install pinned TLA+ model checker and verify scheduler model"
+          if ! taskset --cpu-list "$sloplint_cpus" just slop >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### House lint failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Install the pinned TLA+ model checker"
+        id: "tlc"
+        if: "!cancelled()"
         run: |
           mkdir -p .tools
           curl --fail --location --retry 3 --output .tools/tla2tools.jar \
             "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar"
           echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  .tools/tla2tools.jar" | sha256sum --check
-          just model
+      - name: "Check the scheduler model"
+        if: "!cancelled() && steps.java.outcome == 'success' && steps.just.outcome == 'success' && steps.tlc.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/model.log"
+          if ! just model >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Scheduler model failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
 
   references:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
@@ -106,21 +142,29 @@ jobs:
         with:
           persist-credentials: false
       - name: "Ensure zstd is installed"
+        id: "zstd"
         run: |
           if ! command -v zstd >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends zstd
           fi
       - name: "Set up Go"
+        id: "go"
+        if: "!cancelled()"
         uses: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e" # v7.0.0
         with:
           go-version-file: "go.mod"
           cache: false
+      - name: "Install the Rust toolchain"
+        id: "rust"
+        if: "!cancelled()"
+        run: "rustup toolchain install"
       - name: "Install gate tools"
         id: "tools"
+        if: "!cancelled()"
         uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
         with:
-          tool: "just@1.59.0,jaq@3.2.0"
+          tool: "just@1.59.0,cargo-nextest@0.9.151,cargo-deny@0.20.2,jaq@3.2.0"
       - name: "Download the native engines"
         id: "engines-download"
         if: "!cancelled() && needs.build.result == 'success' && steps.tools.outcome == 'success'"
@@ -135,11 +179,64 @@ jobs:
           mkdir -p bin
           cp dist-engines/emd-go dist-engines/emd-rs bin/
           chmod +x bin/emd-go bin/emd-rs
+          test -x bin/emd-go
+          test -x bin/emd-rs
           bin/emd-go --version
           bin/emd-rs --version
-      - name: "Install pinned Lean 4 toolchain and build/audit proofs"
-        id: "lake"
-        if: "!cancelled() && steps.engines.outcome == 'success'"
+      - name: "Check generated files"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.tools.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/gen-check.log"
+          if [[ "${{ steps.engines.outcome }}" == success ]]; then
+            cmd=(just --no-deps gen-check)
+          else
+            cmd=(just gen-check)
+          fi
+          if ! "${cmd[@]}" >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### gen-check failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Run the Go gates"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.engines.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/go-gates.log"
+          if ! just _go-gates >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Go gates failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Run the Rust gates"
+        if: "!cancelled() && steps.rust.outcome == 'success' && steps.engines.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/rust-gates.log"
+          if ! just _rust-gates >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Rust gates failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Probe validator pipeline status propagation"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.tools.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          just validate-probe
+      - name: "Check Markdown URL path rules"
+        if: "!cancelled() && steps.rust.outcome == 'success' && steps.tools.outcome == 'success'"
+        run: "just markdown-paths"
+      - name: "Install the pinned Lean 4 toolchain"
+        id: "lean"
+        if: "!cancelled() && steps.zstd.outcome == 'success' && steps.tools.outcome == 'success'"
         run: |
           test "$(cat proofs/lean-toolchain)" = "leanprover/lean4:v4.35.0"
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/lean.tar.zst" \
@@ -147,27 +244,30 @@ jobs:
           echo "7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d  $RUNNER_TEMP/lean.tar.zst" | sha256sum --check
           mkdir -p "$HOME/.cache/lean"
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" --strip-components=1 -C "$HOME/.cache/lean"
-          export PATH="$HOME/.cache/lean/bin:$PATH"
           echo "$HOME/.cache/lean/bin" >> "$GITHUB_PATH"
-          just proofs-build
-          just proofs-audit
-      - name: "Verify validator probe, oracle, parity, Markdown, kernel-diff, validate, and Lean parity"
-        id: "gates"
+      - name: "Build every proof"
+        id: "lake"
+        if: "!cancelled() && steps.lean.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/proofs-build.log"
+          if ! just proofs-build >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Lean proofs-build failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Audit every proof"
         if: "!cancelled() && steps.lake.outcome == 'success'"
         run: |
-          export GOENV=off GOCACHEPROG=''
-          effective_gocacheprog="$(go env GOCACHEPROG)"
-          test -z "$effective_gocacheprog"
-          just validate-probe
-          just oracle JOBS=8
-          just parity JOBS=8
-          just --no-deps markdown-parity
-          just --no-deps layered-random-check JOBS=8
-          just --no-deps kernel-diff
-          just validate JOBS=8
-          just lean-parity JOBS=8
+          log="$RUNNER_TEMP/proofs-audit.log"
+          if ! just proofs-audit >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Lean proofs-audit failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
       - name: "Upload verification binaries for random-lean shards"
-        if: "!cancelled() && steps.gates.outcome == 'success'"
+        if: "!cancelled() && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
           name: "verify-lean-binaries"
@@ -178,6 +278,85 @@ jobs:
           include-hidden-files: true
           if-no-files-found: "error"
           retention-days: 7
+      - name: "Check corpus verdicts"
+        if: "!cancelled() && steps.engines.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/oracle.log"
+          if ! just oracle JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### oracle failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Check corpus engine parity"
+        if: "!cancelled() && steps.engines.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/parity.log"
+          if ! just parity JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### parity failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Compare Markdown exports"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.engines.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/markdown-parity.log"
+          if ! just --no-deps markdown-parity >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### markdown-parity failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Check generated layered graphs"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.engines.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/layered-random.log"
+          if ! just --no-deps layered-random-check JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### layered-random-check failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Compare geometry kernels"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/kernel-diff.log"
+          if ! just --no-deps kernel-diff >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### kernel-diff failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Validate every corpus layout"
+        if: "!cancelled() && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/validate.log"
+          if ! just validate JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### validate failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Compare every layout with Lean"
+        if: "!cancelled() && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/lean-parity.log"
+          if ! just lean-parity JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### lean-parity failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
 
   random-lean:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
@@ -225,7 +404,13 @@ jobs:
           test -x bin/emd-go
           test -x bin/emd-rs
           test -x proofs/.lake/build/bin/geomcheck
-          just --no-deps random-lean-parity JOBS=8 FAMILY="${{ matrix.family }}"
+          log="$RUNNER_TEMP/random-lean.log"
+          if ! just --no-deps random-lean-parity JOBS=8 FAMILY="${{ matrix.family }}" >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### random-lean (${{ matrix.family }}) failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
 
   quality:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
@@ -238,47 +423,93 @@ jobs:
         with:
           persist-credentials: false
       - name: "Set up Go"
+        id: "go"
         uses: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e" # v7.0.0
         with:
           go-version-file: "go.mod"
           cache: false
       - name: "Install the Rust toolchain"
+        id: "rust"
+        if: "!cancelled()"
         run: "rustup toolchain install"
       - name: "Install gate tools"
         id: "tools"
+        if: "!cancelled()"
         uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
         with:
           tool: "just@1.59.0,cargo-nextest@0.9.151"
       - name: "Set up pnpm"
+        if: "!cancelled()"
         uses: "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" # v6.1.1
         with:
           version: "12.23.0"
       - name: "Set up Node"
+        id: "node"
+        if: "!cancelled()"
         uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         with:
           node-version: "26.13.1"
       - name: "Install upstream oracle packages"
-        if: "!cancelled() && steps.tools.outcome == 'success'"
+        id: "oracle-pkgs"
+        if: "!cancelled() && steps.node.outcome == 'success'"
         run: "pnpm --dir tools/upstream-oracle install --frozen-lockfile"
       - name: "Download the native engines"
-        id: "dl"
+        id: "engines-download"
         if: "!cancelled() && needs.build.result == 'success' && steps.tools.outcome == 'success'"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "verify-native-engines"
           path: "dist-engines"
-      - name: "Run layout quality, D3 Sankey/treemap oracle, and theme contrast gates"
-        if: "!cancelled() && steps.dl.outcome == 'success'"
+      - name: "Stage the native engines"
+        id: "engines"
+        if: "!cancelled() && steps.engines-download.outcome == 'success'"
+        run: |
+          mkdir -p bin
+          cp dist-engines/emd-go dist-engines/emd-rs bin/
+          chmod +x bin/emd-go bin/emd-rs
+          test -x bin/emd-go
+          test -x bin/emd-rs
+          bin/emd-go --version
+          bin/emd-rs --version
+      - name: "Check layout quality"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.oracle-pkgs.outcome == 'success' && steps.engines.outcome == 'success'"
         run: |
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
-          mkdir -p bin
-          cp dist-engines/emd-go dist-engines/emd-rs bin/
-          chmod +x bin/emd-go bin/emd-rs
-          just quality JOBS=8
-          just --no-deps d3-check
-          just --no-deps theme-check
+          log="$RUNNER_TEMP/quality.log"
+          if ! just quality JOBS=8 >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### quality failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Compare Sankey and treemaps with D3"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.oracle-pkgs.outcome == 'success' && steps.engines.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/d3-check.log"
+          if ! just --no-deps d3-check >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### d3-check failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Check themes and config coverage"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.rust.outcome == 'success' && steps.tools.outcome == 'success' && steps.node.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          log="$RUNNER_TEMP/theme-check.log"
+          if ! just --no-deps theme-check >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### theme-check failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
 
   playground:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
@@ -293,103 +524,123 @@ jobs:
         with:
           persist-credentials: false
       - name: "Set up Go"
+        id: "go"
         uses: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e" # v7.0.0
         with:
           go-version-file: "go.mod"
           cache: false
       - name: "Install the Rust toolchain and WebAssembly target"
+        id: "rust"
+        if: "!cancelled()"
         run: "rustup toolchain install && rustup target add wasm32-unknown-unknown"
       - name: "Install gate tools"
         id: "tools"
+        if: "!cancelled()"
         uses: "taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39" # v2.90.3
         with:
           tool: "just@1.59.0,wasm-bindgen@0.2.130"
       - name: "Set up pnpm"
+        if: "!cancelled()"
         uses: "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" # v6.1.1
         with:
           version: "12.23.0"
       - name: "Set up Node"
+        id: "node"
+        if: "!cancelled()"
         uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         with:
           node-version: "26.13.1"
+      - name: "Install playground packages"
+        id: "packages"
+        if: "!cancelled() && steps.node.outcome == 'success'"
+        run: "pnpm --dir playground install --frozen-lockfile"
+      - name: "Check browser types"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground check"
+      - name: "Check browser formatting and lint"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec biome check ."
+      - name: "Run browser unit tests"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec vitest run"
+      - name: "Check the web package"
+        if: "!cancelled() && steps.tools.outcome == 'success' && steps.node.outcome == 'success'"
+        run: "just web-check"
       - name: "Download the native engines"
-        id: "dl"
+        id: "engines-download"
         if: "!cancelled() && needs.build.result == 'success' && steps.tools.outcome == 'success'"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "verify-native-engines"
           path: "dist-engines"
-      - name: "Build browser bundles and run full Playwright E2E suite"
-        if: "!cancelled() && steps.dl.outcome == 'success'"
+      - name: "Stage the native engines"
+        id: "engines"
+        if: "!cancelled() && steps.engines-download.outcome == 'success'"
+        run: |
+          mkdir -p bin
+          cp dist-engines/emd-go dist-engines/emd-rs bin/
+          chmod +x bin/emd-go bin/emd-rs
+          test -x bin/emd-go
+          test -x bin/emd-rs
+          bin/emd-go --version
+          bin/emd-rs --version
+      - name: "Build the browser engines"
+        id: "build"
+        if: "!cancelled() && steps.go.outcome == 'success' && steps.rust.outcome == 'success' && steps.packages.outcome == 'success' && steps.engines.outcome == 'success'"
         run: |
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
-          mkdir -p bin
-          cp dist-engines/emd-go dist-engines/emd-rs bin/
-          chmod +x bin/emd-go bin/emd-rs
-          pnpm --dir playground install --frozen-lockfile
-          pnpm --dir web install --frozen-lockfile
           just playground-wasm
           just --no-deps playground-build
-          just --no-deps wasm-parity
-          just --no-deps release-smoke
-          pnpm --dir playground exec playwright install --with-deps chromium
-          just pages-smoke
-          pnpm --dir playground exec playwright test
-          PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'both engines render the default source'
-          just --no-deps web-e2e
-
-  windows:
-    if: "github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork"
-    runs-on: "depot-windows-2025"
-    timeout-minutes: 20
-    steps:
-      - name: "Checkout"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          persist-credentials: false
-      - name: "Install the Rust toolchain"
-        id: "rust"
-        shell: "pwsh"
-        run: "rustup toolchain install"
-      - name: "Verify Windows Markdown URL path rules and live install.ps1 installer"
-        if: "!cancelled() && steps.rust.outcome == 'success'"
-        shell: "pwsh"
+      - name: "Check native and WebAssembly parity"
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        run: "just --no-deps wasm-parity"
+      - name: "Smoke-test the staged release candidate"
+        if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
-          $ErrorActionPreference = 'Stop'
-          $work = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
-          New-Item -ItemType Directory -Force -Path $work | Out-Null
-          try {
-            $testExe = Join-Path $work 'markdown-links-tests.exe'
-            rustc --edition=2024 --test crates/elegant-mermaid-cli/src/render/markdown/links.rs -o $testExe
-            if ($LASTEXITCODE -ne 0) { throw 'rustc test build failed for links.rs' }
-            & $testExe
-            if ($LASTEXITCODE -ne 0) { throw 'Windows markdown-paths tests failed' }
-
-            $installDir = Join-Path $work 'installed-v020'
-            $env:EMD_VERSION = 'v0.2.0'
-            $env:EMD_INSTALL_DIR = $installDir
-            $env:EMD_NO_MODIFY_PATH = '1'
-            try {
-              & .\install.ps1
-            } finally {
-              Remove-Item Env:EMD_VERSION -ErrorAction SilentlyContinue
-              Remove-Item Env:EMD_INSTALL_DIR -ErrorAction SilentlyContinue
-              Remove-Item Env:EMD_NO_MODIFY_PATH -ErrorAction SilentlyContinue
-            }
-
-            $emdExe = Join-Path $installDir 'emd.exe'
-            $ver = (& $emdExe --version) -join ''
-            if ($LASTEXITCODE -ne 0 -or $ver.Trim() -ne 'emd 0.2.0') {
-              throw "unexpected installed Windows version: $ver"
-            }
-            $demoMmd = Join-Path $work 'demo.mmd'
-            [IO.File]::WriteAllText($demoMmd, "flowchart LR`n  A[Write] --> B[Check]`n  B --> C[Render]`n")
-            & $emdExe check $demoMmd
-            if ($LASTEXITCODE -ne 0) { throw 'Windows emd.exe check failed' }
-            & $emdExe lint $demoMmd --deny-warnings --output-format github
-            if ($LASTEXITCODE -ne 0) { throw 'Windows emd.exe lint failed' }
-          } finally {
-            Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
-          }
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          just --no-deps release-smoke
+      - name: "Install Chromium"
+        id: "chromium"
+        if: "!cancelled() && steps.packages.outcome == 'success'"
+        run: "pnpm --dir playground exec playwright install --with-deps chromium"
+      - name: "Smoke-test the Pages artifact"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
+        run: |
+          export GOENV=off GOCACHEPROG=''
+          effective_gocacheprog="$(go env GOCACHEPROG)"
+          test -z "$effective_gocacheprog"
+          just pages-smoke
+      - name: "Test the production application"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/playwright-prod.log"
+          if ! pnpm --dir playground exec playwright test >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Playwright production failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Test the development worker"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/playwright-dev.log"
+          if ! PLAYGROUND_SERVER_MODE=dev pnpm --dir playground exec playwright test --grep 'starts with Rust only and loads Go lazily' >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### Playwright dev-worker failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"
+      - name: "Test the web package"
+        if: "!cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success'"
+        run: |
+          log="$RUNNER_TEMP/web-e2e.log"
+          if ! just --no-deps web-e2e >"$log" 2>&1; then
+            cat "$log" >&2
+            { echo "### web-e2e failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat "$log"

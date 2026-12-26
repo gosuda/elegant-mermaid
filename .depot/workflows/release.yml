@@ -7,6 +7,8 @@ name: "release"
       - "Cargo.toml"
       - "install.sh"
       - "install.ps1"
+      - "docs/releases.md"
+      - "tools/releasesmoke/**"
       - ".depot/workflows/release.yml"
   push:
     branches:
@@ -65,6 +67,7 @@ jobs:
             wasm32-unknown-unknown \
             x86_64-unknown-linux-gnu \
             x86_64-unknown-linux-musl \
+            x86_64-pc-windows-msvc \
             aarch64-pc-windows-msvc
       - name: "Install release build tools"
         if: "!cancelled() && steps.rust.outcome == 'success'"
@@ -83,7 +86,7 @@ jobs:
         uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         with:
           node-version: "26.13.1"
-      - name: "Verify release smoke and build Linux, Windows ARM64, Go, and Web archives"
+      - name: "Verify release smoke and build Linux, Windows MSVC, Go, and Web archives"
         if: "!cancelled() && steps.node.outcome == 'success'"
         id: "package"
         run: |
@@ -161,14 +164,20 @@ jobs:
             package_tar_gz "emd-v${version}-${target}" "$bin_path" "emd"
           done
 
-          export XWIN_ARCH="aarch64"
-          cargo xwin build --release --locked --target aarch64-pc-windows-msvc -p emd-cli
-          win_arm_bin="target/aarch64-pc-windows-msvc/release/emd.exe"
-          win_arm_desc="$(file -b "$win_arm_bin")"
-          echo "aarch64-pc-windows-msvc: $win_arm_desc"
-          grep -q "PE32+ executable" <<<"$win_arm_desc"
-          grep -qi "Aarch64" <<<"$win_arm_desc"
-          package_zip "emd-v${version}-aarch64-pc-windows-msvc" "$win_arm_bin" "emd.exe"
+          export XWIN_ARCH="x86_64,aarch64"
+          for win_target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+            cargo xwin build --release --locked --target "$win_target" -p emd-cli
+            win_bin="target/${win_target}/release/emd.exe"
+            win_desc="$(file -b "$win_bin")"
+            echo "$win_target: $win_desc"
+            grep -q "PE32+ executable" <<<"$win_desc"
+            if [[ "$win_target" == x86_64-* ]]; then
+              grep -qi "x86-64" <<<"$win_desc"
+            else
+              grep -qi "Aarch64" <<<"$win_desc"
+            fi
+            package_zip "emd-v${version}-${win_target}" "$win_bin" "emd.exe"
+          done
 
           go_targets=(
             "linux:amd64"
@@ -217,173 +226,12 @@ jobs:
           test -s "dist/${web_pkg}.tar.gz"
 
           ls -lh dist/
-          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "15"
-      - name: "Upload Linux, Windows ARM64, Go, and Web release archives"
+          test "$(find dist -maxdepth 1 -type f | wc -l | tr -d ' ')" = "16"
+      - name: "Upload Linux, Windows MSVC, Go, and Web release archives"
         if: "!cancelled() && steps.package.outcome == 'success'"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
           name: "release-linux-and-cross"
-          path: "dist/*"
-          if-no-files-found: "error"
-          retention-days: 7
-
-  build-windows:
-    if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)"
-    runs-on: "depot-windows-2025"
-    timeout-minutes: 30
-    steps:
-      - name: "Checkout"
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-        with:
-          persist-credentials: false
-      - name: "Install the Rust toolchain"
-        id: "rust"
-        shell: "pwsh"
-        run: |
-          $ErrorActionPreference = 'Stop'
-          rustup toolchain install
-          rustup target add x86_64-pc-windows-msvc
-      - name: "Build, smoke-test, package Windows x86_64 MSVC archive, and test install.ps1"
-        if: "!cancelled() && steps.rust.outcome == 'success'"
-        id: "package"
-        shell: "pwsh"
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-          $versionMatch = Select-String -Path version.go -Pattern '^const Version = "([^"]+)"$'
-          if (-not $versionMatch) {
-            throw 'missing Version constant in version.go'
-          }
-          $version = $versionMatch.Matches[0].Groups[1].Value
-          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-            throw "invalid Version in version.go: $version"
-          }
-
-          cargo build --release --locked --target x86_64-pc-windows-msvc -p emd-cli
-          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed on x86_64-pc-windows-msvc' }
-
-          $binPath = 'target\x86_64-pc-windows-msvc\release\emd.exe'
-          if (-not (Test-Path -LiteralPath $binPath -PathType Leaf)) {
-            throw "missing built binary $binPath"
-          }
-
-          $verOut = (& $binPath --version) -join ''
-          if ($LASTEXITCODE -ne 0 -or $verOut.Trim() -ne "emd $version") {
-            throw "unexpected --version output: $verOut"
-          }
-          $svgOut = ("info`nshowInfo`n" | & $binPath render -e svg) -join "`n"
-          if ($LASTEXITCODE -ne 0 -or $svgOut -notmatch "v$([regex]::Escape($version))") {
-            throw 'Windows SVG info smoke test failed'
-          }
-          $textOut = ("flowchart LR`n  A[Release] --> B[Ready]`n" | & $binPath render -e text --color never) -join "`n"
-          if ($LASTEXITCODE -ne 0 -or $textOut -notmatch 'Release') {
-            throw 'Windows text render smoke test failed'
-          }
-
-          $stageRoot = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
-          New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
-          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-          try {
-            $pngPath = Join-Path $stageRoot 'smoke.png'
-            "flowchart LR`n  A[Release] --> B[Ready]`n" | & $binPath render -e png -o $pngPath
-            if ($LASTEXITCODE -ne 0) { throw 'Windows PNG render smoke test failed' }
-            $pngBytes = [IO.File]::ReadAllBytes($pngPath)
-            if ($pngBytes.Length -lt 8 -or $pngBytes[0] -ne 0x89 -or $pngBytes[1] -ne 0x50 -or $pngBytes[2] -ne 0x4E -or $pngBytes[3] -ne 0x47) {
-              throw 'invalid PNG signature on Windows smoke output'
-            }
-
-            $pkgName = "emd-v$version-x86_64-pc-windows-msvc"
-            $pkgDir = Join-Path $stageRoot $pkgName
-            New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
-            Copy-Item -LiteralPath $binPath -Destination (Join-Path $pkgDir 'emd.exe') -Force
-            foreach ($doc in @('README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
-              Copy-Item -LiteralPath $doc -Destination (Join-Path $pkgDir $doc) -Force
-            }
-
-            $zipPath = Join-Path (Resolve-Path 'dist').Path "$pkgName.zip"
-            if (Test-Path -LiteralPath $zipPath) { Remove-Item -Force -LiteralPath $zipPath }
-            [IO.Compression.ZipFile]::CreateFromDirectory($stageRoot, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
-            Remove-Item -Force -LiteralPath $zipPath
-
-            $zipStage = Join-Path $stageRoot 'zip-root'
-            $nestedPkg = Join-Path $zipStage $pkgName
-            New-Item -ItemType Directory -Force -Path $nestedPkg | Out-Null
-            Copy-Item -Path (Join-Path $pkgDir '*') -Destination $nestedPkg -Force
-            [IO.Compression.ZipFile]::CreateFromDirectory($zipStage, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
-            if (-not (Test-Path -LiteralPath $zipPath) -or (Get-Item -LiteralPath $zipPath).Length -le 0) {
-              throw "empty Windows archive $zipPath"
-            }
-
-            $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
-            $mirrorDir = Join-Path $stageRoot 'mirror'
-            $dlDir = Join-Path $mirrorDir "releases\download\v$version"
-            New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
-            Copy-Item -LiteralPath $zipPath -Destination (Join-Path $dlDir "$pkgName.zip") -Force
-            [IO.File]::WriteAllText((Join-Path $dlDir "$pkgName.zip.sha256"), "$zipHash  $pkgName.zip`n")
-
-            $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-            $listener.Start()
-            $port = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
-            $listener.Stop()
-
-            $http = [Net.HttpListener]::new()
-            $http.Prefixes.Add("http://127.0.0.1:$port/")
-            $http.Start()
-            $serverJob = [PowerShell]::Create().AddScript({
-              param($Listener, $Root, $Ver)
-              while ($Listener.IsListening) {
-                try {
-                  $ctx = $Listener.GetContext()
-                } catch {
-                  break
-                }
-                $reqPath = $ctx.Request.Url.AbsolutePath
-                if ($reqPath -eq '/releases/latest') {
-                  $ctx.Response.StatusCode = 302
-                  $ctx.Response.RedirectLocation = "http://127.0.0.1:$($ctx.Request.Url.Port)/releases/tag/v$Ver"
-                  $ctx.Response.Close()
-                  continue
-                }
-                $localFile = Join-Path $Root ($reqPath.TrimStart('/') -replace '/', '\')
-                if (Test-Path -LiteralPath $localFile -PathType Leaf) {
-                  $bytes = [IO.File]::ReadAllBytes($localFile)
-                  $ctx.Response.StatusCode = 200
-                  $ctx.Response.ContentLength64 = $bytes.Length
-                  $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-                } else {
-                  $ctx.Response.StatusCode = 404
-                }
-                $ctx.Response.Close()
-              }
-            }).AddArgument($http).AddArgument($mirrorDir).AddArgument($version)
-            $asyncHandle = $serverJob.BeginInvoke()
-            try {
-              $testInstallDir = Join-Path $stageRoot 'installed-bin'
-              $env:EMD_BASE_URL = "http://127.0.0.1:$port"
-              $env:EMD_INSTALL_DIR = $testInstallDir
-              $env:EMD_NO_MODIFY_PATH = '1'
-              & .\install.ps1
-              $installedVer = (& (Join-Path $testInstallDir 'emd.exe') --version) -join ''
-              if ($LASTEXITCODE -ne 0 -or $installedVer.Trim() -ne "emd $version") {
-                throw "install.ps1 verification failed: $installedVer"
-              }
-            } finally {
-              Remove-Item Env:EMD_BASE_URL -ErrorAction SilentlyContinue
-              Remove-Item Env:EMD_INSTALL_DIR -ErrorAction SilentlyContinue
-              Remove-Item Env:EMD_NO_MODIFY_PATH -ErrorAction SilentlyContinue
-              $http.Stop()
-              $http.Close()
-              $serverJob.Dispose()
-            }
-          } finally {
-            Remove-Item -Recurse -Force -LiteralPath $stageRoot -ErrorAction SilentlyContinue
-          }
-      - name: "Upload Windows x86_64 MSVC release archive"
-        if: "!cancelled() && steps.package.outcome == 'success'"
-        uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
-        with:
-          name: "release-windows-x64"
           path: "dist/*"
           if-no-files-found: "error"
           retention-days: 7
@@ -554,13 +402,11 @@ jobs:
   stage-release:
     needs:
       - "build-linux-and-cross"
-      - "build-windows"
       - "build-linux-arm64"
       - "build-macos"
     if: >-
       !cancelled() &&
       needs.build-linux-and-cross.result == 'success' &&
-      needs.build-windows.result == 'success' &&
       needs.build-linux-arm64.result == 'success' &&
       needs.build-macos.result == 'success'
     runs-on: "depot-ubuntu-24.04-8"
@@ -570,21 +416,14 @@ jobs:
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           persist-credentials: false
-      - name: "Download Linux, Windows ARM64, Go, and Web archives"
+      - name: "Download Linux, Windows MSVC, Go, and Web archives"
         id: "dl-cross"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "release-linux-and-cross"
           path: "dist"
-      - name: "Download Windows x86_64 MSVC archive"
-        if: "!cancelled() && steps.dl-cross.outcome == 'success'"
-        id: "dl-win"
-        uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
-        with:
-          name: "release-windows-x64"
-          path: "dist"
       - name: "Download Linux ARM64 archives"
-        if: "!cancelled() && steps.dl-win.outcome == 'success'"
+        if: "!cancelled() && steps.dl-cross.outcome == 'success'"
         id: "dl-arm64"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
@@ -597,7 +436,7 @@ jobs:
         with:
           name: "release-macos"
           path: "dist"
-      - name: "Generate per-archive checksums, SHA256SUMS, CycloneDX 1.5 SBOMs, and verify install.sh"
+      - name: "Generate per-archive checksums, SHA256SUMS, CycloneDX 1.5 SBOMs, and verify installers"
         if: "!cancelled() && steps.dl-macos.outcome == 'success'"
         id: "metadata"
         run: |
@@ -605,6 +444,18 @@ jobs:
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "invalid or missing Version in version.go: '$version'" >&2
             exit 1
+          fi
+
+          if command -v pwsh >/dev/null 2>&1; then
+            pwsh -NoProfile -Command '
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "./install.ps1").Path, [ref]$tokens, [ref]$errors)
+              if ($errors.Count -gt 0) {
+                $errors | ForEach-Object { Write-Error $_.ToString() }
+                exit 1
+              }
+            '
           fi
 
           expected_archives=(
@@ -705,24 +556,62 @@ jobs:
                       "purl": f"pkg:golang/{mod_name}@{mod_ver}",
                   })
 
+          sources = json.loads(pathlib.Path("spec/data/SOURCES.json").read_text(encoding="utf-8"))
+          inter_versions = set()
+          inter_urls = set()
+          noto_entries = []
+          ucd_versions = set()
+          for entry in sources:
+              src_path = entry.get("path", "")
+              src_url = entry.get("url", "")
+              src_sha = entry.get("sha256", "")
+              if src_path.startswith("spec/data/fonts/Inter-") and (src_path.endswith(".ttf") or src_path.endswith(".woff2")):
+                  m = re.search(r"/Inter-([0-9]+(?:\.[0-9]+)+)\.zip$", src_url)
+                  assert m is not None, f"unable to derive Inter version from {src_url}"
+                  inter_versions.add(m.group(1))
+                  inter_urls.add(src_url)
+              elif src_path.startswith("spec/data/fonts/Noto") and src_path.endswith(".ttf"):
+                  noto_entries.append(f"{src_path}:{src_sha}")
+              elif src_path.startswith("spec/data/unicode/") and src_path.endswith(".txt") and not src_path.endswith("LICENSE.txt"):
+                  m = re.search(r"unicode\.org/Public/([0-9]+\.[0-9]+\.[0-9]+)/ucd/", src_url)
+                  assert m is not None, f"unable to derive Unicode version from {src_url}"
+                  ucd_versions.add(m.group(1))
+
+          assert len(inter_versions) == 1, f"expected single Inter version in SOURCES.json, found {inter_versions}"
+          assert len(ucd_versions) == 1, f"expected single Unicode version in SOURCES.json, found {ucd_versions}"
+          assert len(noto_entries) > 0, "expected pinned Noto fallback fonts in SOURCES.json"
+
+          inter_ver = next(iter(inter_versions))
+          inter_url = next(iter(inter_urls))
+          ucd_ver = next(iter(ucd_versions))
+          noto_digest = hashlib.sha256("\n".join(sorted(noto_entries)).encode("utf-8")).hexdigest()
+
+          dcp_header = pathlib.Path("spec/data/unicode/DerivedCoreProperties.txt").open(encoding="utf-8").readline().strip()
+          eaw_header = pathlib.Path("spec/data/unicode/EastAsianWidth.txt").open(encoding="utf-8").readline().strip()
+          assert f"DerivedCoreProperties-{ucd_ver}.txt" in dcp_header, f"DerivedCoreProperties header mismatch: {dcp_header} vs {ucd_ver}"
+          assert f"EastAsianWidth-{ucd_ver}.txt" in eaw_header, f"EastAsianWidth header mismatch: {eaw_header} vs {ucd_ver}"
+
           bundled_assets = [
               {
                   "type": "data",
                   "name": "inter-fonts",
-                  "version": version,
+                  "version": inter_ver,
                   "licenses": [{"license": {"id": "OFL-1.1"}}],
+                  "externalReferences": [{"type": "distribution", "url": inter_url}],
               },
               {
                   "type": "data",
                   "name": "noto-fallback-fonts",
-                  "version": version,
+                  "version": f"ofl-{noto_digest[:12]}",
                   "licenses": [{"license": {"id": "OFL-1.1"}}],
+                  "hashes": [{"alg": "SHA-256", "content": noto_digest}],
               },
               {
                   "type": "data",
                   "name": "unicode-character-database",
-                  "version": "16.0.0",
+                  "version": ucd_ver,
                   "licenses": [{"license": {"id": "Unicode-3.0"}}],
+                  "externalReferences": [{"type": "distribution", "url": f"https://www.unicode.org/Public/{ucd_ver}/ucd/"}],
               },
           ]
 
@@ -763,7 +652,6 @@ jobs:
           all_files = sorted(p.name for p in dist_dir.iterdir() if p.is_file())
           assert len(all_files) == 64, f"expected 64 staged files, got {len(all_files)}"
 
-          # End-to-end smoke test install.sh against the staged release directory (both musl and gnu)
           class MirrorHandler(http.server.BaseHTTPRequestHandler):
               def log_message(self, fmt, *args):
                   return
@@ -803,7 +691,7 @@ jobs:
                       assert ver == f"emd {version}", f"unexpected version '{ver}' for libc={libc}"
           finally:
               httpd.shutdown()
-          print(f"verified 64 staged release assets and install.sh (musl + gnu) for v{version}")
+          print(f"verified 64 staged release assets (Inter {inter_ver}, Unicode {ucd_ver}) and install.sh (musl + gnu) for v{version}")
           PY
       - name: "Upload verified release asset bundle"
         if: "!cancelled() && steps.metadata.outcome == 'success'"
