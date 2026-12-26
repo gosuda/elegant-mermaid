@@ -1,16 +1,12 @@
-export const DEFAULT_SOURCE = 'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done]\n  B -->|no| A\n';
+import { ALL_THEMES, BUILTIN_THEMES, UPSTREAM_THEMES } from './themes.gen';
 
-export const THEMES = [
-  'elegant-light',
-  'elegant-dark',
-  'github-light',
-  'github-dark',
-  'catppuccin-latte',
-  'catppuccin-mocha',
-  'nord',
-  'solarized-light',
-  'solarized-dark',
-] as const;
+export { BUILTIN_THEMES, UPSTREAM_THEMES };
+
+export const FROM_DOCUMENT_THEME = '';
+
+export const DEFAULT_SOURCE = 'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Done}\n  B -->|no| A\n'.replace('C[Done}', 'C[Done]');
+
+export const THEMES = ALL_THEMES;
 
 export type ThemeName = (typeof THEMES)[number];
 

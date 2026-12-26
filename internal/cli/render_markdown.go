@@ -107,7 +107,7 @@ func encodeMarkdownBlocks(cfg Config, o commandOptions, prepared []markdownDiagr
 		if err != nil {
 			return nil, diagnostics, err
 		}
-		data, err := encodeScene(cfg, o, s, svgOptionsOf(o, block.diagram, block.config))
+		data, err := encodeScene(cfg, o, s, svgOptionsOf(cfg, o, block.diagram, block.config))
 		if err != nil {
 			return nil, diagnostics, err
 		}

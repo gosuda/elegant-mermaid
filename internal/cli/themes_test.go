@@ -28,8 +28,8 @@ func specThemes(t *testing.T) []specTheme {
 	if err := json.Unmarshal(data, &rows); err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 20 {
-		t.Fatalf("spec/data/themes.json holds %d themes, want 20", len(rows))
+	if len(rows) != 23 {
+		t.Fatalf("spec/data/themes.json holds %d themes, want 23", len(rows))
 	}
 	return rows
 }
@@ -97,5 +97,27 @@ func TestRenderHelpListsEverySpecTheme(t *testing.T) {
 	want := "Themes: " + specThemeList(t) + ". PNG needs"
 	if code != 0 || stderr != "" || !strings.Contains(out, want) {
 		t.Fatalf("exit %d stderr %q, want %q in %q", code, stderr, want, out)
+	}
+}
+
+func TestRenderThemePrecedenceAndBaseVariables(t *testing.T) {
+	darkDoc := "---\nconfig:\n  theme: dark\n---\nflowchart LR\n  A --> B\n"
+	svg, stderr, code := invoke(t, darkDoc, "render", "-e", "svg")
+	if code != 0 || stderr != "" || !strings.Contains(svg, ".emd-bg{fill:#333333}") {
+		t.Fatalf("no-override dark frontmatter failed: code=%d stderr=%q svg=%q", code, stderr, svg)
+	}
+	lightSvg, stderr, code := invoke(t, darkDoc, "render", "-e", "svg", "-t", "elegant-light")
+	if code != 0 || stderr != "" || !strings.Contains(lightSvg, ".emd-bg{fill:#fcfcfd}") {
+		t.Fatalf("explicit -t elegant-light should override frontmatter: code=%d stderr=%q", code, stderr)
+	}
+	badDoc := "---\nconfig:\n  theme: misspelled-theme\n---\nflowchart LR\n  A --> B\n"
+	_, stderr, code = invoke(t, badDoc, "render", "-e", "svg")
+	if code != 1 || !strings.Contains(stderr, "config/malformed") {
+		t.Fatalf("misspelled frontmatter theme should exit 1 with config/malformed: code=%d stderr=%q", code, stderr)
+	}
+	baseVarsDoc := "%%{init: {'theme': 'base', 'themeVariables': {'lineColor': '#cc3311', 'primaryColor': '#ffeecc'}}}%%\nflowchart LR\n  A --> B\n"
+	varSvg, stderr, code := invoke(t, baseVarsDoc, "render", "-e", "svg")
+	if code != 0 || stderr != "" || !strings.Contains(varSvg, ".emd-s-edge{fill:none;stroke:#cc3311") || !strings.Contains(varSvg, ".emd-s-mark{fill:#cc3311;stroke:#cc3311") {
+		t.Fatalf("base lineColor override did not colour stroke and arrowhead: code=%d stderr=%q svg=%q", code, stderr, varSvg)
 	}
 }
