@@ -1,0 +1,102 @@
+# GitHub Releases (`v0.2.0`)
+
+Prebuilt binaries for `emd` (native Rust CLI), `emd-go` (static pure-Go CLI, `CGO_ENABLED=0`), and `elegant-mermaid-web` (browser ES modules + WebAssembly) are published on [GitHub Releases](https://github.com/gosuda/elegant-mermaid/releases/tag/v0.2.0) alongside `SHA256SUMS`.
+
+## Quick Install & SHA-256 Verification
+
+### Linux (`x86_64` or `aarch64`, glibc or static `musl`)
+
+```sh
+ARCHIVE="emd-v0.2.0-x86_64-unknown-linux-musl.tar.gz"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+grep "  ${ARCHIVE}$" SHA256SUMS | sha256sum --check --strict
+tar -xzf "${ARCHIVE}"
+install -m 755 "emd-v0.2.0-x86_64-unknown-linux-musl/emd" "${HOME}/.local/bin/emd"
+emd --version
+```
+
+Replace `x86_64-unknown-linux-musl` with `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-musl`, or `aarch64-unknown-linux-gnu` as needed.
+
+### macOS (`aarch64`, `x86_64`, or `universal-apple-darwin`)
+
+```sh
+ARCHIVE="emd-v0.2.0-universal-apple-darwin.tar.gz"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+grep "  ${ARCHIVE}$" SHA256SUMS | shasum -a 256 --check
+tar -xzf "${ARCHIVE}"
+install -m 755 "emd-v0.2.0-universal-apple-darwin/emd" "/usr/local/bin/emd"
+emd --version
+```
+
+Single-slice archives (`emd-v0.2.0-aarch64-apple-darwin.tar.gz` for Apple Silicon and `emd-v0.2.0-x86_64-apple-darwin.tar.gz` for Intel) are also published.
+
+### Windows (`x86_64` or `aarch64` MSVC, PowerShell)
+
+```powershell
+$Archive = "emd-v0.2.0-x86_64-pc-windows-msvc.zip"
+Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/$Archive" -OutFile $Archive
+Invoke-WebRequest -Uri "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS" -OutFile SHA256SUMS
+$Expected = ((Select-String -Path SHA256SUMS -Pattern "  $([regex]::Escape($Archive))$").Line -split '\s+')[0]
+$Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant()
+if ($Actual -ne $Expected) { throw "SHA-256 mismatch for $Archive" }
+Expand-Archive -Path $Archive -DestinationPath . -Force
+.\emd-v0.2.0-x86_64-pc-windows-msvc\emd.exe --version
+```
+
+For Windows on ARM, replace `x86_64-pc-windows-msvc` with `aarch64-pc-windows-msvc`.
+
+### Go Library (`v0.2.0`)
+
+```sh
+go get github.com/gosuda/elegant-mermaid@v0.2.0
+```
+
+### Browser ESM & WebAssembly Bundle
+
+```sh
+ARCHIVE="elegant-mermaid-web-v0.2.0.tar.gz"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/${ARCHIVE}"
+curl -fsSLO "https://github.com/gosuda/elegant-mermaid/releases/download/v0.2.0/SHA256SUMS"
+grep "  ${ARCHIVE}$" SHA256SUMS | sha256sum --check --strict
+tar -xzf "${ARCHIVE}"
+```
+
+Serve the extracted `elegant-mermaid-web-v0.2.0/` directory (`auto.js`, `index.js`, `worker.js`, `wasm/elegant_mermaid_wasm_bg.wasm`, `fonts/`, and license notices) with `.wasm` served as `application/wasm`. See [`web/README.md`](../web/README.md) for script-tag attributes and ES module options.
+
+## Release Asset Matrix (22 Files)
+
+### Native Rust CLI (`emd`, 9 Archives)
+
+| OS | Architecture | Target Triple | Archive |
+| --- | --- | --- | --- |
+| Linux | x86_64 | `x86_64-unknown-linux-gnu` | `emd-v0.2.0-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux | x86_64 (static) | `x86_64-unknown-linux-musl` | `emd-v0.2.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux | ARM64 | `aarch64-unknown-linux-gnu` | `emd-v0.2.0-aarch64-unknown-linux-gnu.tar.gz` |
+| Linux | ARM64 (static) | `aarch64-unknown-linux-musl` | `emd-v0.2.0-aarch64-unknown-linux-musl.tar.gz` |
+| macOS | Apple Silicon | `aarch64-apple-darwin` | `emd-v0.2.0-aarch64-apple-darwin.tar.gz` |
+| macOS | Intel | `x86_64-apple-darwin` | `emd-v0.2.0-x86_64-apple-darwin.tar.gz` |
+| macOS | Universal2 | `universal-apple-darwin` | `emd-v0.2.0-universal-apple-darwin.tar.gz` |
+| Windows | x86_64 | `x86_64-pc-windows-msvc` | `emd-v0.2.0-x86_64-pc-windows-msvc.zip` |
+| Windows | ARM64 | `aarch64-pc-windows-msvc` | `emd-v0.2.0-aarch64-pc-windows-msvc.zip` |
+
+### Pure-Go CLI (`emd-go`, `CGO_ENABLED=0`, 11 Archives)
+
+| OS | Architectures | Archives |
+| --- | --- | --- |
+| Linux | `amd64`, `arm64`, `386`, `riscv64` | `emd-go-v0.2.0-linux-{amd64,arm64,386,riscv64}.tar.gz` |
+| macOS | `arm64`, `amd64` | `emd-go-v0.2.0-darwin-{arm64,amd64}.tar.gz` |
+| Windows | `amd64`, `arm64`, `386` | `emd-go-v0.2.0-windows-{amd64,arm64,386}.zip` |
+| FreeBSD | `amd64`, `arm64` | `emd-go-v0.2.0-freebsd-{amd64,arm64}.tar.gz` |
+
+### Web Bundle & Checksums (2 Files)
+
+| Asset | Contents |
+| --- | --- |
+| `elegant-mermaid-web-v0.2.0.tar.gz` | Self-hosted `auto.js`, `index.js`, `worker.js`, `wasm/`, `fonts/`, and license notices |
+| `SHA256SUMS` | SHA-256 checksums for all 21 archives |
+
+## Release Pipeline Guarantees
+
+`.depot/workflows/release.yml` builds and smoke-tests native Linux `x86_64`, Linux `aarch64`, and macOS (`arm64`, `x86_64`, Universal2) binaries on matching hardware, cross-compiles Windows MSVC and pure-Go targets, runs `just release-smoke`, verifies `SHA256SUMS`, checks that any existing git tag resolves to the target `main` commit SHA before modifying assets, uploads all 22 files to a draft release, and publishes atomically once every asset is verified.
