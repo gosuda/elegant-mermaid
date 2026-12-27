@@ -293,10 +293,9 @@ def decorate (m : Model) (s : Scene) : Except LayoutError Scene :=
 
 /-! ### Endpoint multiplicities -/
 
-private def multCandidates (profile : Profile) (tip adj : Point) (marker : String) (tw th : Int) (band : Int) :
+private def multCandidates (profile : Profile) (tip adj : Point) (marker : String) (tw th : Int) :
     List (Int × Int) :=
   let hasMarker := !marker.isEmpty
-  let start := 4 * band
   match profile with
   | .vector =>
     let baseAlong : Int := if !hasMarker then 256 else if marker == "lollipop" then 896 else 640
@@ -304,30 +303,30 @@ private def multCandidates (profile : Profile) (tip adj : Point) (marker : Strin
     if adj.y == tip.y then
       let rightward := decide (adj.x ≥ tip.x)
       ([0, 1, 2, 3] : List Int).flatMap fun k =>
-        let off := baseAlong + (start + k) * stepAlong
+        let off := baseAlong + k * stepAlong
         let x := if rightward then tip.x + off else tip.x - off - tw
         [(x, tip.y - 256 - th), (x, tip.y + 256), (x, tip.y - 512 - th), (x, tip.y + 512)]
     else
       let downward := decide (adj.y ≥ tip.y)
       ([0, 1, 2, 3] : List Int).flatMap fun k =>
-        let off := baseAlong + (start + k) * stepAlong
+        let off := baseAlong + k * stepAlong
         let y := if downward then tip.y + off else tip.y - off - th
         [(tip.x + 256, y), (tip.x - 256 - tw, y), (tip.x + 512, y), (tip.x - 512 - tw, y)]
   | .cell =>
     let baseAlong : Int := if hasMarker then 1 else 0
-    let d := 1 + 2 * band
+    let stepAlong : Int := 1
     if adj.y == tip.y then
       let rightward := decide (adj.x ≥ tip.x)
       ([0, 1, 2, 3] : List Int).flatMap fun k =>
-        let off := baseAlong + k
+        let off := baseAlong + k * stepAlong
         let x := if rightward then tip.x + off else tip.x - off - tw
-        [(x, tip.y + 1 - d - th), (x, tip.y + d), (x, tip.y - d - th), (x, tip.y + d + 1)]
+        [(x, tip.y - th), (x, tip.y + 1), (x, ty := tip.y, ty - 1 - th), (x, tip.y + 2)]
     else
       let downward := decide (adj.y ≥ tip.y)
       ([0, 1, 2, 3] : List Int).flatMap fun k =>
-        let off := baseAlong + k
+        let off := baseAlong + k * stepAlong
         let y := if downward then tip.y + off else tip.y - off - th
-        [(tip.x + d, y), (tip.x - d - tw, y), (tip.x + d + 1, y), (tip.x - d - 1 - tw, y)]
+        [(tip.x + 1, y), (tip.x - 1 - tw, y), (tip.x + 2, y), (tip.x - 2 - tw, y)]
 
 private def multHardOk (boxes : List Box) (labels : List SceneLabel)
     (x y w h pad : Int) : Bool :=
@@ -378,16 +377,21 @@ private def multWireOk (profile : Profile) (routes : List Route) (x y w h : Int)
 private def chooseMultRect (profile : Profile) (canvas : Size) (boxes : List Box)
     (routes : List Route) (labels : List SceneLabel) (tip adj : Point) (marker : String)
     (tw th pad : Int) : Except LayoutError Rect :=
-  let cands := ([0, 1, 2, 3] : List Int).flatMap (multCandidates profile tip adj marker tw th)
+  let cands := multCandidates profile tip adj marker tw th
   match cands.find? (fun c => multHardOk boxes labels c.1 c.2 tw th pad &&
       multWireOk profile routes c.1 c.2 tw th) with
   | some c => .ok ⟨c.1, c.2, tw, th⟩
   | none =>
-    let maxRight := boxes.foldl (fun m b => max m (b.rect.x + b.rect.w)) canvas.w
-    let fx := maxRight + pad
-    match multFallbackY boxes labels fx tw th pad (labels.length + 1) (max 0 tip.y) with
-    | some fy => .ok (Rect.mk fx fy tw th)
-    | none => .error .overflow
+    match (if profile == .vector then
+        cands.find? (fun c => multHardOk boxes labels c.1 c.2 tw th pad)
+      else none) with
+    | some c => .ok ⟨c.1, c.2, tw, th⟩
+    | none =>
+      let maxRight := boxes.foldl (fun m b => max m (b.rect.x + b.rect.w)) canvas.w
+      let fx := maxRight + pad
+      match multFallbackY boxes labels fx tw th pad (labels.length + 1) (max 0 tip.y) with
+      | some fy => .ok (Rect.mk fx fy tw th)
+      | none => .error .overflow
 
 private def appendEdgeText (routeId : String) (textItem : Primitive) (groups : List Group) :
     List Group :=

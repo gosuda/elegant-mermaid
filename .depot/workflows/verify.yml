@@ -132,8 +132,6 @@ jobs:
   references:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
     needs: "build"
-    outputs:
-      lean-binaries-upload: "${{ steps.upload-lean-binaries.outcome }}"
     runs-on: "depot-ubuntu-24.04-8"
     timeout-minutes: 90
     env:
@@ -254,7 +252,14 @@ jobs:
           log="$RUNNER_TEMP/proofs-build.log"
           if ! just proofs-build >"$log" 2>&1; then
             cat "$log" >&2
-            { echo "### Lean proofs-build failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "### Lean proofs-build diagnostics"
+              echo '```text'
+              grep -E "^(✖|error:|warning:|[[:space:]]*[^[:space:]].*:[0-9]+:[0-9]+: (error|warning):)" "$log" | head -n 120 || true
+              echo "--- tail ---"
+              tail -n 60 "$log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           cat "$log"
@@ -269,7 +274,6 @@ jobs:
           fi
           cat "$log"
       - name: "Upload verification binaries for random-lean shards"
-        id: "upload-lean-binaries"
         if: "!cancelled() && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
@@ -362,7 +366,7 @@ jobs:
           cat "$log"
 
   random-lean:
-    if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) && needs.references.outputs.lean-binaries-upload == 'success'"
+    if: "!cancelled() && needs.references.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
     needs: "references"
     runs-on: "depot-ubuntu-24.04-8"
     timeout-minutes: 30
@@ -393,7 +397,6 @@ jobs:
           tool: "just@1.59.0"
       - name: "Download verification binaries"
         id: "dl"
-        if: "!cancelled() && needs.references.outputs.lean-binaries-upload == 'success'"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "verify-lean-binaries"
@@ -515,6 +518,31 @@ jobs:
               print(line)
           PY
               echo '```'
+              cp corpus/quality-exceptions.json "$RUNNER_TEMP/orig-exceptions.json"
+              if go run ./tools/quality -emd bin/emd-go -jobs 8 -write >/dev/null 2>&1; then
+                echo "### computed quality-exceptions delta"
+                echo '```json'
+                ORIG_PATH="$RUNNER_TEMP/orig-exceptions.json" python3 - <<'PY2'
+          import hashlib, json, os, pathlib
+          orig = json.loads(pathlib.Path(os.environ["ORIG_PATH"]).read_text())
+          raw_new = pathlib.Path("corpus/quality-exceptions.json").read_bytes()
+          cur = json.loads(raw_new)
+          om = {e["path"]: e for e in orig["exceptions"]}
+          cm = {e["path"]: e for e in cur["exceptions"]}
+          upserts = [e for p, e in sorted(cm.items()) if om.get(p) != e]
+          removed = sorted(p for p in om if p not in cm)
+          print(json.dumps({
+              "sha256": hashlib.sha256(raw_new).hexdigest(),
+              "fixtures": cur["fixtures"],
+              "crossings": cur["crossings"],
+              "soft_cost": cur["soft_cost"],
+              "upserts": upserts,
+              "removed": removed,
+          }, separators=(",", ":")))
+          PY2
+                echo '```'
+              fi
+              cp "$RUNNER_TEMP/orig-exceptions.json" corpus/quality-exceptions.json
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
