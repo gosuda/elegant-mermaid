@@ -320,7 +320,7 @@ private def multCandidates (profile : Profile) (tip adj : Point) (marker : Strin
       ([0, 1, 2, 3] : List Int).flatMap fun k =>
         let off := baseAlong + k * stepAlong
         let x := if rightward then tip.x + off else tip.x - off - tw
-        [(x, tip.y - th), (x, tip.y + 1), (x, ty := tip.y, ty - 1 - th), (x, tip.y + 2)]
+        [(x, tip.y - th), (x, tip.y + 1), (x, tip.y - 1 - th), (x, tip.y + 2)]
     else
       let downward := decide (adj.y ≥ tip.y)
       ([0, 1, 2, 3] : List Int).flatMap fun k =>

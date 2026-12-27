@@ -59,7 +59,7 @@ pub(super) fn place_multiplicities(
     routes: &[SceneRoute],
     labels: &mut Vec<SceneLabel>,
     groups: &mut [Group],
- ) -> Result<Size, LayoutError> {
+) -> Result<Size, LayoutError> {
     if !has_any_mult(input) {
         return Ok(canvas);
     }
