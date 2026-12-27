@@ -132,6 +132,8 @@ jobs:
   references:
     if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
     needs: "build"
+    outputs:
+      lean-binaries-upload: "${{ steps.upload-lean-binaries.outcome }}"
     runs-on: "depot-ubuntu-24.04-8"
     timeout-minutes: 90
     env:
@@ -267,6 +269,7 @@ jobs:
           fi
           cat "$log"
       - name: "Upload verification binaries for random-lean shards"
+        id: "upload-lean-binaries"
         if: "!cancelled() && steps.engines.outcome == 'success' && steps.lake.outcome == 'success'"
         uses: "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" # v7.0.0
         with:
@@ -359,7 +362,7 @@ jobs:
           cat "$log"
 
   random-lean:
-    if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)"
+    if: "!cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) && needs.references.outputs.lean-binaries-upload == 'success'"
     needs: "references"
     runs-on: "depot-ubuntu-24.04-8"
     timeout-minutes: 30
@@ -390,6 +393,7 @@ jobs:
           tool: "just@1.59.0"
       - name: "Download verification binaries"
         id: "dl"
+        if: "!cancelled() && needs.references.outputs.lean-binaries-upload == 'success'"
         uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
         with:
           name: "verify-lean-binaries"
