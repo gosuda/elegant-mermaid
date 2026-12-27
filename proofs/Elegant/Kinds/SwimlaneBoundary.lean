@@ -80,7 +80,7 @@ private def rerouteOneBoundary (m : Model) (axis : Layered.LaneBands.Axis)
     (baseObstacles : List Layered.LaneBands.Obstacle)
     (slot gutter bendWeight crossWeight : Int)
     (state : Scene × Bool) (idx : Nat) : Scene × Bool :=
-  let (trial, changed) := state
+  let (trial, _) := state
   match trial.routes[idx]? with
   | none => state
   | some r =>
@@ -112,7 +112,7 @@ private def rerouteOneBoundary (m : Model) (axis : Layered.LaneBands.Axis)
               (curBends : Int) * bendWeight + DirectStraighten.manhattanLen r.points
             let (bestPtsOpt, _, _) := ([gutter, 2 * gutter, 0] : List Int).foldl
               (fun best inflate =>
-                let (bPts, bCross, bScore) := best
+                let (_, bCross, bScore) := best
                 let grid := boundarySlotGrid baseObstacles reserved inflate slot entry exit
                 let startV := grid.vertex entry
                 let goalV := grid.vertex exit
@@ -177,29 +177,28 @@ def shortenBoundaries (m : Model) (s : Scene) : Scene :=
     let indices := List.range s.routes.length
     let st1 := indices.foldl
       (rerouteOneBoundary m axis baseObstacles slot gutter bendWeight crossWeight) (s, false)
-    let (trial, changed) := indices.foldl
+    let st2 := indices.foldl
       (rerouteOneBoundary m axis baseObstacles slot gutter bendWeight crossWeight) st1
-    if !changed then s
+    if !st2.2 then s
     else
-      let (bCross, bBends, bLen) := swimlaneRouteTotals s.routes
-      let (aCross, aBends, aLen) := swimlaneRouteTotals trial.routes
-      let bScore := bCross * crossWeight + (bBends : Int) * bendWeight + bLen
-      let aScore := aCross * crossWeight + (aBends : Int) * bendWeight + aLen
-      if Validator.check trial.layoutDump = true ∧
-          (aCross < bCross ∨ (aCross = bCross ∧ aScore < bScore)) then
-        trial
+      let bTotals := swimlaneRouteTotals s.routes
+      let aTotals := swimlaneRouteTotals st2.1.routes
+      let bScore := bTotals.1 * crossWeight + (bTotals.2.1 : Int) * bendWeight + bTotals.2.2
+      let aScore := aTotals.1 * crossWeight + (aTotals.2.1 : Int) * bendWeight + aTotals.2.2
+      if Validator.check st2.1.layoutDump = true ∧
+          (aTotals.1 < bTotals.1 ∨ (aTotals.1 = bTotals.1 ∧ aScore < bScore)) then
+        st2.1
       else s
 
 theorem shortenBoundaries_valid (m : Model) (s : Scene) (h : HardConstraints s.layoutDump) :
     HardConstraints (shortenBoundaries m s).layoutDump := by
   unfold shortenBoundaries
+  dsimp only
   split
   · exact h
-  · dsimp only
-    split
+  · split
     · exact h
-    · dsimp only
-      split
+    · split
       · rename_i hc
         exact (Validator.check_iff _).mp hc.1
       · exact h

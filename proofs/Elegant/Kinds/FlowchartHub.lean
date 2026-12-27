@@ -166,7 +166,7 @@ private def routeHubSide (m : Model) (hubId : String) (hRect : Rect) (dir : Int)
     eligible.zipIdx.foldl (fun acc pair =>
       let e := pair.1
       let pos := pair.2
-      let (curTrial, curClaimed, curChanged) := acc
+      let (curTrial, curClaimed, _) := acc
       let pc := (pCross[pos]?).getD hCrossLo
       let qc := (qCross[pos]?).getD pc
       let step := assignChannelStep uppers lowers pos

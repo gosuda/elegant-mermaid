@@ -182,10 +182,10 @@ func placeClassMultiplicities(in Input, s *scene.Scene) error {
 	return nil
 }
 
-func classHorizontalCandidates(tx, ty, tw, baseAlong, stepAlong int64, rightward bool, yOffsets [4]int64) [][2]int64 {
+func classHorizontalCandidates(tx, ty, tw, baseAlong, stepAlong, firstStep int64, rightward bool, yOffsets [4]int64) [][2]int64 {
 	out := make([][2]int64, 0, 16)
-	for k := range int64(4) {
-		off := baseAlong + k*stepAlong
+	for i := range int64(4) {
+		off := baseAlong + (firstStep+i)*stepAlong
 		x := tx + off
 		if !rightward {
 			x = tx - off - tw
@@ -197,10 +197,10 @@ func classHorizontalCandidates(tx, ty, tw, baseAlong, stepAlong int64, rightward
 	return out
 }
 
-func classVerticalCandidates(tx, ty, th, baseAlong, stepAlong int64, downward bool, xOffsets [4]int64) [][2]int64 {
+func classVerticalCandidates(tx, ty, th, baseAlong, stepAlong, firstStep int64, downward bool, xOffsets [4]int64) [][2]int64 {
 	out := make([][2]int64, 0, 16)
-	for k := range int64(4) {
-		off := baseAlong + k*stepAlong
+	for i := range int64(4) {
+		off := baseAlong + (firstStep+i)*stepAlong
 		y := ty + off
 		if !downward {
 			y = ty - off - th
@@ -212,7 +212,7 @@ func classVerticalCandidates(tx, ty, th, baseAlong, stepAlong int64, downward bo
 	return out
 }
 
-func classVectorCandidates(tip, adj geom.Point, marker string, tw, th int64) [][2]int64 {
+func classVectorCandidates(tip, adj geom.Point, marker string, tw, th, firstStep int64) [][2]int64 {
 	baseAlong := int64(256)
 	if marker != "" {
 		baseAlong = 640
@@ -222,27 +222,28 @@ func classVectorCandidates(tip, adj geom.Point, marker string, tw, th int64) [][
 	}
 	stepAlong := int64(512)
 	if int64(adj.Y) == int64(tip.Y) {
-		return classHorizontalCandidates(int64(tip.X), int64(tip.Y), tw, baseAlong, stepAlong, int64(adj.X) >= int64(tip.X), [4]int64{-256 - th, 256, -512 - th, 512})
+		return classHorizontalCandidates(int64(tip.X), int64(tip.Y), tw, baseAlong, stepAlong, firstStep, int64(adj.X) >= int64(tip.X), [4]int64{-256 - th, 256, -512 - th, 512})
 	}
-	return classVerticalCandidates(int64(tip.X), int64(tip.Y), th, baseAlong, stepAlong, int64(adj.Y) >= int64(tip.Y), [4]int64{256, -256 - tw, 512, -512 - tw})
+	return classVerticalCandidates(int64(tip.X), int64(tip.Y), th, baseAlong, stepAlong, firstStep, int64(adj.Y) >= int64(tip.Y), [4]int64{256, -256 - tw, 512, -512 - tw})
 }
 
-func classCellCandidates(tip, adj geom.Point, marker string, tw, th int64) [][2]int64 {
+func classCellCandidates(tip, adj geom.Point, marker string, tw, th, band int64) [][2]int64 {
 	baseAlong := int64(0)
 	if marker != "" {
 		baseAlong = 1
 	}
+	d := 1 + 2*band
 	if int64(adj.Y) == int64(tip.Y) {
-		return classHorizontalCandidates(int64(tip.X), int64(tip.Y), tw, baseAlong, 1, int64(adj.X) >= int64(tip.X), [4]int64{-th, 1, -1 - th, 2})
+		return classHorizontalCandidates(int64(tip.X), int64(tip.Y), tw, baseAlong, 1, 0, int64(adj.X) >= int64(tip.X), [4]int64{1 - d - th, d, -d - th, d + 1})
 	}
-	return classVerticalCandidates(int64(tip.X), int64(tip.Y), th, baseAlong, 1, int64(adj.Y) >= int64(tip.Y), [4]int64{1, -1 - tw, 2, -2 - tw})
+	return classVerticalCandidates(int64(tip.X), int64(tip.Y), th, baseAlong, 1, 0, int64(adj.Y) >= int64(tip.Y), [4]int64{d, -d - tw, d + 1, -d - 1 - tw})
 }
 
-func classMultCandidates(profile scene.Profile, tip, adj geom.Point, marker string, tw, th int64) [][2]int64 {
+func classMultCandidates(profile scene.Profile, tip, adj geom.Point, marker string, tw, th, band int64) [][2]int64 {
 	if profile == scene.ProfileVector {
-		return classVectorCandidates(tip, adj, marker, tw, th)
+		return classVectorCandidates(tip, adj, marker, tw, th, 4*band)
 	}
-	return classCellCandidates(tip, adj, marker, tw, th)
+	return classCellCandidates(tip, adj, marker, tw, th, band)
 }
 
 func rectsOverlap(x, y, w, h, bx, by, bw, bh int64) bool {
@@ -356,15 +357,11 @@ func classMultGutterRect(s *scene.Scene, tip geom.Point, tw, th, pad int64) (geo
 }
 
 func chooseClassMultRect(profile scene.Profile, s *scene.Scene, tip, adj geom.Point, marker string, tw, th, pad int64) (geom.Rect, error) {
-	cands := classMultCandidates(profile, tip, adj, marker, tw, th)
-	for _, c := range cands {
-		if classMultHardOK(s, c[0], c[1], tw, th, pad) && classMultWireOK(profile, s.Routes, c[0], c[1], tw, th) {
-			return geom.Rect{X: int32(c[0]), Y: int32(c[1]), W: int32(tw), H: int32(th)}, nil
-		}
-	}
-	for _, c := range cands {
-		if classMultHardOK(s, c[0], c[1], tw, th, pad) {
-			return geom.Rect{X: int32(c[0]), Y: int32(c[1]), W: int32(tw), H: int32(th)}, nil
+	for band := range int64(4) {
+		for _, c := range classMultCandidates(profile, tip, adj, marker, tw, th, band) {
+			if classMultHardOK(s, c[0], c[1], tw, th, pad) && classMultWireOK(profile, s.Routes, c[0], c[1], tw, th) {
+				return geom.Rect{X: int32(c[0]), Y: int32(c[1]), W: int32(tw), H: int32(th)}, nil
+			}
 		}
 	}
 	return classMultGutterRect(s, tip, tw, th, pad)

@@ -47,13 +47,13 @@ def finish (m : Model) (result : Layered.FamilyResult) : Layered.FamilyResult :=
   let s := result.scene
   let routes1 := s.routes.map (select m s)
   let items1 := paint m s routes1
-  let (routes2, items2) :=
+  let step2 :=
     if m.kind == "sequence" || m.kind == "gitgraph" || m.kind == "railroad" ||
         m.kind == "treeview" || m.kind == "timeline" then
       (routes1, items1)
     else
       straightenWalk m s [] routes1 items1
-  { result with scene := { s with routes := routes2, items := items2 } }
+  { result with scene := { s with routes := step2.1, items := step2.2 } }
 
 private def relation (r : Route) := (r.id, r.fromId, r.toId, r.orthogonal)
 
@@ -87,10 +87,10 @@ private theorem straightenWalk_relations (m : Model) (base : Scene) :
         { base with routes := revPrefix.reverse ++ (r :: suffix), items := items }
         revPrefix.length r with
     | none =>
-      dsimp only [List.map_cons]
+      simp only [List.map_cons]
       rw [straightenWalk_relations m base (r :: revPrefix) suffix items]
     | some candPts =>
-      dsimp only [List.map_cons]
+      simp only [List.map_cons]
       rw [(replaceIfLegal_relation base r candPts).1,
         straightenWalk_relations m base (replaceIfLegal base r candPts :: revPrefix) suffix _]
 
@@ -221,22 +221,13 @@ private theorem finish_legalRoutes (m : Model) (result : Layered.FamilyResult)
   · exact straightenWalk_legal m result.scene [] _ _ h1
 
 private theorem finish_boxes_eq (m : Model) (result : Layered.FamilyResult) :
-    (finish m result).scene.boxes = result.scene.boxes := by
-  unfold finish
-  dsimp only
-  split <;> rfl
+    (finish m result).scene.boxes = result.scene.boxes := rfl
 
 private theorem finish_labels_eq (m : Model) (result : Layered.FamilyResult) :
-    (finish m result).scene.labels = result.scene.labels := by
-  unfold finish
-  dsimp only
-  split <;> rfl
+    (finish m result).scene.labels = result.scene.labels := rfl
 
 private theorem finish_canvas_eq (m : Model) (result : Layered.FamilyResult) :
-    (finish m result).scene.canvas = result.scene.canvas := by
-  unfold finish
-  dsimp only
-  split <;> rfl
+    (finish m result).scene.canvas = result.scene.canvas := rfl
 
 private theorem owners {d e : LayoutDump} (hb : d.boxes = e.boxes)
     (hr : d.routes.map relation = e.routes.map relation) (l : Label) :
@@ -291,7 +282,7 @@ theorem finish_valid (m : Model) {result : Layered.FamilyResult}
   have hc0 : next.canvas = result.scene.canvas := finish_canvas_eq m result
   have hb : next.layoutDump.boxes = result.scene.layoutDump.boxes := hb0
   have hl : next.layoutDump.labels = result.scene.layoutDump.labels :=
-    congrArg (List.map (·.toLabel)) hl0
+    congrArg (List.map SceneLabel.toLabel) hl0
   have hcanv : next.layoutDump.canvas = result.scene.layoutDump.canvas := hc0
   obtain ⟨n4, n5, n6, hs⟩ := transport result.scene next hb0 (finish_relations m result)
     (finish_legalRoutes m result ok)
