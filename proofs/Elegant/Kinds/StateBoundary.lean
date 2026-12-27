@@ -91,7 +91,7 @@ private def shiftOwnedLabels (routeId : String) (delta : Int) (rankIsX : Bool)
     (labels : List SceneLabel) (items : List Group) : Option (List SceneLabel × List Group) :=
   if delta == 0 then some (labels, items)
   else
-    labels.foldlM (fun acc l =>
+    labels.foldlM (m := Option) (fun (acc : List SceneLabel × List Group) (l : SceneLabel) =>
       let (revLabels, curItems) := acc
       if l.owner != routeId then some (l :: revLabels, curItems)
       else
@@ -111,8 +111,8 @@ private def shiftOwnedLabels (routeId : String) (delta : Int) (rankIsX : Bool)
           else
             let after := { before with x := nextX }
             some ({ l with rect := after } :: revLabels,
-              moveOneCaption l.owner before after curItems)) ([], items)
-    |>.map fun res => (res.1.reverse, res.2)
+              moveOneCaption l.owner before after curItems)) (([] : List SceneLabel), items)
+    |>.map fun (res : List SceneLabel × List Group) => (res.1.reverse, res.2)
 
 private def stateReturnCandClear (s : Scene) (r : Route) (pts : List Point) : Bool :=
   if !DirectStraighten.isOrthoPolyline pts || !DirectStraighten.pointsBounded pts then false
@@ -179,7 +179,7 @@ private def stateFacingGroupTarget (s : Scene) (r : Route) (shifted : List Point
 
 private def applyReturnLanes (s : Scene) (lanes : List ReturnLane)
     (baseLane : Int) (rankIsX : Bool) : Option Scene :=
-  lanes.foldlM (fun acc entry =>
+  lanes.foldlM (m := Option) (fun (acc : Scene × Int) (entry : ReturnLane) =>
     let (curTrial, offset) := acc
     let newLane := baseLane + offset
     let nextOffset := offset + 2 * stateSlot + entry.labelWidth
@@ -194,7 +194,7 @@ private def applyReturnLanes (s : Scene) (lanes : List ReturnLane)
         else
           let midTrial := { curTrial with labels := nextLabels, items := nextItems0 }
           let pts := DirectStraighten.simplifyOrtho r.points
-          let shifted := pts.map fun p =>
+          let shifted := pts.map fun (p : Point) =>
             if rankIsX && p.y == entry.oldLane then { p with y := newLane }
             else if !rankIsX && p.x == entry.oldLane then { p with x := newLane }
             else p
@@ -210,7 +210,7 @@ private def applyReturnLanes (s : Scene) (lanes : List ReturnLane)
             r.points bestPts
           some ({ midTrial with routes := nextRoutes, items := nextItems }, nextOffset))
     (s, 0)
-  |>.map (·.1)
+  |>.map fun (x : Scene × Int) => x.1
 
 def refineStateGroupBoundaries (m : Model) (s : Scene) : Scene :=
   if m.options.profile != .vector || decide (s.options.thoroughness ≤ 1) ||
