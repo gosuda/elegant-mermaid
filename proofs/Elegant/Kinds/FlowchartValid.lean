@@ -86,8 +86,7 @@ private theorem flowchart_chooseHub_valid {m : Model} {best : Layered.FamilyResu
   · exact hbest
   · split
     · exact hbest
-    · dsimp only
-      split
+    · split
       · rename_i hc
         exact (Validator.check_iff _).mp hc.1
       · exact hbest

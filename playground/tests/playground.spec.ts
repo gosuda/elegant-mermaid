@@ -70,6 +70,11 @@ async function openPlayground(page: Page): Promise<void> {
   await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
   await expect(comparison(page)).toHaveText(IDENTICAL);
   await showSourceIfNarrow(page);
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+  });
 }
 
 async function interceptWasm<T>(page: Page, url: RegExp, start: () => Promise<T>): Promise<Route> {
@@ -343,11 +348,11 @@ export function emdCall(op, source, optionsJson) {
     const tab = page.getByRole('tab', { name: 'SVG', selected: true });
     await retryRustWithKeyboard(page, tab);
     await expect(pane(page, 'rust')).toHaveAttribute('data-state', 'ready');
+    await expect(tab).toBeFocused();
     await expect(page.getByRole('radio', { name: 'Compare' })).toBeEnabled();
     await page.getByRole('radio', { name: 'Compare' }).check();
     await expect(pane(page, 'go')).toHaveAttribute('data-state', 'ready');
     await expect(comparison(page)).toHaveText(IDENTICAL);
-    await expect(tab).toBeFocused();
   });
 
   test('a failed engine remains recoverable after selecting the healthy engine', async ({ page }) => {

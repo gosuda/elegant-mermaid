@@ -217,7 +217,7 @@ def refineStateGroupBoundaries (m : Model) (s : Scene) : Scene :=
       !hasRepeatedStateTransitionCaptions m then s
   else
     let beforeCross := Flowchart.crossingCount s
-    if !Validator.check s.layoutDump || !(Validator.wellFormedReason s.layoutDump).isNone ||
+    if !Validator.check s.layoutDump || !(wellFormedReason s.layoutDump).isNone ||
         beforeCross == 0 then s
     else
       let rankIsX := DirectStraighten.isRankX s.options.direction
@@ -252,7 +252,7 @@ def refineStateGroupBoundaries (m : Model) (s : Scene) : Scene :=
             else
               let trial := { trial0 with canvas := ⟨maxX, maxY⟩ }
               if Validator.check trial.layoutDump &&
-                  (Validator.wellFormedReason trial.layoutDump).isNone &&
+                  (wellFormedReason trial.layoutDump).isNone &&
                   Flowchart.feedbackImproves s trial beforeCross then
                 trial
               else s

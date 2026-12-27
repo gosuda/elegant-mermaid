@@ -477,13 +477,44 @@ jobs:
           export GOENV=off GOCACHEPROG=''
           effective_gocacheprog="$(go env GOCACHEPROG)"
           test -z "$effective_gocacheprog"
-          log="$RUNNER_TEMP/quality.log"
-          if ! just quality JOBS=8 >"$log" 2>&1; then
-            cat "$log" >&2
-            { echo "### quality failure"; echo '```text'; tail -n 120 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          out="$RUNNER_TEMP/quality.out"
+          err="$RUNNER_TEMP/quality.err"
+          if ! just quality JOBS=8 >"$out" 2>"$err"; then
+            cat "$err" >&2
+            tail -n 40 "$out" >&2
+            {
+              echo "### quality stderr"
+              echo '```text'
+              cat "$err"
+              echo '```'
+              echo "### quality verdict"
+              echo '```text'
+              tail -n 20 "$out"
+              echo '```'
+              echo "### fixtures with hard_ok=false"
+              echo '```text'
+              python3 - <<'PY'
+          import concurrent.futures, json, pathlib, subprocess
+          paths = [line.strip() for line in pathlib.Path("corpus/quality-corpus.txt").read_text().splitlines() if line.strip()]
+          def check(p):
+              res = subprocess.run(["bin/emd-go", "layout", "--metrics", p], capture_output=True, text=True)
+              if res.returncode != 0:
+                  return f"{p}: rc={res.returncode} err={res.stderr.strip()}"
+              d = json.loads(res.stdout)
+              if not d.get("hard_ok", False):
+                  return f"{p}: {res.stdout.strip()}"
+              return None
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+              bad = [r for r in ex.map(check, paths) if r is not None]
+          print(f"hard_ok=false count: {len(bad)}")
+          for line in bad[:100]:
+              print(line)
+          PY
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          cat "$log"
+          cat "$out"
       - name: "Compare Sankey and treemaps with D3"
         if: "!cancelled() && steps.go.outcome == 'success' && steps.oracle-pkgs.outcome == 'success' && steps.engines.outcome == 'success'"
         run: |
