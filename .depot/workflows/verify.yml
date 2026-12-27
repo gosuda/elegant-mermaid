@@ -494,30 +494,6 @@ jobs:
             cat "$err" >&2
             tail -n 40 "$out" >&2
             {
-              cp corpus/quality-exceptions.json "$RUNNER_TEMP/orig-exceptions.json"
-              if go run ./tools/quality -emd bin/emd-go -jobs 8 -write >/dev/null 2>&1; then
-                echo "### quality-exceptions zlib-b64"
-                echo '```text'
-                ORIG_PATH="$RUNNER_TEMP/orig-exceptions.json" python3 - <<'PYZ'
-          import base64, hashlib, json, os, pathlib, zlib
-          orig = json.loads(pathlib.Path(os.environ["ORIG_PATH"]).read_text())
-          raw_new = pathlib.Path("corpus/quality-exceptions.json").read_bytes()
-          cur = json.loads(raw_new)
-          om = {e["path"]: e for e in orig["exceptions"]}
-          cm = {e["path"]: e for e in cur["exceptions"]}
-          payload = json.dumps({
-              "sha256": hashlib.sha256(raw_new).hexdigest(),
-              "fixtures": cur["fixtures"],
-              "crossings": cur["crossings"],
-              "soft_cost": cur["soft_cost"],
-              "upserts": [e for p, e in sorted(cm.items()) if om.get(p) != e],
-              "removed": sorted(p for p in om if p not in cm),
-          }, separators=(",", ":")).encode()
-          print(base64.b64encode(zlib.compress(payload, 9)).decode())
-          PYZ
-                echo '```'
-              fi
-              cp "$RUNNER_TEMP/orig-exceptions.json" corpus/quality-exceptions.json
               echo "### quality stderr"
               echo '```text'
               cat "$err"
