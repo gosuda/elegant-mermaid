@@ -142,3 +142,38 @@ func TestClassMultiplicityGutterSkipsTallLabels(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, geom.Rect{X: 21, Y: 18, W: 2, H: 1}, chosen)
 }
+
+func TestClassMultiplicityAdvancedLabelsClearRoutes(t *testing.T) {
+	src := "classDiagram\n  class A\n  class B\n  class C\n  class D\n  class Client\n  class IService\n  class Impl\n\n  A *--o B\n  A o--* C\n  A o--o D\n  A *--* C\n  Client --() IService\n  IService ()-- Impl\n\n  A \"1\" -- \"many\" B\n  A \"0..1\" ..> \"1\" C\n\n  Client ..|> IService\n"
+	requireClassMultiplicityCase(t, src, []string{"1", "many", "0..1"}, scene.ProfileCell)
+	in, ok := inputSourceProfile(t, []byte(src), scene.ProfileVector)
+	require.True(t, ok)
+	s, _, err := Layout(in)
+	require.NoError(t, err)
+	valid, err := s.Check()
+	require.NoError(t, err)
+	require.True(t, valid)
+	require.Len(t, s.Routes, 9)
+	texts := map[string]int{}
+	var mults []scene.Label
+	for _, l := range s.Labels {
+		if strings.HasSuffix(l.ID, ".start") || strings.HasSuffix(l.ID, ".end") {
+			mults = append(mults, l)
+			texts[l.Text]++
+		}
+	}
+	require.Equal(t, map[string]int{"1": 2, "many": 1, "0..1": 1}, texts)
+	for _, l := range mults {
+		x, y := int64(l.Rect.X), int64(l.Rect.Y)
+		x1, y1 := x+int64(l.Rect.W), y+int64(l.Rect.H)
+		for _, r := range s.Routes {
+			for i := 1; i < len(r.Points); i++ {
+				a, b := r.Points[i-1], r.Points[i]
+				sx0, sx1 := int64(min(a.X, b.X)), int64(max(a.X, b.X))
+				sy0, sy1 := int64(min(a.Y, b.Y)), int64(max(a.Y, b.Y))
+				require.False(t, sx1 >= x && x1 >= sx0 && sy1 >= y && y1 >= sy0,
+					"label %s %q crosses route %s segment %v-%v", l.ID, l.Text, r.ID, a, b)
+			}
+		}
+	}
+}
