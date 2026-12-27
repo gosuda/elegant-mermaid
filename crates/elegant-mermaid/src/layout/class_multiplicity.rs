@@ -188,12 +188,14 @@ fn candidates(
     marker: &str,
     tw: i64,
     th: i64,
+    band: i64,
 ) -> Vec<(i64, i64)> {
     let (tx, ty) = (i64::from(tip.x), i64::from(tip.y));
     let (ax, ay) = (i64::from(adj.x), i64::from(adj.y));
     let has_marker = !marker.is_empty();
     let mut out = Vec::with_capacity(16);
     if profile == Profile::Vector {
+        let first_step = 4 * band;
         let base_along = if !has_marker {
             256
         } else if marker == "lollipop" {
@@ -204,8 +206,8 @@ fn candidates(
         let step_along = 512;
         if ay == ty {
             let rightward = ax >= tx;
-            for k in 0..4_i64 {
-                let off = base_along + k * step_along;
+            for i in 0..4_i64 {
+                let off = base_along + (first_step + i) * step_along;
                 let x = if rightward { tx + off } else { tx - off - tw };
                 out.extend([
                     (x, ty - 256 - th),
@@ -216,8 +218,8 @@ fn candidates(
             }
         } else {
             let downward = ay >= ty;
-            for k in 0..4_i64 {
-                let off = base_along + k * step_along;
+            for i in 0..4_i64 {
+                let off = base_along + (first_step + i) * step_along;
                 let y = if downward { ty + off } else { ty - off - th };
                 out.extend([
                     (tx + 256, y),
@@ -230,21 +232,25 @@ fn candidates(
         return out;
     }
 
-    let base_along = i64::from(has_marker);
-    let step_along = 1;
-    if ay == ty {
-        let rightward = ax >= tx;
-        for k in 0..4_i64 {
-            let off = base_along + k * step_along;
-            let x = if rightward { tx + off } else { tx - off - tw };
-            out.extend([(x, ty - th), (x, ty + 1), (x, ty - 1 - th), (x, ty + 2)]);
-        }
-    } else {
-        let downward = ay >= ty;
-        for k in 0..4_i64 {
-            let off = base_along + k * step_along;
-            let y = if downward { ty + off } else { ty - off - th };
-            out.extend([(tx + 1, y), (tx - 1 - tw, y), (tx + 2, y), (tx - 2 - tw, y)]);
+    let d = 1 + 2 * band;
+    for i in 0..4_i64 {
+        let off = i64::from(has_marker) + i;
+        if ay == ty {
+            let x = if ax >= tx { tx + off } else { tx - off - tw };
+            out.extend([
+                (x, ty + 1 - d - th),
+                (x, ty + d),
+                (x, ty - d - th),
+                (x, ty + d + 1),
+            ]);
+        } else {
+            let y = if ay >= ty { ty + off } else { ty - off - th };
+            out.extend([
+                (tx + d, y),
+                (tx - d - tw, y),
+                (tx + d + 1, y),
+                (tx - d - 1 - tw, y),
+            ]);
         }
     }
     out
@@ -348,15 +354,9 @@ fn choose_rect(
             h: i32::try_from(th).map_err(|_| LayoutError::Overflow)?,
         })
     };
-    let cands = candidates(profile, tip, adj, marker, tw, th);
-    for &(x, y) in &cands {
-        if hard_ok(boxes, labels, x, y, tw, th, pad) && wire_ok(profile, routes, x, y, tw, th) {
-            return to_rect(x, y);
-        }
-    }
-    if profile == Profile::Vector {
-        for &(x, y) in &cands {
-            if hard_ok(boxes, labels, x, y, tw, th, pad) {
+    for band in 0..4 {
+        for (x, y) in candidates(profile, tip, adj, marker, tw, th, band) {
+            if hard_ok(boxes, labels, x, y, tw, th, pad) && wire_ok(profile, routes, x, y, tw, th) {
                 return to_rect(x, y);
             }
         }
@@ -496,6 +496,54 @@ mod tests {
                 assert_eq!(out.refused_clusters, 0);
                 assert!(out.text.contains("owns"));
                 assert!(out.text.contains("0..*"));
+            }
+        }
+    }
+
+    fn segment_misses_label(rect: Rect, segment: &[Point]) -> bool {
+        let (a, b) = (segment[0], segment[1]);
+        a.x.max(b.x) < rect.x
+            || a.x.min(b.x) > rect.x + rect.w
+            || a.y.max(b.y) < rect.y
+            || a.y.min(b.y) > rect.y + rect.h
+    }
+
+    #[test]
+    fn advanced_multiplicity_labels_clear_routes() {
+        let src = "classDiagram\n  class A\n  class B\n  class C\n  class D\n  class Client\n  class IService\n  class Impl\n\n  A *--o B\n  A o--* C\n  A o--o D\n  A *--* C\n  Client --() IService\n  IService ()-- Impl\n\n  A \"1\" -- \"many\" B\n  A \"0..1\" ..> \"1\" C\n\n  Client ..|> IService\n";
+        let parsed = crate::syntax::class::parse(src, &[]);
+        assert!(parsed.diagnostics.is_empty());
+        let (model, diags) = crate::model::class::resolve(src, &parsed.document);
+        assert!(diags.is_empty());
+        let cell = from_class(&model, Profile::Cell, DumpOptions::default()).unwrap();
+        let (scene, _) = layout(&cell).unwrap();
+        let out = cells::render(&scene, &CellOptions::default()).unwrap();
+        assert_eq!(out.refused_clusters, 0);
+        assert!(out.text.contains("many"));
+        assert!(out.text.contains("0..1"));
+        let input = from_class(&model, Profile::Vector, DumpOptions::default()).unwrap();
+        let (scene, _) = layout(&input).unwrap();
+        assert!(scene.check().is_ok());
+        assert_eq!(scene.routes().len(), 9);
+        let mults: Vec<_> = scene
+            .labels()
+            .iter()
+            .filter(|l| l.id.ends_with(".start") || l.id.ends_with(".end"))
+            .collect();
+        let mut texts: Vec<_> = mults.iter().map(|l| l.text.as_str()).collect();
+        texts.sort_unstable();
+        assert_eq!(texts, ["0..1", "1", "1", "many"]);
+        for label in mults {
+            for route in scene.routes() {
+                assert!(
+                    route
+                        .points
+                        .windows(2)
+                        .all(|segment| segment_misses_label(label.rect, segment)),
+                    "label {} crosses route {}",
+                    label.id,
+                    route.id
+                );
             }
         }
     }

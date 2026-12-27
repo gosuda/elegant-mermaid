@@ -87,10 +87,10 @@ private theorem straightenWalk_relations (m : Model) (base : Scene) :
         { base with routes := revPrefix.reverse ++ (r :: suffix), items := items }
         revPrefix.length r with
     | none =>
-      dsimp only [List.map_cons]
+      simp only [List.map_cons]
       rw [straightenWalk_relations m base (r :: revPrefix) suffix items]
     | some candPts =>
-      dsimp only [List.map_cons]
+      simp only [List.map_cons]
       rw [(replaceIfLegal_relation base r candPts).1,
         straightenWalk_relations m base (replaceIfLegal base r candPts :: revPrefix) suffix _]
 
@@ -282,7 +282,7 @@ theorem finish_valid (m : Model) {result : Layered.FamilyResult}
   have hc0 : next.canvas = result.scene.canvas := finish_canvas_eq m result
   have hb : next.layoutDump.boxes = result.scene.layoutDump.boxes := hb0
   have hl : next.layoutDump.labels = result.scene.layoutDump.labels :=
-    congrArg (List.map (·.toLabel)) hl0
+    congrArg (List.map SceneLabel.toLabel) hl0
   have hcanv : next.layoutDump.canvas = result.scene.layoutDump.canvas := hc0
   obtain ⟨n4, n5, n6, hs⟩ := transport result.scene next hb0 (finish_relations m result)
     (finish_legalRoutes m result ok)
